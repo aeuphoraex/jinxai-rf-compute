@@ -2201,7 +2201,11 @@ async function loadInfo() {
   const data = await res.json();
   const sel = document.getElementById('profileSelect');
   sel.innerHTML = (data.available_profiles || []).map(p => `<option value="${p.id}">${p.name}</option>`).join('');
-  if (data.active_profile) sel.value = data.active_profile.id;
+  if (data.active_profile) {
+    sel.value = data.active_profile.id;
+    const brt = document.getElementById('basicReadyText');
+    if (brt) brt.textContent = data.active_profile.proprietary ? 'JINXAI-OmniRF' : 'Ready';
+  }
 
   sdProfilesList = data.sd_profiles || [];
   const sdSel = document.getElementById('sdProfileSelect');

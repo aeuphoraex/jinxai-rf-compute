@@ -47,7 +47,7 @@ from jinxai_core.omni_engine import (
     run_codeact_sandbox,
     run_multi_agent_pipeline,
 )
-from jinxai_core.runtime_paths import app_root, is_frozen, resolve_model_path, resolve_path, static_dir
+from jinxai_core.runtime_paths import app_root, data_dir, is_frozen, resolve_model_path, resolve_path, static_dir
 from jinxai_core.session_log import session_log
 
 try:
@@ -69,10 +69,35 @@ PIPELINE_EXE = resolve_path(
 )
 VISION_MAX_SIDE = int(os.environ.get("JINXAI_VISION_MAX_SIDE", "336"))
 
+_PROPRIETARY_OMNIRF_GGUF = resolve_model_path(
+    "JINXAI_OMNIRF_MODEL",
+    [
+        os.path.join("jinxai_data", "proprietary_models", "JINXAI-OmniRF-2B-Q4_K_M.gguf"),
+        os.path.join("models", "JINXAI-OmniRF-2B-Q4_K_M.gguf"),
+    ],
+    os.path.join(data_dir(), "proprietary_models", "JINXAI-OmniRF-2B-Q4_K_M.gguf"),
+)
+_MMPROJ_2B = resolve_model_path(
+    "JINXAI_RF_MMPROJ",
+    [
+        os.path.join("models", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
+        os.path.join("models", "llm", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
+    ],
+    r"F:\models\mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf",
+)
+
 MODEL_PROFILES = [
     {
+        "id": "jinxai-omnirf-2b",
+        "name": "JINXAI-OmniRF 2B v1 [Proprietary GGUF · Vision + RF0]",
+        "model": _PROPRIETARY_OMNIRF_GGUF,
+        "mmproj": _MMPROJ_2B,
+        "ngl": int(os.environ.get("JINXAI_NGL_2B", "29")),
+        "proprietary": True,
+    },
+    {
         "id": "qwen2-vl-2b",
-        "name": "Qwen2-VL 2B Instruct (Vulkan GPU + Vision + RF)",
+        "name": "Qwen2-VL 2B Instruct (Base Fallback · Vulkan + Vision + RF)",
         "model": resolve_model_path(
             "JINXAI_RF_MODEL",
             [
@@ -81,14 +106,7 @@ MODEL_PROFILES = [
             ],
             r"F:\models\Qwen2-VL-2B-Instruct-Q4_K_M.gguf",
         ),
-        "mmproj": resolve_model_path(
-            "JINXAI_RF_MMPROJ",
-            [
-                os.path.join("models", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
-                os.path.join("models", "llm", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
-            ],
-            r"F:\models\mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf",
-        ),
+        "mmproj": _MMPROJ_2B,
         "ngl": int(os.environ.get("JINXAI_NGL_2B", "29")),
     },
     {
@@ -494,7 +512,8 @@ class JinxAIRFDaemon:
                     pass
 
 
-daemon = JinxAIRFDaemon(profile=MODEL_PROFILES[0], n_ctx=2048, n_threads=4)
+_DEFAULT_MODEL_PROFILE = next((p for p in MODEL_PROFILES if os.path.exists(p["model"])), MODEL_PROFILES[0])
+daemon = JinxAIRFDaemon(profile=_DEFAULT_MODEL_PROFILE, n_ctx=2048, n_threads=4)
 
 
 @app.route("/")

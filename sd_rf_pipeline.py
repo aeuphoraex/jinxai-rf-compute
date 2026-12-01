@@ -69,7 +69,26 @@ _LORA_TAG_RE = re.compile(r"<lora:([^:>]+):([-+]?\d*\.?\d+)(?::(high))?>", re.IG
 
 _SD_EXEC_LOCK = threading.Lock()
 
+_PROPRIETARY_ART_GGUF = resolve_model_path(
+    "JINXAI_ART_GGUF",
+    [
+        os.path.join("jinxai_data", "proprietary_models", "JINXAI-Art-v1-Q8_0.gguf"),
+        os.path.join("models", "checkpoints", "JINXAI-Art-v1-Q8_0.gguf"),
+        os.path.join("models", "JINXAI-Art-v1-Q8_0.gguf"),
+    ],
+    os.path.join(data_dir(), "proprietary_models", "JINXAI-Art-v1-Q8_0.gguf"),
+)
+
 SD_PROFILES = [
+    {
+        "id": "jinxai-art-v1",
+        "name": "JINXAI-Art v1 [Proprietary GGUF · 1-Step Turbo · Vulkan]",
+        "model": _PROPRIETARY_ART_GGUF,
+        "default_steps": 1,
+        "default_cfg": 1.0,
+        "sampling_method": "euler_a",
+        "proprietary": True,
+    },
     {
         "id": "sd15-turbo-1step",
         "name": "SD 1.5 Turbo (1-Step Ultra-Fast, Vulkan)",
@@ -118,6 +137,19 @@ SD_PROFILES = [
 ]
 
 SD_PRESETS = [
+    {
+        "id": "jinxai-art-flagship",
+        "label": "JINXAI-Art v1 (Proprietary GGUF · Fastest)",
+        "profile_id": "jinxai-art-v1",
+        "width": 512,
+        "height": 512,
+        "steps": 1,
+        "cfg_scale": 1.0,
+        "rf_cfg_couple": 0.0,
+        "use_rf_seed": True,
+        "use_rf_wave_init": False,
+        "rf_wave_strength": 0.80,
+    },
     {
         "id": "turbo-fast",
         "label": "Turbo 1-Step (512 · Fastest)",
