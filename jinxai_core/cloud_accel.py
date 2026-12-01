@@ -55,7 +55,9 @@ DEFAULT_CONFIG: Dict = {
     "gcloud_llm_url": os.environ.get("JINXAI_GCLOUD_LLM_URL", os.environ.get("JINXAI_CGPU_URL", "")),
     "gcloud_llm_model": os.environ.get("JINXAI_GCLOUD_LLM_MODEL", "openrouter/free"),
     "gcloud_sd_url": os.environ.get("JINXAI_GCLOUD_SD_URL", ""),
+    "cloud_image_model": os.environ.get("JINXAI_CLOUD_IMAGE_MODEL", "google/gemini-3.1-flash-lite-image"),
     "runpod_endpoint_id": os.environ.get("JINXAI_RUNPOD_ENDPOINT_ID", ""),
+    "runpod_sd_endpoint_id": os.environ.get("JINXAI_RUNPOD_SD_ENDPOINT_ID", ""),
     "cgpu_api_key": os.environ.get("JINXAI_CGPU_API_KEY", ""),
     "use_gcloud_auth": os.environ.get("JINXAI_USE_GCLOUD_AUTH", "1").strip() not in ("0", "false", "False"),
     "gcloud_token_type": os.environ.get("JINXAI_GCLOUD_TOKEN_TYPE", "access"),
@@ -274,10 +276,12 @@ class CloudAccelManager:
         return None
 
     def resolve_active_cloud_sd(self) -> Optional[Dict]:
+        # 1. Explicit Google Cloud Run L4 / Custom cGPU SD Server URL
         custom_sd = str(self._cfg.get("gcloud_sd_url") or "").strip().rstrip("/")
         if custom_sd:
             return {"provider": "gcloud-run-cgpu-sd", "base_url": custom_sd, "auth_kind": "api_key_or_gcloud_identity"}
 
+        # 2. Official Google Cloud Vertex AI Imagen 3 (auto-wired when gcloud is signed in!)
         gc = self.probe_gcloud_cli()
         if gc["vertex_ready"]:
             region = gc["region"] or "us-central1"
@@ -288,6 +292,27 @@ class CloudAccelManager:
                 "endpoint": f"https://{region}-aiplatform.googleapis.com/v1/projects/{proj}/locations/{region}/publishers/google/models/{model}:predict",
                 "auth_kind": "gcloud_access",
             }
+
+        # 3. Official RunPod Serverless cGPU Image Endpoint (if RUNPOD_API_KEY + runpod_sd_endpoint_id set)
+        rp_key = os.environ.get("RUNPOD_API_KEY", "").strip()
+        rp_sd_ep = str(self._cfg.get("runpod_sd_endpoint_id") or "").strip()
+        if rp_key and rp_sd_ep:
+            return {
+                "provider": "runpod-cgpu-sd",
+                "endpoint": f"https://api.runpod.ai/v2/{rp_sd_ep}/runsync",
+                "auth_kind": "runpod_key",
+            }
+
+        # 4. OpenRouter Cloud GPU Image Cluster (google/gemini-3.1-flash-lite-image via OPENROUTER_API_KEY!)
+        or_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+        if or_key:
+            return {
+                "provider": "openrouter-cgpu-image",
+                "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+                "model": str(self._cfg.get("cloud_image_model") or "google/gemini-3.1-flash-lite-image"),
+                "auth_kind": "openrouter_key",
+            }
+
         return None
 
     def has_cloud_llm(self) -> bool:
@@ -415,6 +440,10 @@ class CloudAccelManager:
             prov = active_sd["provider"]
             if prov == "gcloud-vertex-imagen3":
                 sd_probe = {"configured": True, "online": True, "provider": prov, "detail": f"Vertex Imagen 3 ready ({gc['project']}/{gc['region']})"}
+            elif prov == "openrouter-cgpu-image":
+                sd_probe = {"configured": True, "online": True, "provider": prov, "detail": f"OpenRouter Cloud Image ({active_sd['model']})"}
+            elif prov == "runpod-cgpu-sd":
+                sd_probe = {"configured": True, "online": True, "provider": prov, "detail": f"RunPod Serverless cGPU ({self._cfg.get('runpod_sd_endpoint_id')})"}
             else:
                 base = active_sd["base_url"]
                 sd_probe = self._probe_http(f"{base}/", self._headers_for("api_key_or_gcloud_identity"), timeout=4.0)
@@ -613,6 +642,59 @@ class CloudAccelManager:
             if preds and preds[0].get("bytesBase64Encoded"):
                 return "data:image/png;base64," + preds[0]["bytesBase64Encoded"], "gcloud-vertex-imagen3"
             raise RuntimeError(f"Vertex Imagen 3 returned no image: {str(data)[:240]}")
+
+        # RunPod Serverless cGPU Image Endpoint (/runsync)
+        if target["provider"] == "runpod-cgpu-sd":
+            rp_payload = {
+                "input": {
+                    "prompt": prompt,
+                    "negative_prompt": negative_prompt,
+                    "width": width,
+                    "height": height,
+                    "num_inference_steps": steps,
+                    "guidance_scale": cfg_scale,
+                    "seed": int(seed) & 0x7FFFFFFF,
+                }
+            }
+            req = urllib.request.Request(target["endpoint"], data=json.dumps(rp_payload).encode("utf-8"), headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=timeout_s) as r:
+                data = json.loads(r.read().decode("utf-8", errors="replace"))
+            out = data.get("output") or {}
+            img_val = out.get("image") or out.get("image_url") or (out.get("images")[0] if isinstance(out.get("images"), list) and out["images"] else "")
+            if isinstance(img_val, str) and img_val:
+                if img_val.startswith("http"):
+                    with urllib.request.urlopen(img_val, timeout=30) as ir:
+                        return "data:image/png;base64," + base64.b64encode(ir.read()).decode("ascii"), "runpod-cgpu-sd"
+                if not img_val.startswith("data:image/"):
+                    img_val = "data:image/png;base64," + img_val
+                return img_val, "runpod-cgpu-sd"
+            raise RuntimeError(f"RunPod cGPU returned no image: {str(data)[:240]}")
+
+        # OpenRouter Cloud GPU Image Generation (google/gemini-3.1-flash-lite-image, modalities=["image","text"])
+        if target["provider"] == "openrouter-cgpu-image":
+            user_content: List[Dict] = [
+                {"type": "text", "text": f"Generate a high-detail {width}x{height} image (RF entropy seed {seed}): {prompt}. Avoid: {negative_prompt}"}
+            ]
+            if init_b64_raw:
+                user_content.append({"type": "image_url", "image_url": {"url": "data:image/png;base64," + init_b64_raw}})
+            or_payload = {
+                "model": target["model"],
+                "messages": [{"role": "user", "content": user_content}],
+                "modalities": ["image", "text"],
+            }
+            req = urllib.request.Request(target["endpoint"], data=json.dumps(or_payload).encode("utf-8"), headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=timeout_s) as r:
+                data = json.loads(r.read().decode("utf-8", errors="replace"))
+            msg = (data.get("choices") or [{}])[0].get("message") or {}
+            imgs = msg.get("images") or []
+            if imgs:
+                url = (imgs[0].get("image_url") or {}).get("url") or imgs[0].get("url") or ""
+                if url.startswith("data:image/"):
+                    return url, "openrouter-cgpu-image"
+                if url.startswith("http"):
+                    with urllib.request.urlopen(url, timeout=30) as ir:
+                        return "data:image/png;base64," + base64.b64encode(ir.read()).decode("ascii"), "openrouter-cgpu-image"
+            raise RuntimeError(f"OpenRouter Cloud Image returned no image: {str(data)[:260]}")
 
         # Cloud Run L4 / cGPU SD server (SDAPI or OpenAI /v1/images/generations)
         sd_base = target["base_url"]

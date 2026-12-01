@@ -477,6 +477,7 @@ def generate_rf_image(
         init_b64 = "data:image/png;base64," + init_b64_raw
 
     execution_mode = "sd-cli"
+    cloud_error: Optional[str] = None
     img_b64: Optional[str] = None
     out_png = os.path.join(SD_OUTPUT_DIR, f"jinxai_rf_sd_{run_id}.png")
 
@@ -504,7 +505,8 @@ def generate_rf_image(
                     init_b64_raw=init_b64_raw,
                     denoising_strength=strength,
                 )
-            except Exception:
+            except Exception as c_exc:
+                cloud_error = str(c_exc)[:220]
                 img_b64 = None
 
         # Primary local path: Warm persistent Vulkan sd-server.exe (0s checkpoint reload on repeat calls!)
@@ -612,6 +614,7 @@ def generate_rf_image(
         "image_data_url": img_b64,
         "rf_wave_init_url": init_b64,
         "execution_mode": execution_mode,
+        "cloud_error": cloud_error,
         "profile_id": profile["id"],
         "profile_name": profile["name"],
         "width": width,

@@ -1690,6 +1690,7 @@ async function loadInfo() {
 
 let activeSessionId = 'main';
 let cachedCoreMem = {};
+let currentAccelCfg = { accel_mode: 'auto_fallback', active_cloud_llm_provider: 'none', active_cloud_sd_provider: 'none' };
 
 function switchDeckTab(side, pane, btn) {
   const deck = btn.closest('.adv-deck');
@@ -1707,6 +1708,7 @@ function prefillCmd(prefix) {
 }
 
 function applyAccelToUI(cfg) {
+  currentAccelCfg = cfg || currentAccelCfg;
   const mode = cfg.accel_mode || 'auto_fallback';
   const prov = cfg.active_cloud_llm_provider || 'none';
   const mapLbl = {
@@ -2135,15 +2137,24 @@ async function runImagine(promptText) {
   busy = true;
   document.getElementById('sendBtn').disabled = true;
   document.getElementById('imagineBtn').disabled = true;
-  document.getElementById('streamState').textContent = 'VULKAN SD RENDER...';
+  const isCloudFirst = (currentAccelCfg.accel_mode === 'gcloud_cgpu_first');
+  const cloudSdProv = currentAccelCfg.active_cloud_sd_provider || 'none';
+  const senderLabel = (isCloudFirst && cloudSdProv !== 'none') ? 'GCLOUD / cGPU × RT5370' : 'VULKAN SD × RT5370';
+  const synthBase = (isCloudFirst && cloudSdProv !== 'none')
+    ? `Synthesizing image on Cloud GPU (${cloudSdProv}) seeded by live RT5370 RF entropy...`
+    : (isCloudFirst
+        ? 'Cloud SD provider not armed — synthesizing on local GTX 1050 Ti Vulkan0...'
+        : 'Synthesizing image on GTX 1050 Ti Vulkan0 seeded by live RT5370 RF entropy...');
+
+  document.getElementById('streamState').textContent = (isCloudFirst && cloudSdProv !== 'none') ? 'CLOUD GPU RENDER...' : 'VULKAN SD RENDER...';
 
   appendPacket('HUMAN OPERATOR', `/imagine ${promptText}`, 'user-origin');
-  const bot = appendPacket('VULKAN SD × RT5370', 'Synthesizing image on GTX 1050 Ti Vulkan0 seeded by live RT5370 RF entropy... (0.0s)', 'xeno-origin');
+  const bot = appendPacket(senderLabel, `${synthBase} (0.0s)`, 'xeno-origin');
   bot.content.classList.add('cursor');
   const tStart = performance.now();
   const tickTimer = setInterval(() => {
     const sec = ((performance.now() - tStart) / 1000).toFixed(1);
-    bot.content.textContent = `Synthesizing image on GTX 1050 Ti Vulkan0 seeded by live RT5370 RF entropy... (${sec}s)`;
+    bot.content.textContent = `${synthBase} (${sec}s)`;
   }, 500);
 
   try {
@@ -2194,14 +2205,25 @@ async function runImagine(promptText) {
     acts.appendChild(dl);
     bot.packet.appendChild(acts);
 
-    const modeBadge = data.execution_mode === 'warm-sd-server' ? 'WARM VULKAN0' : 'VULKAN0 CLI';
+    const modeMap = {
+      'warm-sd-server': 'WARM VULKAN0',
+      'sd-cli': 'VULKAN0 CLI',
+      'gcloud-vertex-imagen3': 'GCLOUD VERTEX IMAGEN3',
+      'gcloud-run-cgpu-sdapi': 'GCLOUD RUN cGPU',
+      'gcloud-run-cgpu-oai': 'GCLOUD RUN cGPU',
+      'runpod-cgpu-sd': 'RUNPOD cGPU',
+      'openrouter-cgpu-image': 'CLOUD GPU (GEMINI IMAGE)',
+    };
+    const modeBadge = modeMap[data.execution_mode] || (data.execution_mode || 'VULKAN0').toUpperCase();
+    const fallbackNote = data.cloud_error ? `<span>FALLBACK: <b style="color:var(--amber-flux)">${data.cloud_error.slice(0, 80)}</b></span>` : '';
     const tele = document.createElement('div');
     tele.className = 'subharmonic-telemetry';
     tele.innerHTML =
       `<span>SD: <b>${data.width}&times;${data.height} (${data.steps}s · ${(data.elapsed_ms/1000).toFixed(1)}s · ${modeBadge})</b></span>` +
       `<span>RF SEED: <b>${data.seed}</b></span>` +
       `<span>CFG: <b>${data.base_cfg}&rarr;${data.effective_cfg}</b></span>` +
-      `<span>RT5370: <b>#${data.rf_sweep_seq} (${Number(data.rf_peak_dbm).toFixed(1)} dBm)</b></span>`;
+      `<span>RT5370: <b>#${data.rf_sweep_seq} (${Number(data.rf_peak_dbm).toFixed(1)} dBm)</b></span>` +
+      fallbackNote;
     bot.packet.appendChild(tele);
     const logs = document.getElementById('terminalLogs');
     logs.scrollTop = logs.scrollHeight;
