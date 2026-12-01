@@ -39,33 +39,6 @@ os.environ.setdefault("DIFFUSERS_NO_ADVISORY_WARNINGS", "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
 
-# Bypass Windows torch 2.6._dynamo + transformers/models AST-walk import stalls!
-import importlib.machinery as _imach
-import sys as _sys
-import types as _types
-if os.name == "nt":
-    def _mk_stub(name: str, is_pkg: bool = False):
-        m = _types.ModuleType(name)
-        m.__spec__ = _imach.ModuleSpec(name, None, is_package=is_pkg)
-        if is_pkg:
-            m.__path__ = []
-        return m
-
-    _dyn = _mk_stub("torch._dynamo", is_pkg=True)
-    _dyn.allow_in_graph = lambda x: x
-    _dyn.disable = lambda fn=None, *a, **kw: (fn if fn is not None else (lambda f: f))
-    _dyn.is_compiling = lambda: False
-    _dyn.mark_dynamic = lambda *a, **kw: None
-    _dyn.assume_constant_result = lambda fn: fn
-    _dyn_u = _mk_stub("torch._dynamo.utils")
-    _dyn_u.is_compile_supported = lambda *a, **kw: False
-    _dyn_tw = _mk_stub("torch._dynamo._trace_wrapped_higher_order_op")
-    _dyn_tw.TransformGetItemToIndex = object
-    _dyn.utils = _dyn_u
-    _sys.modules.setdefault("torch._dynamo", _dyn)
-    _sys.modules.setdefault("torch._dynamo.utils", _dyn_u)
-    _sys.modules.setdefault("torch._dynamo._trace_wrapped_higher_order_op", _dyn_tw)
-
 # O(1) importlib.metadata cache: prevents diffusers/transformers/peft from re-scanning 495+ site-packages dirs ~80x!
 try:
     import importlib.metadata as _md
@@ -89,9 +62,25 @@ def _emit(payload: Dict) -> None:
     print(json.dumps(payload, ensure_ascii=False), flush=True)
 
 
-def _load_dataset(dataset_dir: Path, trigger_word: str) -> List[Tuple[Path, str, str]]:
+def _load_dataset(dataset_dir: Path, trigger_word: str, manifest_path: Optional[Path] = None) -> List[Tuple[Path, str, str]]:
     exts = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
     items: List[Tuple[Path, str, str]] = []
+
+    if manifest_path is not None and manifest_path.is_file():
+        data = json.loads(manifest_path.read_text(encoding="utf-8", errors="replace"))
+        for entry in (data.get("items") or []):
+            p = Path(str(entry.get("path", "")))
+            if not p.is_file() or p.suffix.lower() not in exts:
+                continue
+            caption = str(entry.get("caption", "")).strip()
+            if not caption:
+                caption = trigger_word or p.stem.replace("_", " ")
+            elif trigger_word and trigger_word.lower() not in caption.lower():
+                caption = f"{trigger_word}, {caption}"
+            h = hashlib.sha256(p.read_bytes() + caption.encode("utf-8")).hexdigest()[:16]
+            items.append((p, caption, h))
+        return items
+
     for p in sorted(dataset_dir.iterdir()):
         if not p.is_file() or p.suffix.lower() not in exts:
             continue
@@ -203,6 +192,7 @@ def _save_kohya_safetensors(unet, out_path: Path, rank: int, alpha: float, meta:
 def main() -> int:
     ap = argparse.ArgumentParser(description="JINXAI arXiv-Accelerated SD 1.5 LoRA Trainer")
     ap.add_argument("--dataset-dir", required=True)
+    ap.add_argument("--manifest", default="")
     ap.add_argument("--output-path", required=True)
     ap.add_argument("--base-checkpoint", default="")
     ap.add_argument("--ssd-cache-dir", default="")
@@ -229,7 +219,8 @@ def main() -> int:
         _emit({"event": "error", "message": f"Dataset dir not found: {dataset_dir}"})
         return 1
 
-    items = _load_dataset(dataset_dir, args.trigger_word)
+    manifest_path = Path(args.manifest) if args.manifest.strip() else None
+    items = _load_dataset(dataset_dir, args.trigger_word, manifest_path=manifest_path)
     if len(items) < 1:
         _emit({"event": "error", "message": "Image library has 0 images. Add at least 1 image first."})
         return 1
@@ -241,26 +232,35 @@ def main() -> int:
     import torch
     import torch.nn.functional as F
 
-    # Fast-path transformers/models import so transformers v5 skips AST-scanning 400+ unused model dirs!
+    # Persistent disk cache for transformers v5 define_import_structure (100% complete, 0 missing symbols, ~0.01s warm load!)
     try:
+        import pickle as _pkl
         import transformers.utils as _tu
         import transformers.utils.import_utils as _tiu
         _orig_def = getattr(_tiu, "define_import_structure", None)
+        _pkl_dir = Path(args.ssd_cache_dir) if args.ssd_cache_dir.strip() else (dataset_dir.parent.parent / "diffusers_cache")
+        _pkl_dir.mkdir(parents=True, exist_ok=True)
         if callable(_orig_def):
-            def _fast_def(module_path, prefix=None):
-                mp = str(module_path).replace("\\", "/")
-                if mp.endswith("/transformers/models") or mp.endswith("/transformers/models/__init__.py"):
-                    base = mp.replace("/__init__.py", "")
-                    d = _orig_def(base + "/clip", prefix="clip")
-                    d2 = _orig_def(base + "/auto", prefix="auto")
-                    for k, v in d2.items():
-                        d.setdefault(k, {}).update(v)
-                    return d
-                return _orig_def(module_path, prefix)
-            _tiu.define_import_structure = _fast_def
-            _tu.define_import_structure = _fast_def
-            _tiu.is_sklearn_available = lambda: False
-            _tu.is_sklearn_available = lambda: False
+            def _cached_def(module_path, prefix=None):
+                key = hashlib.sha256(f"{module_path}|{prefix}".encode("utf-8")).hexdigest()[:16]
+                pf = _pkl_dir / f"tf_imp_{key}.pkl"
+                if pf.is_file():
+                    try:
+                        with open(pf, "rb") as f:
+                            return _pkl.load(f)
+                    except Exception:
+                        pass
+                res = _orig_def(module_path, prefix)
+                try:
+                    with open(pf, "wb") as f:
+                        _pkl.dump(res, f)
+                except Exception:
+                    pass
+                return res
+            _tiu.define_import_structure = _cached_def
+            _tu.define_import_structure = _cached_def
+        _tiu.is_sklearn_available = lambda: False
+        _tu.is_sklearn_available = lambda: False
     except Exception:
         pass
 

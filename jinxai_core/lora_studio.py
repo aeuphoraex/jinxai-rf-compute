@@ -139,6 +139,12 @@ class LoRAStudioManager:
         self._active_procs: Dict[str, subprocess.Popen] = {}
         self._caption_state: Dict[str, Dict] = {}
         self._init_db()
+        # Quarantine any previously unlinked/stale files in existing libraries right at boot
+        for _lib in self.list_libraries():
+            try:
+                self._sync_library_active_files(_lib["library_id"])
+            except Exception:
+                pass
 
     def _conn(self) -> sqlite3.Connection:
         c = sqlite3.connect(self.db_path, timeout=15.0)
@@ -228,8 +234,66 @@ class LoRAStudioManager:
     def _lib_dir(self, library_id: str) -> str:
         d = os.path.join(LIBRARIES_ROOT, _slugify(library_id))
         os.makedirs(os.path.join(d, "images"), exist_ok=True)
+        os.makedirs(os.path.join(d, "archived"), exist_ok=True)
         os.makedirs(os.path.join(d, "exports"), exist_ok=True)
         return d
+
+    def _quarantine_file(self, library_id: str, abs_img_path: str) -> None:
+        """Moves a removed/orphaned image + caption sidecar into archived/ without deleting user files."""
+        arch_dir = os.path.join(self._lib_dir(library_id), "archived")
+        for src in (abs_img_path, os.path.splitext(abs_img_path)[0] + ".txt"):
+            if src and os.path.isfile(src):
+                dst = os.path.join(arch_dir, os.path.basename(src))
+                if os.path.exists(dst):
+                    stem, ext = os.path.splitext(os.path.basename(src))
+                    dst = os.path.join(arch_dir, f"{stem}_{int(time.time())}{ext}")
+                try:
+                    shutil.move(src, dst)
+                except OSError:
+                    pass
+
+    def _sync_library_active_files(self, library_id: str) -> Tuple[str, List[Dict]]:
+        """
+        Ensures images/ contains ONLY images currently active in SQLite lora_images (moving any
+        previously removed/orphaned images into archived/), updates .txt captions, and writes
+        active_manifest.json so training NEVER picks up removed images.
+        """
+        lib = self.get_library(library_id)
+        if not lib:
+            raise ValueError(f"Library not found: {library_id}")
+        lib_dir = self._lib_dir(library_id)
+        img_dir = os.path.join(lib_dir, "images")
+
+        active_basenames = set()
+        manifest_items: List[Dict] = []
+        for img in lib["images"]:
+            abs_p = os.path.abspath(os.path.join(DATA_DIR, img["rel_path"]))
+            if not os.path.isfile(abs_p):
+                continue
+            active_basenames.add(os.path.basename(abs_p).lower())
+            cap = (img.get("caption") or lib["trigger_word"]).strip()
+            self._write_caption_sidecar(abs_p, cap)
+            manifest_items.append({
+                "image_id": img["image_id"],
+                "path": abs_p,
+                "caption": cap,
+                "sha256": img.get("sha256", ""),
+            })
+
+        # Quarantine any stale/removed image files still sitting in images/ from prior unlinks
+        exts = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+        if os.path.isdir(img_dir):
+            for fname in list(os.listdir(img_dir)):
+                full = os.path.join(img_dir, fname)
+                if not os.path.isfile(full):
+                    continue
+                if os.path.splitext(fname)[1].lower() in exts and fname.lower() not in active_basenames:
+                    self._quarantine_file(library_id, full)
+
+        manifest_path = os.path.join(lib_dir, "active_manifest.json")
+        with open(manifest_path, "w", encoding="utf-8") as mf:
+            json.dump({"library_id": library_id, "trigger_word": lib["trigger_word"], "items": manifest_items}, mf, indent=2)
+        return manifest_path, manifest_items
 
     # ------------------------------------------------------------------
     # Library CRUD
@@ -496,14 +560,18 @@ class LoRAStudioManager:
         return d
 
     def unlink_image_from_library(self, image_id: str) -> bool:
-        """Removes image entry from SQLite library index without deleting files on disk."""
+        """Removes image entry from SQLite library index and moves its file into archived/ so training never sees it."""
         with self._lock, self._conn() as c:
-            row = c.execute("SELECT library_id FROM lora_images WHERE image_id = ?", (image_id,)).fetchone()
+            row = c.execute("SELECT library_id, rel_path FROM lora_images WHERE image_id = ?", (image_id,)).fetchone()
             if not row:
                 return False
+            lib_id = row["library_id"]
+            rel_path = row["rel_path"]
             c.execute("DELETE FROM lora_images WHERE image_id = ?", (image_id,))
-            c.execute("UPDATE lora_libraries SET updated_at = ? WHERE library_id = ?", (time.time(), row["library_id"]))
+            c.execute("UPDATE lora_libraries SET updated_at = ? WHERE library_id = ?", (time.time(), lib_id))
             c.commit()
+        abs_path = os.path.join(DATA_DIR, rel_path)
+        self._quarantine_file(lib_id, abs_path)
         return True
 
     # ------------------------------------------------------------------
@@ -877,11 +945,10 @@ pause
         out_file = os.path.join(LORA_OUTPUT_DIR, f"{slug}_r{rank}_s{steps}_{stamp}.safetensors")
         dataset_dir = os.path.join(self._lib_dir(library_id), "images")
 
-        # Sync all sidecar captions cleanly before launching worker
-        for img in lib["images"]:
-            abs_p = os.path.join(DATA_DIR, img["rel_path"])
-            if os.path.isfile(abs_p):
-                self._write_caption_sidecar(abs_p, (img.get("caption") or lib["trigger_word"]).strip())
+        # Sync active files, quarantine any previously removed/orphaned files, and write exact active_manifest.json
+        manifest_path, manifest_items = self._sync_library_active_files(library_id)
+        if not manifest_items:
+            raise ValueError("No active image files remain in this library after syncing.")
 
         with self._lock, self._conn() as c:
             c.execute(
@@ -906,6 +973,7 @@ pause
                     trainer_py,
                     WORKER_SCRIPT,
                     "--dataset-dir", dataset_dir,
+                    "--manifest", manifest_path,
                     "--output-path", out_file,
                     "--ssd-cache-dir", SSD_DIFFUSERS_CACHE_DIR,
                     "--trigger-word", lib["trigger_word"],

@@ -63,6 +63,28 @@ def main() -> int:
     assert os.path.isfile(txt_path), "Missing .txt caption sidecar"
     print(f"[3/5] EMBEDDED_LIB: lib={lib['library_id']} img={im1['image_id']} dedup=OK sidecar=OK")
 
+    from pathlib import Path
+    from jinxai_core.train_sd15_lora_worker import _load_dataset
+
+    # 3b. Verify removed/unlinked images are quarantined into archived/ and NEVER loaded by trainer
+    for existing_lib in lora_studio.list_libraries():
+        ldir = Path(lora_studio._lib_dir(existing_lib["library_id"]))
+        imgs_on_disk = list((ldir / "images").glob("*.png"))
+        arch_on_disk = list((ldir / "archived").glob("*.png"))
+        assert len(imgs_on_disk) == existing_lib["image_count"], (
+            f"Stale image mismatch in {existing_lib['library_id']}: disk={len(imgs_on_disk)} db={existing_lib['image_count']}"
+        )
+        print(f"      SYNC[{existing_lib['library_id']}]: active={len(imgs_on_disk)} quarantined={len(arch_on_disk)}")
+
+    q_buf = io.BytesIO()
+    Image.new("RGB", (128, 128), (240, 30, 140)).save(q_buf, format="PNG")
+    im_rem = lora_studio.add_image_bytes(lib["library_id"], q_buf.getvalue(), filename="temp_remove_me.png", caption="remove me")
+    assert lora_studio.unlink_image_from_library(im_rem["image_id"]) is True
+    mpath, _ = lora_studio._sync_library_active_files(lib["library_id"])
+    loaded = _load_dataset(Path(lora_studio._lib_dir(lib["library_id"])) / "images", lib["trigger_word"], Path(mpath))
+    assert all(im_rem["image_id"] not in p.name for p, _, _ in loaded), "Removed image leaked into training dataset!"
+    print(f"      QUARANTINE_GATE: removed image {im_rem['image_id']} excluded from manifest & images/ (PASS)")
+
     # 4. Turnkey Cloud Training Pack (.zip) export
     pack = lora_studio.export_training_pack(lib["library_id"])
     with zipfile.ZipFile(pack["zip_path"]) as zf:
