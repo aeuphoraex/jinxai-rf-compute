@@ -1430,7 +1430,7 @@ def api_lora_train(lib_id: str):
         k: d[k]
         for k in (
             "rank", "steps", "lr", "resolution", "device", "base_checkpoint",
-            "min_snr_gamma", "logit_normal", "loraplus_ratio", "blora", "curriculum",
+            "min_snr_gamma", "logit_normal", "loraplus_ratio", "blora", "curriculum", "force_replace",
         )
         if k in d and d[k] is not None
     }
@@ -1474,6 +1474,11 @@ def api_lora_jobs():
 @app.route("/api/lora/jobs/<job_id>/cancel", methods=["POST"])
 def api_lora_job_cancel(job_id: str):
     return jsonify({"ok": lora_studio.cancel_job(job_id)})
+
+
+@app.route("/api/lora/jobs/cancel-all", methods=["POST"])
+def api_lora_jobs_cancel_all():
+    return jsonify({"ok": True, "cancelled": lora_studio.cancel_all_jobs()})
 
 
 # =====================================================================

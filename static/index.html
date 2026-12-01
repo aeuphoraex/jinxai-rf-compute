@@ -2454,7 +2454,7 @@ async function unlinkLibImgUI(imageId) {
   await refreshLoraLabUI();
 }
 
-async function startLoraTrainingUI(backend) {
+async function startLoraTrainingUI(backend, forceReplace = false) {
   if (!activeLoraLibId) return;
   await saveLoraLibSettingsUI();
   const res = await fetch(`/api/lora/libraries/${encodeURIComponent(activeLoraLibId)}/train`, {
@@ -2464,11 +2464,20 @@ async function startLoraTrainingUI(backend) {
       rank: parseInt(document.getElementById('libRankIn').value || '8', 10),
       steps: parseInt(document.getElementById('libStepsIn').value || '150', 10),
       resolution: parseInt(document.getElementById('libResSel').value || '384', 10),
+      force_replace: !!forceReplace,
     }),
   });
   const d = await res.json();
   if (!res.ok) {
-    document.getElementById('loraJobLog').textContent = `Training error: ${d.error}`;
+    const errMsg = String(d.error || 'Training failed');
+    if (!forceReplace && /already running/i.test(errMsg)) {
+      document.getElementById('btnCancelLoraJob').style.display = 'inline-block';
+      const ok = window.confirm(`${errMsg}\n\nCancel the old training job now and start this new run?`);
+      if (ok) {
+        return startLoraTrainingUI(backend, true);
+      }
+    }
+    document.getElementById('loraJobLog').textContent = `Training error: ${errMsg}`;
     return;
   }
   activeLoraJobId = d.job?.job_id || null;
@@ -2483,8 +2492,10 @@ function exportCloudPackUI() {
 }
 
 async function cancelActiveLoraJobUI() {
-  if (!activeLoraJobId) return;
-  await fetch(`/api/lora/jobs/${encodeURIComponent(activeLoraJobId)}/cancel`, { method: 'POST' });
+  if (activeLoraJobId) {
+    await fetch(`/api/lora/jobs/${encodeURIComponent(activeLoraJobId)}/cancel`, { method: 'POST' });
+  }
+  await fetch('/api/lora/jobs/cancel-all', { method: 'POST' });
   await pollLoraJobsUI();
 }
 
@@ -2499,7 +2510,9 @@ async function pollLoraJobsUI() {
   const d = await res.json();
   const jobs = d.jobs || [];
   if (!jobs.length) return;
-  const latest = activeLoraJobId ? (jobs.find(j => j.job_id === activeLoraJobId) || jobs[0]) : jobs[0];
+  const activeRunning = jobs.find(j => j.status === 'running' || j.status === 'starting');
+  const latest = activeRunning
+    || (activeLoraJobId ? (jobs.find(j => j.job_id === activeLoraJobId) || jobs[0]) : jobs[0]);
   if (!latest) return;
   activeLoraJobId = latest.job_id;
   const pct = Math.round((latest.progress || 0) * 100);
@@ -2510,7 +2523,9 @@ async function pollLoraJobsUI() {
   if (latest.log_tail) document.getElementById('loraJobLog').textContent = latest.log_tail;
   const isRunning = latest.status === 'running' || latest.status === 'starting';
   document.getElementById('btnCancelLoraJob').style.display = isRunning ? 'inline-block' : 'none';
-  if (!isRunning && loraPollTimer) {
+  if (isRunning && !loraPollTimer) {
+    loraPollTimer = setInterval(pollLoraJobsUI, 2500);
+  } else if (!isRunning && loraPollTimer) {
     clearInterval(loraPollTimer);
     loraPollTimer = null;
     if (latest.status === 'completed') refreshSdLorasUI();

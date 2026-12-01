@@ -139,6 +139,14 @@ class LoRAStudioManager:
         self._active_procs: Dict[str, subprocess.Popen] = {}
         self._caption_state: Dict[str, Dict] = {}
         self._init_db()
+        # Mark any orphaned 'running'/'starting' jobs left in SQLite from prior server restarts
+        with self._lock, self._conn() as c:
+            c.execute(
+                "UPDATE lora_jobs SET status='interrupted', finished_at=?, error='Server restarted before job completed.' "
+                "WHERE status IN ('running', 'starting')",
+                (time.time(),),
+            )
+            c.commit()
         # Quarantine any previously unlinked/stale files in existing libraries right at boot
         for _lib in self.list_libraries():
             try:
@@ -865,7 +873,7 @@ pause
             c.commit()
 
     def cancel_job(self, job_id: str) -> bool:
-        proc = self._active_procs.get(job_id)
+        proc = self._active_procs.pop(job_id, None)
         if proc and proc.poll() is None:
             try:
                 proc.terminate()
@@ -875,9 +883,27 @@ pause
                     proc.kill()
                 except Exception:
                     pass
+        job = self.get_job(job_id)
+        if job and job.get("status") in ("running", "starting"):
             self._update_job(job_id, status="cancelled", finished_at=time.time(), error="Cancelled by operator.")
             return True
-        return False
+        return proc is not None
+
+    def cancel_all_jobs(self) -> int:
+        """Terminates all active local trainer subprocesses and marks any running/starting DB jobs cancelled."""
+        count = 0
+        for jid in list(self._active_procs.keys()):
+            if self.cancel_job(jid):
+                count += 1
+        with self._lock, self._conn() as c:
+            cur = c.execute(
+                "UPDATE lora_jobs SET status='cancelled', finished_at=?, error='Cancelled by operator.' "
+                "WHERE status IN ('running', 'starting')",
+                (time.time(),),
+            )
+            count += max(0, cur.rowcount)
+            c.commit()
+        return count
 
     def start_training_job(
         self,
@@ -912,9 +938,15 @@ pause
         curriculum = bool(ov.get("curriculum", True))
         trainer_py, trainer_torch, trainer_cuda = discover_best_trainer_python()
 
-        # Prevent two concurrent local GPU training jobs from colliding on 4 GB VRAM
+        # Prune finished handles; optionally replace active job if force_replace=True
+        force_replace = bool(ov.get("force_replace", False))
         for jid, pr in list(self._active_procs.items()):
-            if pr.poll() is None:
+            if pr.poll() is not None:
+                self._active_procs.pop(jid, None)
+                continue
+            if force_replace:
+                self.cancel_job(jid)
+            else:
                 raise RuntimeError(f"Another training job ({jid}) is already running. Wait or cancel it first.")
 
         job_id = f"job_{uuid.uuid4().hex[:10]}"

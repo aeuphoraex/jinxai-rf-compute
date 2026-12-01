@@ -789,7 +789,7 @@ async function unlinkImg(imageId) {
 // =========================================================================
 // TAB 2: LOCAL TRAINING + LOSS GRAPH
 // =========================================================================
-async function launchTraining() {
+async function launchTraining(forceReplace = false) {
   if (!activeLibId) return;
   lossHistory = [];
   const baseCkpt = document.getElementById('trainBaseCkptSel').value || '';
@@ -815,11 +815,18 @@ async function launchTraining() {
       loraplus_ratio: document.getElementById('optLoraPlus')?.checked ? 8.0 : 1.0,
       curriculum: !!document.getElementById('optCurric')?.checked,
       blora: !!document.getElementById('optBLora')?.checked,
+      force_replace: !!forceReplace,
     }),
   });
   const d = await res.json();
   if (!res.ok) {
-    document.getElementById('trainConsole').textContent = `Error: ${d.error}`;
+    const errTxt = String(d.error || 'Training failed');
+    if (!forceReplace && errTxt.toLowerCase().includes('already running')) {
+      if (window.confirm(`${errTxt}\n\nCancel the old training job and start this new run?`)) {
+        return launchTraining(true);
+      }
+    }
+    document.getElementById('trainConsole').textContent = `Error: ${errTxt}`;
     return;
   }
   activeTrainJobId = d.job?.job_id;
@@ -834,8 +841,10 @@ function downloadCloudPack() {
 }
 
 async function cancelTraining() {
-  if (!activeTrainJobId) return;
-  await fetch(`/api/lora/jobs/${encodeURIComponent(activeTrainJobId)}/cancel`, { method: 'POST' });
+  if (activeTrainJobId) {
+    await fetch(`/api/lora/jobs/${encodeURIComponent(activeTrainJobId)}/cancel`, { method: 'POST' });
+  }
+  await fetch('/api/lora/jobs/cancel-all', { method: 'POST' });
   await pollTrainJobs();
 }
 
@@ -859,7 +868,8 @@ async function pollTrainJobs() {
   const res = await fetch('/api/lora/jobs');
   const jobs = (await res.json()).jobs || [];
   if (!jobs.length) return;
-  const job = activeTrainJobId ? (jobs.find(j => j.job_id === activeTrainJobId) || jobs[0]) : jobs[0];
+  const activeAny = jobs.find(j => j.status === 'running' || j.status === 'starting');
+  const job = activeAny || (activeTrainJobId ? (jobs.find(j => j.job_id === activeTrainJobId) || jobs[0]) : jobs[0]);
   activeTrainJobId = job.job_id;
   const pct = Math.round((job.progress || 0) * 100);
   document.getElementById('trainProgFill').style.width = `${pct}%`;
@@ -873,6 +883,9 @@ async function pollTrainJobs() {
   if (job.log_tail) document.getElementById('trainConsole').textContent = job.log_tail;
   const running = job.status === 'running' || job.status === 'starting';
   document.getElementById('btnCancelTrain').style.display = running ? 'inline-flex' : 'none';
+  if (running && !trainPollTimer) {
+    trainPollTimer = setInterval(pollTrainJobs, 2200);
+  }
   if (!running && trainPollTimer) {
     clearInterval(trainPollTimer);
     trainPollTimer = null;
