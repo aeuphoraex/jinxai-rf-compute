@@ -65,13 +65,6 @@ if os.name == "nt":
     _sys.modules.setdefault("torch._dynamo", _dyn)
     _sys.modules.setdefault("torch._dynamo.utils", _dyn_u)
     _sys.modules.setdefault("torch._dynamo._trace_wrapped_higher_order_op", _dyn_tw)
-    # Bypass unused sklearn -> scipy -> _highs_wrapper DLL load inside transformers.generation!
-    _sk = _mk_stub("sklearn", is_pkg=True)
-    _skm = _mk_stub("sklearn.metrics")
-    _skm.roc_curve = None
-    _sk.metrics = _skm
-    _sys.modules.setdefault("sklearn", _sk)
-    _sys.modules.setdefault("sklearn.metrics", _skm)
 
 # O(1) importlib.metadata cache: prevents diffusers/transformers/peft from re-scanning 495+ site-packages dirs ~80x!
 try:
@@ -266,6 +259,8 @@ def main() -> int:
                 return _orig_def(module_path, prefix)
             _tiu.define_import_structure = _fast_def
             _tu.define_import_structure = _fast_def
+            _tiu.is_sklearn_available = lambda: False
+            _tu.is_sklearn_available = lambda: False
     except Exception:
         pass
 
