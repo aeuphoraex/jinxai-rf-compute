@@ -1777,7 +1777,7 @@ def api_proprietary_status():
     latest_llm = None
 
     for l_item in list_available_sd_loras():
-        lp = l_item.get("path", "")
+        lp = l_item.get("full_path") or l_item.get("path", "")
         if lp and os.path.isfile(lp):
             st = os.stat(lp)
             fp_items.append(f"lora:{l_item['name']}:{st.st_size}:{int(st.st_mtime)}")
@@ -1822,7 +1822,7 @@ def api_proprietary_status():
                 "loss": j.get("loss"),
                 "status": j.get("status"),
             })
-    for fj in surgical_forge.list_jobs(limit=5):
+    for fj in surgical_forge.list_jobs()[:5]:
         if fj.get("status") in ("running", "starting"):
             active_jobs.append({
                 "kind": "surgical_forge",
@@ -1831,7 +1831,7 @@ def api_proprietary_status():
                 "progress": float(fj.get("progress") or 0.0),
                 "status": fj.get("status"),
             })
-    for cj in cvec_studio.list_jobs(limit=5):
+    for cj in cvec_studio.list_jobs()[:5]:
         if cj.get("status") in ("running", "starting"):
             active_jobs.append({
                 "kind": "cvec_train",
