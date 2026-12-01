@@ -22,19 +22,23 @@ flowchart LR
 
 ---
 
-## WebUI Modes
+## WebUI Modes (`XENO-RF v2.0 MONOLITH`)
 
 ### Basic Mode (Default)
-- Clean, consumer-ready multimodal chatbot interface.
-- Full Vision-Language image input via **+ Image** button, **drag-and-drop**, or **clipboard paste (`Ctrl+V`)** with inline thumbnail previews.
-- Subtle live status pill (`RF0 + Vision Online`) with zero engineering clutter.
+- Clean, consumer-ready multimodal chatbot interface with high-contrast dark-themed dropdowns (`color-scheme: dark`).
+- Full Vision-Language image input via **+ IMG** button, **drag-and-drop**, or **clipboard paste (`Ctrl+V`)** with inline thumbnail previews.
+- One-click **IMAGINE** Vulkan Stable Diffusion presets, **GCloud / cGPU Acceleration** switcher (`Auto Fallback` / `GCloud/cGPU First` / `Local Only`), and unified slash commands (`/imagine`, `/swarm`, `/lats`, `/dag`, `/code`, `/rag`, `/web`, `/remember`, `/skill`).
 
-### Advanced Mode (1-Click Header Switch)
-Toggling **Basic | Advanced** in the top-right header expands the full engineering & RF physics control deck:
-- **Live TP-Link RT5370 Telemetry (`RF0`):** Sweep counter, active 2.4 GHz emitter count, primary analog log-RSSI (dBm), 3D room perturbation $\|\Delta H\|_2$ (dB), Jacobi SVD spectral entropy $H_{\text{spec}}$ (bits), live $3\times 3$ orthogonal band matrix $H_{\text{band}}(t)$ (Ch 1 / Ch 6 / Ch 11), top ambient transmitters, and one-click **Calibrate P0** baseline.
-- **Hot VL Model + `mmproj` Switcher:** Switch between `Qwen2-VL-2B-Instruct` and `Qwen2.5-VL-3B-Instruct` profiles.
-- **Live `llama.cpp` Coupling Controls:** `cb_eval` residual $\alpha_{\text{RF}}$ (`0.000` bit-exact reference up to `0.060`), analog log-RSSI gain $\beta_{\text{log}}$, base temperature $T_0$, sampler spectral entropy & perturbation coupling, max tokens, prompt RF telemetry grounding, and hardware RF multipath RNG toggle.
-- **Per-Message Telemetry Strip:** Token speed (`tok/s`), image count & vision encode latency, `cb_eval` tensor hook count, `mean ||Δh||/||h||`, and live RT5370 sweep metadata.
+### Advanced Mode (Monolithic Seamless Do-All Command Deck)
+Toggling **BASIC | ADVANCED** in the header opens all 13 `agentlist.top/en/` AI Agent categories inside one unified HUD (zero extra apps or databases):
+- **Left Deck (`NEURAL` | `MEMORY` | `GUARD+MCP`):**
+  - **NEURAL:** Live SVD & RF Log-Amp gauges, Hot VL Model switcher, **GCloud / cGPU Acceleration & Automatic Fallback** (auto-detects local `gcloud` SDK + Bearer identity/access tokens + OpenAI/SDAPI endpoints + local `:8765` GGUF fallback), and `cb_eval` RF sliders.
+  - **MEMORY:** **Letta 3-Tier Core/Recall/Archival Memory OS**, **Graphiti Bitemporal Knowledge Graph** (auto-superseding facts), and **ChunkHound cAST Local Workspace RAG** (AST/Markdown SQLite FTS5).
+  - **GUARD+MCP:** **NeMo/Coral Deterministic `Allow/Ask/Block` Guardrails** (Ethernet protection, delete lock, secret scrubber), **Coral Single Unified MCP JSON-RPC 2.0 Gateway (`/api/mcp`)**, and **Predictive Brier Calibration Ledger**.
+- **Right Deck (`RF0+SD` | `AGENTS` | `TRACES`):**
+  - **RF0+SD:** Live 13-channel RT5370 spectrum, `3×3 H_band(t)` matrix, detected emitters, and Warm Vulkan SD presets.
+  - **AGENTS:** **Multi-Agent Swarm** (`Architect → Builder → Verifier`), **2-Branch LATS Reflexion**, **Cyclic Active-Inference RF0 DAG**, **Smolagents AST-Verified CodeAct Sandbox**, **Voyager/Coral Skill Forge**, and **Browser-Use Semantic DOM Reader**.
+  - **TRACES:** **DeepSeek Harness `SessionEvent` Log + Spill Store + Session Fork/Branch** and **Langfuse-style OTel Trace Spans**.
 
 ---
 

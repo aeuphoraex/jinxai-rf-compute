@@ -3,12 +3,13 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>JINXAI RF COMPUTE // XENO-RF v1.2</title>
+<title>JINXAI RF COMPUTE // XENO-RF v2.0 MONOLITH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Orbitron:wght@400;600;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 <style>
   :root {
+    color-scheme: dark;
     --void: #010309;
     --deep-obsidian: #030712;
     --neon-cyan: #00f5ff;
@@ -334,18 +335,101 @@
     text-shadow: 0 0 6px rgba(0, 245, 255, 0.4);
   }
 
-  select.xeno-select {
+  select, select.xeno-select {
     width: 100%;
-    background: rgba(1, 8, 22, 0.92);
-    color: #e2f5ff;
-    border: 1px solid rgba(0, 245, 255, 0.3);
+    background-color: #071526 !important;
+    color: #f0f9ff !important;
+    border: 1px solid rgba(0, 245, 255, 0.45);
     border-radius: 7px;
     padding: 6px 9px;
     font-family: var(--font-mono);
     font-size: 11px;
     outline: none;
+    color-scheme: dark;
+    cursor: pointer;
   }
-  select.xeno-select:focus { border-color: var(--neon-cyan); box-shadow: 0 0 10px rgba(0,245,255,0.25); }
+  select option, select optgroup {
+    background-color: #071526 !important;
+    color: #f0f9ff !important;
+  }
+  select:focus, select.xeno-select:focus {
+    border-color: var(--neon-cyan);
+    box-shadow: 0 0 10px rgba(0,245,255,0.3);
+  }
+  .xeno-input, .xeno-textarea {
+    width: 100%;
+    background: #061222;
+    color: #f0f9ff;
+    border: 1px solid rgba(0, 245, 255, 0.3);
+    border-radius: 7px;
+    padding: 6px 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    outline: none;
+  }
+  .xeno-textarea { resize: vertical; min-height: 62px; line-height: 1.4; }
+  .xeno-input:focus, .xeno-textarea:focus { border-color: var(--neon-cyan); }
+  .deck-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 6px 10px 0;
+    border-bottom: 1px solid rgba(0, 245, 255, 0.16);
+    background: rgba(1, 7, 18, 0.7);
+    flex-shrink: 0;
+  }
+  .deck-tab {
+    flex: 1;
+    background: transparent;
+    border: 1px solid transparent;
+    border-bottom: none;
+    color: #7c99be;
+    font-family: var(--font-head);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    padding: 6px 4px;
+    border-radius: 6px 6px 0 0;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .deck-tab:hover { color: #e2f5ff; }
+  .deck-tab.active {
+    background: rgba(0, 245, 255, 0.14);
+    border-color: rgba(0, 245, 255, 0.35);
+    color: var(--neon-cyan);
+  }
+  .deck-pane { display: none; flex-direction: column; gap: 10px; }
+  .deck-pane.active { display: flex; }
+  .mini-btn {
+    background: rgba(0, 245, 255, 0.14);
+    border: 1px solid rgba(0, 245, 255, 0.45);
+    color: #e0f7ff;
+    font-family: var(--font-head);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    padding: 6px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .mini-btn:hover { background: rgba(0, 245, 255, 0.28); color: #fff; }
+  .mini-btn.pink { background: rgba(255, 0, 127, 0.16); border-color: rgba(255, 0, 127, 0.5); color: #ffd1e8; }
+  .mini-btn.pink:hover { background: rgba(255, 0, 127, 0.32); color: #fff; }
+  .mini-btn.green { background: rgba(0, 255, 136, 0.14); border-color: rgba(0, 255, 136, 0.45); color: #caffea; }
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .mini-card {
+    background: rgba(2, 10, 24, 0.85);
+    border: 1px solid rgba(0, 245, 255, 0.18);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: #cde6ff;
+    line-height: 1.4;
+  }
+  .mini-card b { color: var(--neon-cyan); }
+  .mini-list { display: flex; flex-direction: column; gap: 5px; max-height: 190px; overflow-y: auto; }
 
   input[type="range"] {
     -webkit-appearance: none;
@@ -646,15 +730,21 @@
     box-shadow: 0 0 10px rgba(0,245,255,0.4);
   }
   .macro-select {
+    width: auto !important;
     font-family: var(--font-mono);
     font-size: 10.5px;
-    background: rgba(139, 0, 255, 0.18);
-    border: 1px solid rgba(255, 0, 127, 0.45);
-    color: #f5d0fe;
-    padding: 4px 9px;
+    background-color: #120c28 !important;
+    border: 1px solid rgba(255, 0, 127, 0.55) !important;
+    color: #f8e1ff !important;
+    padding: 4px 10px;
     border-radius: 999px;
     outline: none;
     cursor: pointer;
+    color-scheme: dark;
+  }
+  .macro-select option {
+    background-color: #0b1328 !important;
+    color: #f8fafc !important;
   }
 
   .pending-imgs { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -850,10 +940,11 @@
         </svg>
       </div>
       <div class="brand-meta">
-        <h1>JINXAI RF COMPUTE <span style="font-size:11px;color:var(--plasma-pink)">XENO-RF v1.2</span></h1>
+        <h1>JINXAI RF COMPUTE <span style="font-size:11px;color:var(--plasma-pink)">MONOLITH v2.0</span></h1>
         <div class="sub-telemetry">
           <span>HOST: <b class="badge-tag">RT5370 (Wi-Fi 2)</b></span>
           <span class="adv-only-sub">RESIDUAL: <b class="badge-tag" id="headAlpha">&alpha;<sub>RF</sub> 0.015</b></span>
+          <span class="adv-only-sub">ACCEL: <b class="badge-tag" id="headAccel" style="color:var(--amber-flux)">AUTO FALLBACK</b></span>
           <span class="adv-only-sub">ETH: <b class="badge-tag" style="color:var(--biolum-emerald)">UNTOUCHED</b></span>
         </div>
       </div>
@@ -878,17 +969,25 @@
   <!-- Main Tri-Deck Chamber -->
   <main class="deck-chamber">
 
-    <!-- LEFT DECK: Latent Bio-Synapse Config (Advanced Mode) -->
+    <!-- LEFT DECK: Monolithic Brain + GCloud/cGPU + Memory OS + Guardrails/MCP -->
     <aside class="holo-card adv-deck">
       <div class="cyber-corner cc-tl"></div><div class="cyber-corner cc-tr"></div>
       <div class="cyber-corner cc-bl"></div><div class="cyber-corner cc-br"></div>
 
       <div class="card-header">
-        <div class="card-title"><div class="corner-notch"></div>LATENT BIO-SYNAPSE CONFIG</div>
+        <div class="card-title"><div class="corner-notch"></div>OMNI-NEURAL CORE</div>
         <span style="font-family:var(--font-mono);font-size:10px;color:var(--biolum-emerald)" id="visionBadge">VISION ON</span>
       </div>
 
+      <div class="deck-tabs">
+        <button class="deck-tab active" onclick="switchDeckTab('left','neural',this)">NEURAL</button>
+        <button class="deck-tab" onclick="switchDeckTab('left','memory',this);refreshMemoryUI()">MEMORY</button>
+        <button class="deck-tab" onclick="switchDeckTab('left','guard',this);refreshGuardMcpUI()">GUARD+MCP</button>
+      </div>
+
       <div class="card-scrollable">
+        <!-- LEFT PANE 1: NEURAL + GCLOUD/CGPU ACCEL -->
+        <div class="deck-pane active" id="left-neural">
         <!-- Live Circular Arc HUD Gauges -->
         <div class="gauges-quad">
           <div class="gauge-node">
@@ -917,6 +1016,28 @@
             <span class="param-val">HOT RAM</span>
           </div>
           <select class="xeno-select" id="profileSelect" onchange="switchProfile()"></select>
+        </div>
+
+        <!-- GCloud / cGPU Acceleration & Automatic Fallback -->
+        <div class="param-group">
+          <div class="param-label-row">
+            <span>GCLOUD / cGPU ACCELERATION</span>
+            <span class="param-val" id="gcloudBadge" style="color:var(--amber-flux)">CHECKING</span>
+          </div>
+          <select class="xeno-select" id="accelModeSelect" onchange="saveAccelConfig()">
+            <option value="auto_fallback">Auto Fallback (Local -&gt; GCloud/cGPU)</option>
+            <option value="gcloud_cgpu_first">GCloud / cGPU First (-&gt; Local Fallback)</option>
+            <option value="local_only">Local Hardware Only (Strict Offline)</option>
+          </select>
+          <input class="xeno-input" id="inGcloudLlm" placeholder="GCloud/cGPU LLM URL (e.g. https://...run.app)"/>
+          <input class="xeno-input" id="inGcloudModel" placeholder="Cloud Model ID (e.g. Qwen/Qwen2.5-VL-7B-Instruct)"/>
+          <input class="xeno-input" id="inGcloudSd" placeholder="GCloud/cGPU SD URL (SDAPI or /v1/images/generations)"/>
+          <input class="xeno-input" id="inCgpuKey" type="password" placeholder="cGPU API Key (blank = auto gcloud auth token)"/>
+          <div class="btn-row">
+            <button class="mini-btn green" onclick="saveAccelConfig(true)">SAVE &amp; PROBE</button>
+            <button class="mini-btn" onclick="probeAccelOnly()">PROBE GCLOUD</button>
+          </div>
+          <div class="mini-card" id="accelProbeOut">Ready to probe local + GCloud SDK + cGPU endpoints.</div>
         </div>
 
         <!-- Real Wired Hyper-Sliders -->
@@ -985,6 +1106,87 @@
           </div>
           <div class="switch-hull"><div class="switch-thumb"></div></div>
         </div>
+        </div><!-- /left-neural -->
+
+        <!-- LEFT PANE 2: LETTA MEMORY OS + GRAPHITI FACTS + CHUNKHOUND cAST RAG -->
+        <div class="deck-pane" id="left-memory">
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>LETTA CORE MEMORY BLOCK</span>
+              <span class="param-val">PINNED RAM</span>
+            </div>
+            <select class="xeno-select" id="memCoreKey" onchange="loadSelectedCoreBlock()">
+              <option value="persona">persona</option>
+              <option value="hardware">hardware</option>
+              <option value="project">project</option>
+              <option value="user">user</option>
+            </select>
+            <textarea class="xeno-textarea" id="memCoreVal" placeholder="Pinned core memory block..."></textarea>
+            <button class="mini-btn green" onclick="saveCoreMemory()">UPDATE CORE BLOCK</button>
+          </div>
+
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>GRAPHITI BITEMPORAL FACT</span>
+              <span class="param-val">SUPERSEDING</span>
+            </div>
+            <input class="xeno-input" id="factSubj" placeholder="Subject (e.g. JINXAI_SD)"/>
+            <input class="xeno-input" id="factPred" placeholder="Predicate (e.g. repeat_latency)"/>
+            <input class="xeno-input" id="factObj" placeholder="Object (e.g. 9.87s warm Vulkan0)"/>
+            <button class="mini-btn" onclick="assertFactUI()">ASSERT FACT</button>
+            <div class="mini-list" id="factsList"></div>
+          </div>
+
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>CHUNKHOUND cAST WORKSPACE RAG</span>
+              <span class="param-val">SQLITE FTS5</span>
+            </div>
+            <div class="btn-row">
+              <button class="mini-btn pink" onclick="indexWorkspaceRag()">INDEX WORKSPACE</button>
+              <button class="mini-btn" onclick="searchWorkspaceRag()">SEARCH</button>
+            </div>
+            <input class="xeno-input" id="ragQueryIn" placeholder="Search repo AST/docs (e.g. WarmSDServerManager)"/>
+            <div class="mini-list" id="ragResults"></div>
+          </div>
+        </div><!-- /left-memory -->
+
+        <!-- LEFT PANE 3: GUARDRAILS + CORAL MCP GATEWAY + BRIER LEDGER -->
+        <div class="deck-pane" id="left-guard">
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>DETERMINISTIC GUARDRAILS</span>
+              <span class="param-val" style="color:var(--biolum-emerald)">ALLOW/ASK/BLOCK</span>
+            </div>
+            <input class="xeno-input" id="guardTestIn" placeholder="Test payload (e.g. netsh interface or safe code)"/>
+            <button class="mini-btn pink" onclick="testGuardrailUI()">EVALUATE POLICY</button>
+            <div class="mini-card" id="guardTestOut">Ethernet protection, delete lock, sandbox &amp; secret scrubber active.</div>
+          </div>
+
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>CORAL UNIFIED MCP GATEWAY</span>
+              <span class="param-val">/api/mcp</span>
+            </div>
+            <select class="xeno-select" id="mcpToolSel"></select>
+            <input class="xeno-input" id="mcpArgsIn" placeholder='JSON args e.g. {"query":"Vulkan"}'/>
+            <button class="mini-btn" onclick="callMcpToolUI()">INVOKE MCP JSON-RPC</button>
+            <div class="mini-card" id="mcpResultOut">Single unified JSON-RPC 2.0 router for all local + RF tools.</div>
+          </div>
+
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>PREDICTIVE BRIER LEDGER</span>
+              <span class="param-val" id="brierMeanVal">BRIER --</span>
+            </div>
+            <input class="xeno-input" id="predClaimIn" placeholder="Falsifiable claim with number &amp; unit..."/>
+            <div class="btn-row">
+              <input class="xeno-input" id="predProbIn" style="flex:1" value="0.75" placeholder="p (0.01-0.99)"/>
+              <button class="mini-btn green" onclick="addPredictionUI()">LOG CARD</button>
+            </div>
+            <div class="mini-list" id="predList"></div>
+          </div>
+        </div><!-- /left-guard -->
       </div>
     </aside>
 
@@ -1034,10 +1236,18 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
         <div class="command-deck">
           <div class="quick-macro-strip">
             <select class="macro-select" id="basicPresetSelect" onchange="applySdPreset(this.value)" title="Stable Diffusion Preset"></select>
-            <span class="macro-chip" onclick="useImagine('bioluminescent alien physics laboratory visualizing glowing cyan 2.4 GHz radio waves, hyperdetailed')">&plus; Generate RF Art</span>
-            <span class="macro-chip" onclick="injectMacro('Describe the attached image in crisp detail.')">&plus; Analyze Image</span>
-            <span class="macro-chip" onclick="injectMacro('Summarize my room\'s live RT5370 2.4 GHz RF scattering field right now.')">&plus; Read Room RF</span>
-            <span class="macro-chip" onclick="clearChat()">&plus; Clear Conduit</span>
+            <select class="macro-select" id="basicAccelSelect" onchange="quickSwitchAccel(this.value)" title="Compute Acceleration & GCloud/cGPU Fallback">
+              <option value="auto_fallback">Accel: Local -&gt; GCloud/cGPU</option>
+              <option value="gcloud_cgpu_first">Accel: GCloud/cGPU First</option>
+              <option value="local_only">Accel: Local Only</option>
+            </select>
+            <span class="macro-chip" onclick="useImagine('bioluminescent alien physics laboratory visualizing glowing cyan 2.4 GHz radio waves, hyperdetailed')">&plus; RF Art</span>
+            <span class="macro-chip" onclick="prefillCmd('/swarm ')">&plus; Swarm</span>
+            <span class="macro-chip" onclick="prefillCmd('/lats ')">&plus; LATS</span>
+            <span class="macro-chip" onclick="prefillCmd('/code ')">&plus; CodeAct</span>
+            <span class="macro-chip" onclick="prefillCmd('/rag ')">&plus; cAST RAG</span>
+            <span class="macro-chip" onclick="prefillCmd('/web https://')">&plus; Web DOM</span>
+            <span class="macro-chip" onclick="clearChat()">&plus; Clear</span>
           </div>
 
           <div class="pending-imgs" id="pendingImgs"></div>
@@ -1056,17 +1266,25 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
       </div>
     </section>
 
-    <!-- RIGHT DECK: Live RT5370 2.4GHz RF Lattice + Stable Diffusion Vulkan (Advanced Mode) -->
+    <!-- RIGHT DECK: Live RT5370 RF Lattice + Warm SD + Omni Agents + Traces -->
     <aside class="holo-card adv-deck">
       <div class="cyber-corner cc-tl"></div><div class="cyber-corner cc-tr"></div>
       <div class="cyber-corner cc-bl"></div><div class="cyber-corner cc-br"></div>
 
       <div class="card-header">
-        <div class="card-title"><div class="corner-notch"></div>RT5370 2.4GHz RF LATTICE</div>
+        <div class="card-title"><div class="corner-notch"></div>RF0 &times; OMNI SUITE</div>
         <span style="font-family:var(--font-mono);font-size:10px;color:var(--neon-cyan)" id="sweepTag">SWEEP #0</span>
       </div>
 
+      <div class="deck-tabs">
+        <button class="deck-tab active" onclick="switchDeckTab('right','rf',this)">RF0+SD</button>
+        <button class="deck-tab" onclick="switchDeckTab('right','agents',this);refreshSkillsUI()">AGENTS</button>
+        <button class="deck-tab" onclick="switchDeckTab('right','traces',this);refreshTracesUI()">TRACES</button>
+      </div>
+
       <div class="card-scrollable">
+        <!-- RIGHT PANE 1: RF0 SPECTRUM + H_BAND + WARM VULKAN SD -->
+        <div class="deck-pane active" id="right-rf">
         <div style="font-size:10px;font-family:var(--font-mono);color:var(--hud-muted);letter-spacing:1px;text-transform:uppercase">
           Live Channel Spectral Density (Ch 1 &ndash; 13)
         </div>
@@ -1110,6 +1328,76 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
           </div>
           <div class="switch-hull"><div class="switch-thumb"></div></div>
         </div>
+        </div><!-- /right-rf -->
+
+        <!-- RIGHT PANE 2: SWARM / LATS / DAG + CODEACT + VOYAGER SKILLS + WEB DOM -->
+        <div class="deck-pane" id="right-agents">
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>MULTI-AGENT / LATS / CYCLIC DAG</span>
+              <span class="param-val">CHECKPOINTED</span>
+            </div>
+            <select class="xeno-select" id="agentModeSel">
+              <option value="swarm">Swarm (Architect -&gt; Builder -&gt; Verifier)</option>
+              <option value="lats">LATS (2-Branch Reflexion + Judge)</option>
+              <option value="dag">Cyclic DAG (RF0 Active Inference)</option>
+            </select>
+            <input class="xeno-input" id="agentGoalIn" placeholder="Mission goal for autonomous loop..."/>
+            <button class="mini-btn pink" onclick="runAgentPipelineUI()">LAUNCH AGENT LOOP</button>
+          </div>
+
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>SMOLAGENTS CODEACT SANDBOX</span>
+              <span class="param-val">AST-SAFE</span>
+            </div>
+            <textarea class="xeno-textarea" id="codeActIn">vals = [round(float(x), 3) for x in np.linalg.svd(rf_state.get('H_band') or [[1,0],[0,1]], compute_uv=False)]
+result = {'svd': vals, 'emitters': rf_state.get('num_emitters', 0)}
+print('Live RT5370 SVD:', result)</textarea>
+            <button class="mini-btn green" onclick="runCodeActUI()">EXECUTE IN SANDBOX</button>
+          </div>
+
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>VOYAGER / CORAL SKILL FORGE</span>
+              <span class="param-val">1-CLICK</span>
+            </div>
+            <select class="xeno-select" id="skillSel"></select>
+            <button class="mini-btn" onclick="runSelectedSkillUI()">RUN CRYSTALLIZED SKILL</button>
+          </div>
+
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>BROWSER-USE DOM READER</span>
+              <span class="param-val">SEMANTIC</span>
+            </div>
+            <input class="xeno-input" id="webUrlIn" placeholder="https://www.agentlist.top/en/"/>
+            <button class="mini-btn" onclick="fetchWebDomUI()">READ COMPRESSED DOM</button>
+          </div>
+        </div><!-- /right-agents -->
+
+        <!-- RIGHT PANE 3: DEEPSEEK HARNESS SESSION FORK + LANGFUSE OTEL TRACES -->
+        <div class="deck-pane" id="right-traces">
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>DEEPSEEK SESSION LOG &amp; FORK</span>
+              <span class="param-val" id="activeSessionTag">main</span>
+            </div>
+            <select class="xeno-select" id="sessionSel" onchange="switchSessionUI(this.value)"></select>
+            <div class="btn-row">
+              <button class="mini-btn pink" onclick="forkSessionUI()">FORK BRANCH</button>
+              <button class="mini-btn" onclick="refreshTracesUI()">REFRESH</button>
+            </div>
+          </div>
+
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>LANGFUSE OTEL TRACE SPANS</span>
+              <span class="param-val">SQLITE WAL</span>
+            </div>
+            <div class="mini-list" id="tracesList" style="max-height:360px"></div>
+          </div>
+        </div><!-- /right-traces -->
       </div>
     </aside>
 
@@ -1381,7 +1669,291 @@ async function loadInfo() {
   svdOnline = !!data.svd_ready;
   document.getElementById('sdBadge').textContent = sdOnline ? 'VULKAN ONLINE' : 'SD OFFLINE';
   if (sdPresetsList.length) applySdPreset(sdPresetsList[0].id);
+
+  // Sync GCloud / cGPU acceleration config
+  if (data.accel) {
+    applyAccelToUI(data.accel);
+  }
+  // Populate MCP tool selector
+  const mcpSel = document.getElementById('mcpToolSel');
+  if (mcpSel && data.mcp_tools) {
+    mcpSel.innerHTML = data.mcp_tools.map(t => `<option value="${t.name}">${t.name} — ${t.description.slice(0,36)}</option>`).join('');
+  }
   renderRF(data.rf, data.vision_ready);
+}
+
+let activeSessionId = 'main';
+let cachedCoreMem = {};
+
+function switchDeckTab(side, pane, btn) {
+  const deck = btn.closest('.adv-deck');
+  deck.querySelectorAll('.deck-tab').forEach(b => b.classList.remove('active'));
+  deck.querySelectorAll('.deck-pane').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  const el = document.getElementById(`${side}-${pane}`);
+  if (el) el.classList.add('active');
+}
+
+function prefillCmd(prefix) {
+  const inp = document.getElementById('userInput');
+  inp.value = prefix;
+  inp.focus();
+}
+
+function applyAccelToUI(cfg) {
+  const mode = cfg.accel_mode || 'auto_fallback';
+  const mapLbl = { auto_fallback: 'AUTO FALLBACK', gcloud_cgpu_first: 'GCLOUD/cGPU 1ST', local_only: 'LOCAL ONLY' };
+  const ha = document.getElementById('headAccel');
+  if (ha) ha.textContent = mapLbl[mode] || mode;
+  const s1 = document.getElementById('accelModeSelect');
+  const s2 = document.getElementById('basicAccelSelect');
+  if (s1) s1.value = mode;
+  if (s2) s2.value = mode;
+  if (document.getElementById('inGcloudLlm')) document.getElementById('inGcloudLlm').value = cfg.gcloud_llm_url || '';
+  if (document.getElementById('inGcloudModel')) document.getElementById('inGcloudModel').value = cfg.gcloud_llm_model || '';
+  if (document.getElementById('inGcloudSd')) document.getElementById('inGcloudSd').value = cfg.gcloud_sd_url || '';
+  if (document.getElementById('inCgpuKey')) document.getElementById('inCgpuKey').value = cfg.cgpu_api_key || '';
+  const gb = document.getElementById('gcloudBadge');
+  if (gb) {
+    gb.textContent = cfg.gcloud_cli_found ? 'GCLOUD SDK OK' : 'cGPU HTTP READY';
+    gb.style.color = cfg.gcloud_cli_found ? 'var(--biolum-emerald)' : 'var(--amber-flux)';
+  }
+}
+
+async function quickSwitchAccel(mode) {
+  const res = await fetch('/api/accel/config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accel_mode: mode }),
+  });
+  const d = await res.json();
+  if (d.config) applyAccelToUI(d.config);
+}
+
+async function saveAccelConfig(alsoProbe = false) {
+  const payload = {
+    accel_mode: document.getElementById('accelModeSelect').value,
+    gcloud_llm_url: document.getElementById('inGcloudLlm').value.trim(),
+    gcloud_llm_model: document.getElementById('inGcloudModel').value.trim(),
+    gcloud_sd_url: document.getElementById('inGcloudSd').value.trim(),
+    cgpu_api_key: document.getElementById('inCgpuKey').value.trim(),
+  };
+  const res = await fetch('/api/accel/config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const d = await res.json();
+  if (d.config) applyAccelToUI(d.config);
+  if (alsoProbe) await probeAccelOnly();
+}
+
+async function probeAccelOnly() {
+  const out = document.getElementById('accelProbeOut');
+  out.textContent = 'Probing Local RF0, Vulkan SD, GCloud SDK, cGPU, and :8765...';
+  const res = await fetch('/api/accel/probe');
+  const p = await res.json();
+  out.innerHTML =
+    `<b>Mode:</b> ${p.accel_mode}<br>` +
+    `<b>Local RF0/SD:</b> ${p.local_llama_rf.online ? 'ON' : 'OFF'} / ${p.local_vulkan_sd.online ? 'ON' : 'OFF'}<br>` +
+    `<b>gcloud CLI:</b> ${p.gcloud_cli.installed ? (p.gcloud_cli.project || 'Installed (no active project)') : 'Not found'}<br>` +
+    `<b>GCloud LLM:</b> ${p.gcloud_llm.online ? 'ONLINE (' + p.gcloud_llm.latency_ms + 'ms)' : p.gcloud_llm.detail}<br>` +
+    `<b>GCloud SD:</b> ${p.gcloud_sd.online ? 'ONLINE (' + p.gcloud_sd.latency_ms + 'ms)' : p.gcloud_sd.detail}<br>` +
+    `<b>GGUF :8765:</b> ${p.local_gguf_8765.online ? 'ONLINE' : 'Offline'}`;
+}
+
+async function refreshMemoryUI() {
+  const res = await fetch('/api/memory');
+  const d = await res.json();
+  cachedCoreMem = d.core || {};
+  loadSelectedCoreBlock();
+  document.getElementById('factsList').innerHTML = (d.facts || []).map(f =>
+    `<div class="mini-card"><b>${f.subject}</b> ${f.predicate} &rarr; ${f.object}</div>`
+  ).join('') || '<div class="mini-card">No active bitemporal facts yet.</div>';
+}
+
+function loadSelectedCoreBlock() {
+  const k = document.getElementById('memCoreKey').value;
+  document.getElementById('memCoreVal').value = cachedCoreMem[k] || '';
+}
+
+async function saveCoreMemory() {
+  const key = document.getElementById('memCoreKey').value;
+  const content = document.getElementById('memCoreVal').value;
+  await fetch('/api/memory/core', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, content }) });
+  cachedCoreMem[key] = content;
+  appendPacket('LETTA MEMORY OS', `Updated pinned Core Memory block [${key}].`, 'xeno-origin');
+}
+
+async function assertFactUI() {
+  const subject = document.getElementById('factSubj').value.trim();
+  const predicate = document.getElementById('factPred').value.trim();
+  const object = document.getElementById('factObj').value.trim();
+  if (!subject || !object) return;
+  await fetch('/api/memory/fact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject, predicate: predicate || 'is', object }) });
+  document.getElementById('factObj').value = '';
+  refreshMemoryUI();
+}
+
+async function indexWorkspaceRag() {
+  const box = document.getElementById('ragResults');
+  box.innerHTML = '<div class="mini-card">Indexing workspace with cAST chunker...</div>';
+  const res = await fetch('/api/rag/index', { method: 'POST' });
+  const d = await res.json();
+  box.innerHTML = `<div class="mini-card"><b>Indexed:</b> ${d.files_scanned} files &rarr; ${d.chunks_indexed} AST/doc chunks in SQLite FTS5.</div>`;
+}
+
+async function searchWorkspaceRag(overrideQ = null) {
+  const q = overrideQ !== null ? overrideQ : document.getElementById('ragQueryIn').value.trim();
+  if (!q) return;
+  const res = await fetch('/api/rag/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q, limit: 5 }) });
+  const d = await res.json();
+  const hits = d.hits || [];
+  if (overrideQ !== null) {
+    const summary = hits.length
+      ? hits.map(h => `[${h.file_path}:${h.start_line} (${h.symbol})]\n${h.content.slice(0, 260)}`).join('\n---\n')
+      : 'No cAST RAG hits yet. Click Advanced -> MEMORY -> INDEX WORKSPACE first.';
+    appendPacket('CHUNKHOUND cAST RAG', summary, 'xeno-origin');
+    return;
+  }
+  document.getElementById('ragResults').innerHTML = hits.map(h =>
+    `<div class="mini-card"><b>${h.file_path}:${h.start_line}</b> (${h.symbol})<br>${h.content.slice(0, 140).replace(/</g,'&lt;')}</div>`
+  ).join('') || '<div class="mini-card">No matches (click INDEX WORKSPACE first).</div>';
+}
+
+async function refreshGuardMcpUI() {
+  const res = await fetch('/api/predictions');
+  const d = await res.json();
+  document.getElementById('brierMeanVal').textContent = d.mean_brier !== null ? `BRIER ${d.mean_brier}` : 'BRIER --';
+  document.getElementById('predList').innerHTML = (d.predictions || []).map(p =>
+    `<div class="mini-card"><b>${p.pred_id}</b> (p=${p.prob}) ${p.brier !== null ? `<span style="color:var(--biolum-emerald)">B=${p.brier}</span>` : `<button class="mini-btn green" style="padding:2px 5px;font-size:8px" onclick="scorePredUI('${p.pred_id}',1)">HIT</button> <button class="mini-btn pink" style="padding:2px 5px;font-size:8px" onclick="scorePredUI('${p.pred_id}',0)">MISS</button>`}<br>${p.claim}</div>`
+  ).join('');
+}
+
+async function testGuardrailUI() {
+  const payload = document.getElementById('guardTestIn').value;
+  const res = await fetch('/api/guardrails/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload }) });
+  const d = await res.json();
+  document.getElementById('guardTestOut').innerHTML = `<b>${d.decision}</b> [${d.rule_id}]: ${d.reason}`;
+}
+
+async function callMcpToolUI() {
+  const name = document.getElementById('mcpToolSel').value;
+  let args = {};
+  const raw = document.getElementById('mcpArgsIn').value.trim();
+  if (raw) { try { args = JSON.parse(raw); } catch (_) {} }
+  const res = await fetch('/api/mcp', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  });
+  const d = await res.json();
+  const txt = JSON.stringify(d.result?.structuredContent ?? d, null, 2);
+  document.getElementById('mcpResultOut').textContent = txt.slice(0, 380);
+  appendPacket(`MCP GATEWAY // ${name}`, txt.slice(0, 1200), 'xeno-origin');
+}
+
+async function addPredictionUI() {
+  const claim = document.getElementById('predClaimIn').value.trim();
+  const prob = parseFloat(document.getElementById('predProbIn').value || '0.75');
+  if (!claim) return;
+  await fetch('/api/predictions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ claim, prob, horizon: 'v2.0' }) });
+  document.getElementById('predClaimIn').value = '';
+  refreshGuardMcpUI();
+}
+
+async function scorePredUI(predId, outcome) {
+  await fetch('/api/predictions/score', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pred_id: predId, outcome }) });
+  refreshGuardMcpUI();
+}
+
+async function refreshSkillsUI() {
+  const res = await fetch('/api/skills');
+  const d = await res.json();
+  document.getElementById('skillSel').innerHTML = (d.skills || []).map(s =>
+    `<option value="${s.skill_name}">${s.skill_name} (${s.runs} runs)</option>`
+  ).join('');
+}
+
+async function runSelectedSkillUI(overrideName = null) {
+  const name = overrideName || document.getElementById('skillSel').value;
+  if (!name) return;
+  const res = await fetch('/api/skills/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+  const d = await res.json();
+  appendPacket(`VOYAGER SKILL // ${name}`, d.ok ? (d.stdout || JSON.stringify(d.result, null, 2)) : `[Error: ${d.error}]`, 'xeno-origin');
+  refreshSkillsUI();
+}
+
+async function runCodeActUI(overrideCode = null) {
+  const code = overrideCode !== null ? overrideCode : document.getElementById('codeActIn').value;
+  if (!code.trim()) return;
+  const res = await fetch('/api/sandbox/codeact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+  const d = await res.json();
+  const out = d.ok ? `STDOUT:\n${d.stdout || '(none)'}\nRESULT: ${JSON.stringify(d.result)} (${d.elapsed_ms}ms)` : `[Sandbox ${d.blocked ? 'BLOCKED' : 'ERROR'}] ${d.error || d.guardrail?.reason}`;
+  appendPacket('SMOLAGENTS CODEACT SANDBOX', out, 'xeno-origin');
+}
+
+async function fetchWebDomUI(overrideUrl = null) {
+  const url = overrideUrl !== null ? overrideUrl : document.getElementById('webUrlIn').value.trim();
+  if (!url) return;
+  const bot = appendPacket('BROWSER-USE DOM READER', `Fetching compressed semantic DOM from ${url}...`, 'xeno-origin');
+  const res = await fetch('/api/browser/dom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+  const d = await res.json();
+  bot.content.textContent = d.ok
+    ? `TITLE: ${d.title} (${d.elapsed_ms}ms)\nHEADINGS: ${(d.headings || []).slice(0,8).join(' | ')}\n\n${(d.dom_text || '').slice(0, 1100)}`
+    : `[DOM Fetch Stopped] ${d.error}`;
+}
+
+async function runAgentPipelineUI(overrideMode = null, overrideGoal = null) {
+  if (busy) return;
+  const mode = overrideMode || document.getElementById('agentModeSel').value;
+  const goal = (overrideGoal !== null ? overrideGoal : document.getElementById('agentGoalIn').value).trim();
+  if (!goal) return;
+  busy = true;
+  document.getElementById('sendBtn').disabled = true;
+  document.getElementById('streamState').textContent = `RUNNING ${mode.toUpperCase()}...`;
+  appendPacket('HUMAN OPERATOR', `/${mode} ${goal}`, 'user-origin');
+  const bot = appendPacket(`OMNI ${mode.toUpperCase()} ENGINE`, `Running checkpointed ${mode.toUpperCase()} pipeline over active brain + RT5370 RF0...`, 'xeno-origin');
+  try {
+    const res = await fetch('/api/agent/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode, goal, session_id: activeSessionId }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || 'Agent run failed');
+    const traceStr = (d.steps || []).map(s => `[${s.node} · ${s.tier} · ${s.ms}ms]\n${s.output}`).join('\n\n');
+    bot.content.textContent = `${traceStr}\n\n=== FINAL VERIFIED OUTPUT ===\n${d.final_output}`;
+  } catch (err) {
+    bot.content.textContent = `[Agent Error: ${err.message}]`;
+  } finally {
+    busy = false;
+    document.getElementById('sendBtn').disabled = false;
+    document.getElementById('streamState').textContent = 'ONLINE';
+  }
+}
+
+async function refreshTracesUI() {
+  const [trRes, sesRes] = await Promise.all([fetch('/api/traces'), fetch('/api/sessions')]);
+  const tr = await trRes.json();
+  const se = await sesRes.json();
+  const sel = document.getElementById('sessionSel');
+  sel.innerHTML = (se.sessions || []).map(s => `<option value="${s.session_id}">${s.session_id} — ${s.title} (${s.event_count} ev)</option>`).join('');
+  sel.value = activeSessionId;
+  document.getElementById('activeSessionTag').textContent = activeSessionId;
+  document.getElementById('tracesList').innerHTML = (tr.traces || []).map(t =>
+    `<div class="mini-card"><b>${t.name}</b> [${t.accel_tier}] · ${t.latency_ms}ms · ${t.tokens}t · RF#${t.rf_sweep} (${t.status})</div>`
+  ).join('') || '<div class="mini-card">No trace spans recorded yet.</div>';
+}
+
+function switchSessionUI(sid) {
+  activeSessionId = sid || 'main';
+  document.getElementById('activeSessionTag').textContent = activeSessionId;
+  appendPacket('SESSION SWITCH', `Switched active DeepSeek SessionEvent branch to [${activeSessionId}].`, 'xeno-origin');
+}
+
+async function forkSessionUI() {
+  const res = await fetch('/api/sessions/fork', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: activeSessionId }) });
+  const d = await res.json();
+  activeSessionId = d.session_id;
+  refreshTracesUI();
+  appendPacket('SESSION FORKED', `Created branched session [${d.session_id}] from [${d.parent_session_id}] (${d.copied_events} events cloned).`, 'xeno-origin');
 }
 
 async function pollRF() {
@@ -1610,9 +2182,19 @@ async function sendTransmission() {
   if (busy) return;
   const inp = document.getElementById('userInput');
   const txt = inp.value.trim();
-  if (/^\/imagine\s+/i.test(txt)) {
+  if (/^\/imagine\s+/i.test(txt)) { inp.value = ''; runImagine(txt.replace(/^\/imagine\s+/i, '')); return; }
+  if (/^\/swarm\s+/i.test(txt)) { inp.value = ''; runAgentPipelineUI('swarm', txt.replace(/^\/swarm\s+/i, '')); return; }
+  if (/^\/lats\s+/i.test(txt)) { inp.value = ''; runAgentPipelineUI('lats', txt.replace(/^\/lats\s+/i, '')); return; }
+  if (/^\/dag\s+/i.test(txt)) { inp.value = ''; runAgentPipelineUI('dag', txt.replace(/^\/dag\s+/i, '')); return; }
+  if (/^\/code\s+/i.test(txt)) { inp.value = ''; runCodeActUI(txt.replace(/^\/code\s+/i, '')); return; }
+  if (/^\/rag\s+/i.test(txt)) { inp.value = ''; searchWorkspaceRag(txt.replace(/^\/rag\s+/i, '')); return; }
+  if (/^\/web\s+/i.test(txt)) { inp.value = ''; fetchWebDomUI(txt.replace(/^\/web\s+/i, '')); return; }
+  if (/^\/skill\s+/i.test(txt)) { inp.value = ''; runSelectedSkillUI(txt.replace(/^\/skill\s+/i, '').trim()); return; }
+  if (/^\/remember\s+/i.test(txt)) {
     inp.value = '';
-    runImagine(txt.replace(/^\/imagine\s+/i, ''));
+    const note = txt.replace(/^\/remember\s+/i, '').trim();
+    await fetch('/api/memory/archival', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: note, tag: 'operator' }) });
+    appendPacket('LETTA MEMORY OS', `Stored in FTS5 Archival Memory (tagged with live RT5370 RF sweep): "${note}"`, 'xeno-origin');
     return;
   }
   const imgs = pendingImages.slice();
@@ -1640,6 +2222,7 @@ async function sendTransmission() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        session_id: activeSessionId,
         messages: history,
         images: imgs,
         n_predict: parseInt(document.getElementById('slMaxTok').value, 10),
@@ -1650,6 +2233,7 @@ async function sendTransmission() {
         pert_couple: parseFloat(document.getElementById('slPertC').value),
         use_rf_rng: isToggleOn('togRfRng'),
         inject_rf_context: isToggleOn('togRfCtx'),
+        inject_memory: true,
       }),
     });
 
@@ -1677,8 +2261,10 @@ async function sendTransmission() {
           const tele = document.createElement('div');
           tele.className = 'subharmonic-telemetry';
           const imgPart = ev.n_images ? `<span>VISION: <b>${ev.n_images} img (${ev.prompt_ms}ms)</b></span>` : '';
+          const tierPart = `<span>TIER: <b>${ev.accel_tier || 'local-rf0'}${ev.fallback_triggered ? ' (FALLBACK)' : ''}</b></span>`;
           tele.innerHTML =
             `<span>SPEED: <b>${ev.n_gen} tok @ ${ev.tok_s} tok/s</b></span>` +
+            tierPart +
             imgPart +
             `<span>cb_eval: <b>${ev.hooks_fired} hooks (||&Delta;h||/||h||=${ev.mean_rel_delta})</b></span>` +
             `<span>RT5370: <b>#${ev.rf?.sweep_seq ?? '?'} (${Number(ev.rf?.primary_rssi_dbm ?? 0).toFixed(1)} dBm)</b></span>`;

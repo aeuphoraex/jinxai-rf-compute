@@ -31,6 +31,18 @@ from sd_rf_pipeline import (
     sd_backend_ready,
     sd_warm_server_status,
 )
+from jinxai_core.cloud_accel import cloud_accel
+from jinxai_core.guardrails import evaluate_action, list_guardrail_rules
+from jinxai_core.memory_os import memory_os
+from jinxai_core.omni_engine import (
+    MCP_TOOL_CATALOG,
+    fetch_web_dom,
+    handle_mcp_rpc,
+    omni_store,
+    run_codeact_sandbox,
+    run_multi_agent_pipeline,
+)
+from jinxai_core.session_log import session_log
 
 try:
     from PIL import Image  # optional, used for WebP/RGBA -> clean RGB PNG conversion
@@ -367,7 +379,7 @@ def api_info():
     avail = [p for p in MODEL_PROFILES if os.path.exists(p["model"])]
     return jsonify({
         "brand": "JINXAI RF COMPUTE",
-        "version": "1.2.1",
+        "version": "2.0.0",
         "active_profile": daemon.profile,
         "vision_ready": daemon._vision_ready,
         "sd_ready": sd_backend_ready(),
@@ -377,6 +389,9 @@ def api_info():
         "available_profiles": avail,
         "pipeline_exe": PIPELINE_EXE,
         "rf": daemon.get_rf_state(),
+        "accel": cloud_accel.get_config(redact_secrets=True),
+        "mcp_tools": MCP_TOOL_CATALOG,
+        "guardrail_rules": list_guardrail_rules(),
         "ethernet_untouched": True,
     })
 
@@ -424,6 +439,23 @@ def api_imagine():
             rf_wave_strength=float(data.get("rf_wave_strength", preset.get("rf_wave_strength", 0.80))),
         )
         res["preset_id"] = preset.get("id", "custom") if same_profile else "custom"
+        sid = str(data.get("session_id") or "main")
+        session_log.append_event(
+            sid,
+            "sd_imagine",
+            "assistant",
+            f"Generated {res['width']}x{res['height']} ({res['steps']}s, {res.get('execution_mode')}) for: {prompt}",
+            meta={"seed": res["seed"], "profile": res["profile_id"], "elapsed_ms": res["elapsed_ms"]},
+            rf_sweep=int(res.get("rf_sweep_seq") or 0),
+        )
+        session_log.record_span(
+            "sd.imagine",
+            "image-gen",
+            str(res.get("execution_mode") or "vulkan0"),
+            float(res["elapsed_ms"]),
+            rf_sweep=int(res.get("rf_sweep_seq") or 0),
+            session_id=sid,
+        )
         return jsonify(res)
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
@@ -464,33 +496,197 @@ def api_switch_profile():
         return jsonify({"error": str(exc)}), 500
 
 
+def _sync_llm_complete(system_prompt: str, user_prompt: str, max_tokens: int = 160, temp: float = 0.4) -> tuple[str, str]:
+    """
+    Synchronous LLM helper used by Multi-Agent Swarm, LATS Reflexion, and Cyclic DAG nodes.
+    Automatically honors GCloud/cGPU primary or automatic fallback!
+    """
+    msgs = [{"role": "user", "content": user_prompt}]
+    rf_state = daemon.get_rf_state()
+    mode = cloud_accel.mode
+
+    def _run_local() -> tuple[str, str]:
+        chunks = []
+        for ev in daemon.stream_chat(
+            messages=msgs,
+            image_data_urls=[],
+            n_predict=max_tokens,
+            temp=temp,
+            rf_alpha=0.015,
+            rf_log_beta=0.02,
+            use_rf_rng=True,
+            inject_rf_context=True,
+            system_prompt=system_prompt,
+        ):
+            if ev.get("type") == "token":
+                chunks.append(ev.get("text", ""))
+            elif ev.get("type") == "error":
+                raise RuntimeError(ev.get("message", "local daemon error"))
+        return "".join(chunks).strip(), "local-rf0"
+
+    def _run_cloud() -> tuple[str, str]:
+        chunks = []
+        tier = "gcloud-cgpu"
+        for ev in cloud_accel.stream_cloud_chat(
+            messages=msgs,
+            image_data_urls=[],
+            rf_state=rf_state,
+            n_predict=max_tokens,
+            temp=temp,
+            inject_rf_context=True,
+            system_prompt=system_prompt,
+        ):
+            if ev.get("type") == "token":
+                chunks.append(ev.get("text", ""))
+            elif ev.get("type") == "done":
+                tier = str(ev.get("accel_tier") or "gcloud-cgpu")
+        return "".join(chunks).strip(), tier
+
+    if mode == "gcloud_cgpu_first" and cloud_accel.has_cloud_llm():
+        try:
+            return _run_cloud()
+        except Exception:
+            return _run_local()
+
+    try:
+        return _run_local()
+    except Exception:
+        if mode != "local_only":
+            return _run_cloud()
+        raise
+
+
 @app.route("/api/chat", methods=["POST"])
 def api_chat():
+    import time as _t
+
     data = request.get_json(force=True, silent=True) or {}
-    messages = data.get("messages") or []
+    raw_messages = data.get("messages") or []
     images = data.get("images") or []
-    if not messages and not images:
+    if not raw_messages and not images:
         return jsonify({"error": "messages or images required"}), 400
 
+    session_id = str(data.get("session_id") or "main")
+    inject_memory = bool(data.get("inject_memory", True))
+    last_user_txt = ""
+    for m in reversed(raw_messages):
+        if m.get("role") == "user":
+            last_user_txt = str(m.get("content") or "")
+            break
+
+    # Deterministic Guardrail Check
+    verdict = evaluate_action("chat_prompt", last_user_txt)
+    if verdict.decision == "BLOCK":
+        session_log.record_span("chat.blocked", "guardrails", "local-guardrail", 0.1, status="blocked", meta=verdict.to_dict(), session_id=session_id)
+        return jsonify({"error": f"[Guardrail BLOCKED: {verdict.rule_id}] {verdict.reason}"}), 403
+
+    # Head/Tail-Preserving Context Compression + Memory OS Context Injection
+    messages, was_compressed = memory_os.compress_messages(raw_messages, max_chars=3600)
+    sys_prompt = str(data.get("system_prompt", "")).strip()
+    if inject_memory:
+        mem_block = memory_os.build_memory_context_block(last_user_txt)
+        sys_prompt = (sys_prompt + "\n\n" + mem_block).strip() if sys_prompt else mem_block
+
+    rf_snapshot = daemon.get_rf_state()
+    session_log.append_event(
+        session_id,
+        "chat_user",
+        "user",
+        last_user_txt,
+        meta={"n_images": len(images), "compressed": was_compressed},
+        rf_sweep=int(rf_snapshot.get("sweep_seq") or 0),
+    )
+
+    def _stream_local():
+        for ev in daemon.stream_chat(
+            messages=messages,
+            image_data_urls=images,
+            n_predict=int(data.get("n_predict", 224)),
+            temp=float(data.get("temp", 0.7)),
+            rf_alpha=float(data.get("rf_alpha", 0.015)),
+            rf_log_beta=float(data.get("rf_log_beta", 0.02)),
+            ent_couple=float(data.get("ent_couple", 0.15)),
+            pert_couple=float(data.get("pert_couple", 0.10)),
+            band_bias=float(data.get("band_bias", 0.0)),
+            use_rf_rng=bool(data.get("use_rf_rng", True)),
+            inject_rf_context=bool(data.get("inject_rf_context", True)),
+            system_prompt=sys_prompt,
+        ):
+            if ev.get("type") == "done":
+                ev["accel_tier"] = "local-rf0"
+                ev["compressed"] = was_compressed
+            yield ev
+
+    def _stream_cloud():
+        for ev in cloud_accel.stream_cloud_chat(
+            messages=messages,
+            image_data_urls=images,
+            rf_state=rf_snapshot,
+            n_predict=int(data.get("n_predict", 224)),
+            temp=float(data.get("temp", 0.7)),
+            inject_rf_context=bool(data.get("inject_rf_context", True)),
+            system_prompt=sys_prompt,
+        ):
+            if ev.get("type") == "done":
+                ev["compressed"] = was_compressed
+            yield ev
+
     def generate():
+        t0 = _t.perf_counter()
+        full_reply: List[str] = []
+        done_meta: Dict = {}
+        mode = cloud_accel.mode
+        primary = _stream_cloud if (mode == "gcloud_cgpu_first" and cloud_accel.has_cloud_llm()) else _stream_local
+        fallback = _stream_local if primary is _stream_cloud else (_stream_cloud if mode != "local_only" else None)
+
+        used_fallback = False
         try:
-            for ev in daemon.stream_chat(
-                messages=messages,
-                image_data_urls=images,
-                n_predict=int(data.get("n_predict", 224)),
-                temp=float(data.get("temp", 0.7)),
-                rf_alpha=float(data.get("rf_alpha", 0.015)),
-                rf_log_beta=float(data.get("rf_log_beta", 0.02)),
-                ent_couple=float(data.get("ent_couple", 0.15)),
-                pert_couple=float(data.get("pert_couple", 0.10)),
-                band_bias=float(data.get("band_bias", 0.0)),
-                use_rf_rng=bool(data.get("use_rf_rng", True)),
-                inject_rf_context=bool(data.get("inject_rf_context", True)),
-                system_prompt=str(data.get("system_prompt", "")),
-            ):
+            got_any_token = False
+            for ev in primary():
+                if ev.get("type") == "error" and not got_any_token and fallback is not None:
+                    used_fallback = True
+                    break
+                if ev.get("type") == "token":
+                    got_any_token = True
+                    full_reply.append(ev.get("text", ""))
+                elif ev.get("type") == "done":
+                    done_meta = ev
                 yield f"data: {json.dumps(ev)}\n\n"
-        except Exception as exc:
-            yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
+        except Exception as primary_exc:
+            if fallback is not None and not full_reply:
+                used_fallback = True
+            else:
+                yield f"data: {json.dumps({'type': 'error', 'message': str(primary_exc)})}\n\n"
+                return
+
+        if used_fallback and fallback is not None:
+            try:
+                for ev in fallback():
+                    if ev.get("type") == "token":
+                        full_reply.append(ev.get("text", ""))
+                    elif ev.get("type") == "done":
+                        ev["fallback_triggered"] = True
+                        done_meta = ev
+                    yield f"data: {json.dumps(ev)}\n\n"
+            except Exception as fb_exc:
+                yield f"data: {json.dumps({'type': 'error', 'message': f'Primary & fallback both failed: {fb_exc}'})}\n\n"
+                return
+
+        reply_text = "".join(full_reply).strip()
+        elapsed_ms = (_t.perf_counter() - t0) * 1000.0
+        tier = str(done_meta.get("accel_tier") or "local-rf0")
+        sweep = int((done_meta.get("rf") or rf_snapshot).get("sweep_seq") or 0)
+        if reply_text:
+            session_log.append_event(session_id, "chat_assistant", "assistant", reply_text, meta={"tier": tier, "tok_s": done_meta.get("tok_s", 0)}, rf_sweep=sweep)
+        session_log.record_span(
+            "chat.complete",
+            "agent-framework",
+            tier,
+            elapsed_ms,
+            tokens=int(done_meta.get("n_gen") or 0),
+            rf_sweep=sweep,
+            session_id=session_id,
+        )
 
     return Response(
         stream_with_context(generate()),
@@ -499,15 +695,190 @@ def api_chat():
     )
 
 
+# ---------------------------------------------------------------------------
+# Monolithic Agent OS API Routes (All 13 agentlist.top Categories + GCloud/cGPU)
+# ---------------------------------------------------------------------------
+@app.route("/api/accel/config", methods=["GET", "POST"])
+def api_accel_config():
+    if request.method == "POST":
+        patch = request.get_json(force=True, silent=True) or {}
+        return jsonify({"ok": True, "config": cloud_accel.update_config(patch)})
+    return jsonify({"config": cloud_accel.get_config(redact_secrets=True)})
+
+
+@app.route("/api/accel/probe")
+def api_accel_probe():
+    return jsonify(cloud_accel.probe_all(local_llm_ok=bool(daemon._ready), local_sd_ok=sd_backend_ready()))
+
+
+@app.route("/api/memory", methods=["GET"])
+def api_memory_get():
+    q = str(request.args.get("q", "")).strip()
+    return jsonify({
+        "core": memory_os.get_core_blocks(),
+        "facts": memory_os.list_facts(active_only=True, limit=25),
+        "archival": memory_os.search_archival(q, limit=12),
+    })
+
+
+@app.route("/api/memory/core", methods=["POST"])
+def api_memory_core():
+    d = request.get_json(force=True, silent=True) or {}
+    return jsonify({"ok": True, "block": memory_os.set_core_block(d.get("key", "note"), d.get("content", ""))})
+
+
+@app.route("/api/memory/archival", methods=["POST"])
+def api_memory_archival():
+    d = request.get_json(force=True, silent=True) or {}
+    rid = memory_os.add_archival(d.get("content", ""), tag=d.get("tag", "note"), rf_state=daemon.get_rf_state())
+    return jsonify({"ok": True, "id": rid})
+
+
+@app.route("/api/memory/fact", methods=["POST"])
+def api_memory_fact():
+    d = request.get_json(force=True, silent=True) or {}
+    rf = daemon.get_rf_state()
+    fact = memory_os.assert_fact(
+        d.get("subject", "JINXAI"),
+        d.get("predicate", "has"),
+        d.get("object", ""),
+        confidence=float(d.get("confidence", 0.9)),
+        rf_sweep=int(rf.get("sweep_seq") or 0),
+    )
+    return jsonify({"ok": True, "fact": fact})
+
+
+@app.route("/api/rag/index", methods=["POST"])
+def api_rag_index():
+    return jsonify({"ok": True, **memory_os.index_workspace()})
+
+
+@app.route("/api/rag/search", methods=["POST"])
+def api_rag_search():
+    d = request.get_json(force=True, silent=True) or {}
+    hits = memory_os.rag_search(str(d.get("query", "")), limit=int(d.get("limit", 6)))
+    return jsonify({"ok": True, "hits": hits})
+
+
+@app.route("/api/sandbox/codeact", methods=["POST"])
+def api_sandbox_codeact():
+    d = request.get_json(force=True, silent=True) or {}
+    return jsonify(run_codeact_sandbox(str(d.get("code", "")), rf_state=daemon.get_rf_state()))
+
+
+@app.route("/api/skills", methods=["GET"])
+def api_skills_list():
+    return jsonify({"skills": omni_store.list_skills()})
+
+
+@app.route("/api/skills/save", methods=["POST"])
+def api_skills_save():
+    d = request.get_json(force=True, silent=True) or {}
+    return jsonify(omni_store.save_skill(d.get("name", ""), d.get("description", ""), d.get("code", "")))
+
+
+@app.route("/api/skills/run", methods=["POST"])
+def api_skills_run():
+    d = request.get_json(force=True, silent=True) or {}
+    return jsonify(omni_store.run_skill(str(d.get("name", "")), rf_state=daemon.get_rf_state()))
+
+
+@app.route("/api/browser/dom", methods=["POST"])
+def api_browser_dom():
+    d = request.get_json(force=True, silent=True) or {}
+    return jsonify(fetch_web_dom(str(d.get("url", ""))))
+
+
+@app.route("/api/agent/run", methods=["POST"])
+def api_agent_run():
+    d = request.get_json(force=True, silent=True) or {}
+    goal = str(d.get("goal", "")).strip()
+    mode = str(d.get("mode", "swarm")).strip().lower()
+    if not goal:
+        return jsonify({"error": "goal is required"}), 400
+    try:
+        res = run_multi_agent_pipeline(
+            goal=goal,
+            mode=mode,
+            llm_complete_fn=_sync_llm_complete,
+            rf_state=daemon.get_rf_state(),
+            session_id=str(d.get("session_id") or "main"),
+        )
+        return jsonify(res)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@app.route("/api/mcp", methods=["POST"])
+def api_mcp_gateway():
+    payload = request.get_json(force=True, silent=True) or {}
+    return jsonify(handle_mcp_rpc(payload, get_rf_fn=daemon.get_rf_state))
+
+
+@app.route("/api/guardrails", methods=["GET"])
+def api_guardrails_list():
+    return jsonify({"rules": list_guardrail_rules()})
+
+
+@app.route("/api/guardrails/test", methods=["POST"])
+def api_guardrails_test():
+    d = request.get_json(force=True, silent=True) or {}
+    return jsonify(evaluate_action("manual_probe", str(d.get("payload", ""))).to_dict())
+
+
+@app.route("/api/traces", methods=["GET"])
+def api_traces():
+    return jsonify({"traces": session_log.list_traces(limit=35)})
+
+
+@app.route("/api/sessions", methods=["GET"])
+def api_sessions():
+    return jsonify({"sessions": session_log.list_sessions()})
+
+
+@app.route("/api/sessions/<sid>", methods=["GET"])
+def api_session_events(sid: str):
+    return jsonify({"session_id": sid, "events": session_log.get_events(sid, limit=60)})
+
+
+@app.route("/api/sessions/fork", methods=["POST"])
+def api_session_fork():
+    d = request.get_json(force=True, silent=True) or {}
+    return jsonify({"ok": True, **session_log.fork_session(str(d.get("session_id") or "main"), d.get("title"))})
+
+
+@app.route("/api/predictions", methods=["GET", "POST"])
+def api_predictions():
+    if request.method == "POST":
+        d = request.get_json(force=True, silent=True) or {}
+        return jsonify({
+            "ok": True,
+            **omni_store.add_prediction(
+                str(d.get("claim", "")),
+                str(d.get("horizon", "v2.0")),
+                str(d.get("test_cmd", "verify")),
+                float(d.get("prob", 0.7)),
+            ),
+        })
+    return jsonify(omni_store.list_predictions())
+
+
+@app.route("/api/predictions/score", methods=["POST"])
+def api_predictions_score():
+    d = request.get_json(force=True, silent=True) or {}
+    return jsonify(omni_store.score_prediction(str(d.get("pred_id", "")), int(d.get("outcome", 1))))
+
+
 def main():
     port = int(os.environ.get("JINXAI_RF_PORT", "8912"))
     print("=========================================================================")
-    print("  JINXAI RF COMPUTE v1.1.0  —  LLM + Vision + Vulkan SD x RT5370 RF")
+    print("  JINXAI RF COMPUTE v2.0.0 MONOLITH  —  Agent OS + VL + SD + GCloud/cGPU")
     print(f"  WebUI   : http://127.0.0.1:{port}")
     print(f"  Engine  : {PIPELINE_EXE}")
     print(f"  Model   : {daemon.profile['model']}")
     print(f"  Vision  : {daemon.profile.get('mmproj', 'disabled')}")
-    print(f"  SD      : {'ONLINE (Vulkan — ' + str(len(available_sd_profiles())) + ' checkpoints, ' + str(len(available_sd_presets())) + ' presets)' if sd_backend_ready() else 'OFFLINE'}")
+    print(f"  SD      : {'ONLINE (Warm Vulkan sd-server — ' + str(len(available_sd_profiles())) + ' checkpoints, ' + str(len(available_sd_presets())) + ' presets)' if sd_backend_ready() else 'OFFLINE'}")
+    print(f"  Accel   : mode={cloud_accel.mode} | gcloud_cli={'FOUND' if cloud_accel.get_config()['gcloud_cli_found'] else 'not found'}")
     print("  Safety  : Read-only wlanapi.dll on Wi-Fi 2 (RT5370); Ethernet untouched.")
     print("=========================================================================")
     print("Booting hot llama.cpp + ggml-rf + mtmd VL daemon...")

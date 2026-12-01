@@ -1,0 +1,333 @@
+"""
+memory_os.py — Unified Letta 3-Tier Memory OS + Graphiti Bitemporal Facts + ChunkHound cAST RAG.
+
+Clones the highest-leverage memory & RAG invariants from agentlist.top into pure SQLite FTS5:
+  1. Core Memory Blocks (Letta / Hermes MEMORY.md): pinned high-signal blocks always available.
+  2. Recall & Archival Memory (SQLite FTS5 BM25): instant full-text semantic recall tagged with RF sweep.
+  3. Bitemporal Knowledge Graph (Graphiti / Zep): (subject, predicate, object, valid_from, valid_to, recorded_at)
+     so updated facts cleanly supersede stale facts instead of polluting context.
+  4. cAST Local Code & Markdown RAG (ChunkHound): AST/heading-aware workspace chunker + FTS5 index.
+  5. Head/Tail-Preserving Context Compressor (Hermes): compacts middle turns cleanly for 2K-4K n_ctx.
+"""
+
+from __future__ import annotations
+
+import ast
+import os
+import re
+import sqlite3
+import threading
+import time
+from typing import Dict, List, Optional
+
+from jinxai_core.guardrails import scrub_secrets
+from jinxai_core.session_log import DB_PATH
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+class MemoryOS:
+    def __init__(self, db_path: str = DB_PATH) -> None:
+        self.db_path = db_path
+        self._lock = threading.Lock()
+        self._init_db()
+
+    def _conn(self) -> sqlite3.Connection:
+        c = sqlite3.connect(self.db_path, timeout=15.0)
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA journal_mode=WAL;")
+        return c
+
+    def _init_db(self) -> None:
+        with self._lock, self._conn() as c:
+            c.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS core_memory (
+                    block_key TEXT PRIMARY KEY,
+                    content TEXT NOT NULL,
+                    updated_at REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS archival_memory (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tag TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    rf_sweep INTEGER DEFAULT 0,
+                    rf_dbm REAL DEFAULT 0.0,
+                    created_at REAL NOT NULL
+                );
+                CREATE VIRTUAL TABLE IF NOT EXISTS archival_fts USING fts5(
+                    tag, content, content='archival_memory', content_rowid='id'
+                );
+                CREATE TRIGGER IF NOT EXISTS archival_ai AFTER INSERT ON archival_memory BEGIN
+                    INSERT INTO archival_fts(rowid, tag, content) VALUES (new.id, new.tag, new.content);
+                END;
+
+                CREATE TABLE IF NOT EXISTS bitemporal_facts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    subject TEXT NOT NULL,
+                    predicate TEXT NOT NULL,
+                    object TEXT NOT NULL,
+                    confidence REAL NOT NULL DEFAULT 0.9,
+                    valid_from REAL NOT NULL,
+                    valid_to REAL,
+                    recorded_at REAL NOT NULL,
+                    rf_sweep INTEGER DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS idx_facts_sp ON bitemporal_facts(subject, predicate, valid_to);
+
+                CREATE TABLE IF NOT EXISTS rag_chunks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    file_path TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    start_line INTEGER NOT NULL,
+                    content TEXT NOT NULL,
+                    indexed_at REAL NOT NULL
+                );
+                CREATE VIRTUAL TABLE IF NOT EXISTS rag_fts USING fts5(
+                    file_path, symbol, content, content='rag_chunks', content_rowid='id'
+                );
+                CREATE TRIGGER IF NOT EXISTS rag_ai AFTER INSERT ON rag_chunks BEGIN
+                    INSERT INTO rag_fts(rowid, file_path, symbol, content) VALUES (new.id, new.file_path, new.symbol, new.content);
+                END;
+                """
+            )
+            now = time.time()
+            defaults = {
+                "persona": "JINXAI RF COMPUTE v2.0 Monolithic Agent OS — local-first multimodal + RF0 + GCloud/cGPU hybrid.",
+                "hardware": "Intel i5-4460 (4C), GTX 1050 Ti 4GB Vulkan0 (9.87s warm SD), TP-Link RT5370 Wi-Fi 2 (Ethernet strictly untouched).",
+                "project": "Monolithic do-all WebUI unifying all 13 agentlist.top categories + predictive Brier-scored AGI evolution.",
+            }
+            for k, v in defaults.items():
+                c.execute(
+                    "INSERT OR IGNORE INTO core_memory(block_key, content, updated_at) VALUES (?, ?, ?)",
+                    (k, v, now),
+                )
+
+    # --- Tier 1: Core Memory ---
+    def get_core_blocks(self) -> Dict[str, str]:
+        with self._lock, self._conn() as c:
+            rows = c.execute("SELECT block_key, content FROM core_memory ORDER BY block_key ASC").fetchall()
+            return {r["block_key"]: r["content"] for r in rows}
+
+    def set_core_block(self, key: str, content: str) -> Dict:
+        k = re.sub(r"[^a-zA-Z0-9_\-]", "_", str(key).strip().lower())[:32] or "note"
+        clean = scrub_secrets(str(content).strip())[:1200]
+        with self._lock, self._conn() as c:
+            c.execute(
+                "INSERT INTO core_memory(block_key, content, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(block_key) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at",
+                (k, clean, time.time()),
+            )
+        return {"block_key": k, "content": clean}
+
+    # --- Tier 2/3: Archival FTS5 Memory ---
+    def add_archival(self, content: str, tag: str = "note", rf_state: Optional[Dict] = None) -> int:
+        clean = scrub_secrets(str(content).strip())[:4000]
+        rf_sweep = int((rf_state or {}).get("sweep_seq") or 0)
+        rf_dbm = float((rf_state or {}).get("primary_rssi_dbm") or 0.0)
+        with self._lock, self._conn() as c:
+            cur = c.execute(
+                "INSERT INTO archival_memory(tag, content, rf_sweep, rf_dbm, created_at) VALUES (?, ?, ?, ?, ?)",
+                (str(tag)[:40], clean, rf_sweep, rf_dbm, time.time()),
+            )
+            return int(cur.lastrowid)
+
+    def search_archival(self, query: str, limit: int = 8) -> List[Dict]:
+        q = re.sub(r"[^a-zA-Z0-9_ ]+", " ", str(query or "")).strip()
+        with self._lock, self._conn() as c:
+            if not q:
+                rows = c.execute(
+                    "SELECT id, tag, content, rf_sweep, rf_dbm, created_at FROM archival_memory ORDER BY id DESC LIMIT ?",
+                    (int(limit),),
+                ).fetchall()
+                return [dict(r) for r in rows]
+            terms = " OR ".join(w for w in q.split() if len(w) > 1)[:180]
+            if not terms:
+                return []
+            try:
+                rows = c.execute(
+                    """
+                    SELECT a.id, a.tag, a.content, a.rf_sweep, a.rf_dbm, a.created_at
+                    FROM archival_fts f
+                    JOIN archival_memory a ON a.id = f.rowid
+                    WHERE archival_fts MATCH ?
+                    ORDER BY bm25(archival_fts) ASC
+                    LIMIT ?
+                    """,
+                    (terms, int(limit)),
+                ).fetchall()
+                return [dict(r) for r in rows]
+            except Exception:
+                return []
+
+    # --- Graphiti-Style Bitemporal Knowledge Graph ---
+    def assert_fact(
+        self,
+        subject: str,
+        predicate: str,
+        obj: str,
+        confidence: float = 0.9,
+        rf_sweep: int = 0,
+    ) -> Dict:
+        s = scrub_secrets(subject.strip())[:120]
+        p = scrub_secrets(predicate.strip())[:80]
+        o = scrub_secrets(obj.strip())[:240]
+        now = time.time()
+        with self._lock, self._conn() as c:
+            # Supersede any currently valid fact with the same (subject, predicate)
+            c.execute(
+                "UPDATE bitemporal_facts SET valid_to = ? WHERE subject = ? AND predicate = ? AND valid_to IS NULL",
+                (now, s, p),
+            )
+            cur = c.execute(
+                """
+                INSERT INTO bitemporal_facts(subject, predicate, object, confidence, valid_from, valid_to, recorded_at, rf_sweep)
+                VALUES (?, ?, ?, ?, ?, NULL, ?, ?)
+                """,
+                (s, p, o, float(confidence), now, now, int(rf_sweep or 0)),
+            )
+            return {"id": int(cur.lastrowid), "subject": s, "predicate": p, "object": o, "valid_from": now}
+
+    def list_facts(self, active_only: bool = True, limit: int = 25) -> List[Dict]:
+        with self._lock, self._conn() as c:
+            sql = "SELECT * FROM bitemporal_facts"
+            if active_only:
+                sql += " WHERE valid_to IS NULL"
+            sql += " ORDER BY recorded_at DESC LIMIT ?"
+            return [dict(r) for r in c.execute(sql, (int(limit),)).fetchall()]
+
+    # --- ChunkHound-Style cAST Local Code & Markdown RAG ---
+    def _chunk_file_cast(self, fpath: str, rel_path: str) -> List[tuple[str, str, int, str]]:
+        try:
+            with open(fpath, "r", encoding="utf-8", errors="replace") as f:
+                src = f.read()
+        except Exception:
+            return []
+        lines = src.splitlines()
+        chunks: List[tuple[str, str, int, str]] = []
+
+        if fpath.endswith(".py"):
+            try:
+                tree = ast.parse(src)
+                for node in tree.body:
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        sl = max(1, getattr(node, "lineno", 1))
+                        el = min(len(lines), getattr(node, "end_lineno", sl + 30))
+                        snippet = "\n".join(lines[sl - 1 : min(el, sl + 55)])[:1800]
+                        chunks.append((rel_path, f"{type(node).__name__}:{node.name}", sl, snippet))
+            except Exception:
+                pass
+        elif fpath.endswith(".md"):
+            cur_head = "top"
+            cur_line = 1
+            buf: List[str] = []
+            for idx, ln in enumerate(lines, 1):
+                if ln.startswith("#"):
+                    if buf:
+                        chunks.append((rel_path, cur_head, cur_line, "\n".join(buf)[:1800]))
+                    cur_head = ln.lstrip("#").strip()[:60] or "section"
+                    cur_line = idx
+                    buf = [ln]
+                else:
+                    buf.append(ln)
+            if buf:
+                chunks.append((rel_path, cur_head, cur_line, "\n".join(buf)[:1800]))
+
+        if not chunks:
+            # Fixed-stride fallback for .js/.html/.cpp/.h
+            step = 45
+            for i in range(0, min(len(lines), 450), step):
+                snippet = "\n".join(lines[i : i + step])[:1600]
+                if snippet.strip():
+                    chunks.append((rel_path, f"lines_{i+1}_{i+step}", i + 1, snippet))
+        return chunks
+
+    def index_workspace(self, root_dir: str = REPO_ROOT) -> Dict:
+        exts = (".py", ".md", ".js", ".cpp", ".h")
+        skip_dirs = {".git", "__pycache__", "_stitch_import", "jinxai_data", "node_modules", "build"}
+        collected: List[tuple[str, str, int, str]] = []
+        files_scanned = 0
+        for dirpath, dirnames, filenames in os.walk(root_dir):
+            dirnames[:] = [d for d in dirnames if d not in skip_dirs]
+            for fn in filenames:
+                if not fn.endswith(exts):
+                    continue
+                full = os.path.join(dirpath, fn)
+                rel = os.path.relpath(full, root_dir).replace("\\", "/")
+                if os.path.getsize(full) > 250_000:
+                    continue
+                files_scanned += 1
+                collected.extend(self._chunk_file_cast(full, rel))
+
+        now = time.time()
+        with self._lock, self._conn() as c:
+            c.execute("DELETE FROM rag_chunks;")
+            c.execute("INSERT INTO rag_fts(rag_fts) VALUES ('delete-all');")
+            for rel, sym, sl, body in collected:
+                c.execute(
+                    "INSERT INTO rag_chunks(file_path, symbol, start_line, content, indexed_at) VALUES (?, ?, ?, ?, ?)",
+                    (rel, sym, sl, scrub_secrets(body), now),
+                )
+        return {"files_scanned": files_scanned, "chunks_indexed": len(collected), "root": root_dir}
+
+    def rag_search(self, query: str, limit: int = 6) -> List[Dict]:
+        q = re.sub(r"[^a-zA-Z0-9_ ]+", " ", str(query or "")).strip()
+        if not q:
+            return []
+        terms = " OR ".join(w for w in q.split() if len(w) > 1)[:180]
+        if not terms:
+            return []
+        with self._lock, self._conn() as c:
+            try:
+                rows = c.execute(
+                    """
+                    SELECT r.file_path, r.symbol, r.start_line, r.content
+                    FROM rag_fts f
+                    JOIN rag_chunks r ON r.id = f.rowid
+                    WHERE rag_fts MATCH ?
+                    ORDER BY bm25(rag_fts) ASC
+                    LIMIT ?
+                    """,
+                    (terms, int(limit)),
+                ).fetchall()
+                return [dict(r) for r in rows]
+            except Exception:
+                return []
+
+    # --- Hermes Head/Tail-Preserving Context Compressor ---
+    def compress_messages(self, messages: List[Dict], max_chars: int = 3600) -> tuple[List[Dict], bool]:
+        total = sum(len(str(m.get("content", ""))) for m in messages)
+        if total <= max_chars or len(messages) <= 4:
+            return messages, False
+        head = messages[:1]
+        tail = messages[-3:]
+        mid = messages[1:-3]
+        summary_lines = []
+        for m in mid[:8]:
+            snippet = str(m.get("content", "")).replace("\n", " ")[:110]
+            summary_lines.append(f"- {m.get('role')}: {snippet}")
+        compacted = {
+            "role": "system",
+            "content": "[Compressed Earlier Turns]\n" + "\n".join(summary_lines),
+        }
+        return head + [compacted] + tail, True
+
+    def build_memory_context_block(self, query: str = "") -> str:
+        core = self.get_core_blocks()
+        facts = self.list_facts(active_only=True, limit=5)
+        recalled = self.search_archival(query, limit=3) if query else []
+        lines = ["[JINXAI Memory OS — Core]"]
+        for k, v in list(core.items())[:4]:
+            lines.append(f"- {k}: {v[:180]}")
+        if facts:
+            lines.append("[Active Bitemporal Facts]")
+            for f in facts:
+                lines.append(f"- {f['subject']} {f['predicate']} {f['object']}")
+        if recalled:
+            lines.append("[Recalled Archival Memory]")
+            for r in recalled:
+                lines.append(f"- ({r['tag']}) {r['content'][:160]}")
+        return "\n".join(lines)
+
+
+memory_os = MemoryOS()

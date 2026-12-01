@@ -480,11 +480,35 @@ def generate_rf_image(
     img_b64: Optional[str] = None
     out_png = os.path.join(SD_OUTPUT_DIR, f"jinxai_rf_sd_{run_id}.png")
 
+    # Optional GCloud / cGPU cloud acceleration router
+    try:
+        from jinxai_core.cloud_accel import cloud_accel
+    except Exception:
+        cloud_accel = None
+
     with _SD_EXEC_LOCK:
         t0 = time.perf_counter()
 
-        # Primary path: Warm persistent Vulkan sd-server.exe (0s checkpoint reload on repeat calls!)
-        if _warm_sd.is_available():
+        # Tier-1 First Mode: GCloud / cGPU primary when operator selects gcloud_cgpu_first
+        if cloud_accel is not None and cloud_accel.mode == "gcloud_cgpu_first" and cloud_accel.has_cloud_sd():
+            try:
+                img_b64, execution_mode = cloud_accel.generate_cloud_sd_image(
+                    prompt=prompt,
+                    negative_prompt=negative_prompt,
+                    width=width,
+                    height=height,
+                    steps=n_steps,
+                    cfg_scale=eff_cfg,
+                    seed=final_seed,
+                    sampler_name=profile["sampling_method"],
+                    init_b64_raw=init_b64_raw,
+                    denoising_strength=strength,
+                )
+            except Exception:
+                img_b64 = None
+
+        # Primary local path: Warm persistent Vulkan sd-server.exe (0s checkpoint reload on repeat calls!)
+        if img_b64 is None and _warm_sd.is_available():
             try:
                 if _warm_sd.ensure_loaded(profile["model"], vae_tiling=needs_vae_tiling):
                     img_b64 = _warm_sd.generate(
@@ -506,11 +530,9 @@ def generate_rf_image(
                 _warm_sd.stop()
                 img_b64 = None
 
-        # Fallback path: direct Vulkan sd-cli.exe subprocess with step-aware dynamic timeout
-        if img_b64 is None:
-            if not os.path.exists(SD_CLI_EXE):
-                raise FileNotFoundError(f"sd-cli.exe not found at {SD_CLI_EXE}")
-
+        # Local fallback path: direct Vulkan sd-cli.exe subprocess with step-aware dynamic timeout
+        local_err: Optional[Exception] = None
+        if img_b64 is None and os.path.exists(SD_CLI_EXE):
             cmd = [
                 SD_CLI_EXE,
                 "-m", profile["model"],
@@ -541,20 +563,40 @@ def generate_rf_image(
                     errors="replace",
                     timeout=dynamic_timeout,
                 )
+                if proc.returncode == 0 and os.path.exists(out_png):
+                    with open(out_png, "rb") as f:
+                        img_b64 = "data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
+                    execution_mode = "sd-cli"
+                else:
+                    err = (proc.stderr or proc.stdout or "sd-cli failed")[-800:]
+                    local_err = RuntimeError(f"sd-cli exited {proc.returncode}: {err}")
             except subprocess.TimeoutExpired as exc:
-                raise TimeoutError(
+                local_err = TimeoutError(
                     f"Stable Diffusion timed out after {dynamic_timeout}s "
                     f"({profile['id']}, {n_steps} steps, CFG {eff_cfg}). "
-                    "Tip: select 'Turbo 1-Step' or 'LCM Balanced (4-Step)' for ~12-40s renders on GTX 1050 Ti."
-                ) from exc
+                    "Tip: select 'Turbo 1-Step' or configure GCloud/cGPU fallback in Advanced Mode."
+                )
 
-            if proc.returncode != 0 or not os.path.exists(out_png):
-                err = (proc.stderr or proc.stdout or "sd-cli failed")[-800:]
-                raise RuntimeError(f"sd-cli exited {proc.returncode}: {err}")
+        # Automatic GCloud / cGPU Fallback if local Vulkan failed or timed out!
+        if img_b64 is None and cloud_accel is not None and cloud_accel.mode != "local_only" and cloud_accel.has_cloud_sd():
+            try:
+                img_b64, execution_mode = cloud_accel.generate_cloud_sd_image(
+                    prompt=prompt,
+                    negative_prompt=negative_prompt,
+                    width=width,
+                    height=height,
+                    steps=n_steps,
+                    cfg_scale=eff_cfg,
+                    seed=final_seed,
+                    sampler_name=profile["sampling_method"],
+                    init_b64_raw=init_b64_raw,
+                    denoising_strength=strength,
+                )
+            except Exception as cloud_exc:
+                raise RuntimeError(f"Local SD failed ({local_err}) AND GCloud/cGPU fallback failed ({cloud_exc})") from cloud_exc
 
-            with open(out_png, "rb") as f:
-                img_b64 = "data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
-            execution_mode = "sd-cli"
+        if img_b64 is None:
+            raise local_err or FileNotFoundError(f"sd-cli.exe not found at {SD_CLI_EXE}")
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
 

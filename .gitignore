@@ -15,3 +15,6 @@ test_sd_*.png
 test_svd_*.png
 .DS_Store
 Thumbs.db
+
+# Local SQLite session logs, spill store, memory DB, and cloud accel credentials
+jinxai_data/
