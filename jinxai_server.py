@@ -65,7 +65,11 @@ _VK_PIPELINE_EXE = r"D:\llama.cpp\build-rf-vk-ninja\bin\llama-rf-pipeline.exe"
 _CPU_PIPELINE_EXE = r"D:\llama.cpp\build-rf-ninja\bin\llama-rf-pipeline.exe"
 PIPELINE_EXE = resolve_path(
     "JINXAI_RF_PIPELINE_EXE",
-    [os.path.join("bin", "llama-rf-pipeline.exe"), "llama-rf-pipeline.exe"],
+    [
+        os.path.join("jinxai_data", "proprietary_models", "llama-rf-pipeline.exe"),
+        os.path.join("bin", "llama-rf-pipeline.exe"),
+        "llama-rf-pipeline.exe",
+    ],
     [_VK_PIPELINE_EXE, _CPU_PIPELINE_EXE],
 )
 VISION_MAX_SIDE = int(os.environ.get("JINXAI_VISION_MAX_SIDE", "336"))
@@ -91,10 +95,11 @@ _PROPRIETARY_OMNIRF_8B_GGUF = resolve_model_path(
 _MMPROJ_2B = resolve_model_path(
     "JINXAI_RF_MMPROJ",
     [
+        os.path.join("jinxai_data", "proprietary_models", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
         os.path.join("models", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
         os.path.join("models", "llm", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
     ],
-    r"F:\models\mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf",
+    os.path.join(data_dir(), "proprietary_models", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
 )
 
 MODEL_PROFILES = [
@@ -995,6 +1000,10 @@ def api_chat():
                     m["content"] = f"{turn_recall}\n\n{m.get('content', '')}"
                     break
 
+    # Double End-of-Output Markdown Validation Contract (--- / ---)
+    _eom_rule = "End every complete response with a double markdown end-of-output divider on its own two lines:\n---\n---"
+    sys_prompt = (sys_prompt + "\n\n" + _eom_rule).strip() if sys_prompt else _eom_rule
+
     rf_snapshot = daemon.get_rf_state()
     session_log.append_event(
         session_id,
@@ -1062,6 +1071,15 @@ def api_chat():
                     got_any_token = True
                     full_reply.append(ev.get("text", ""))
                 elif ev.get("type") == "done":
+                    _acc = "".join(full_reply)
+                    _has_double_eom = bool(re.search(r"(?:^|\n)---\s*\n---\s*$", _acc))
+                    if not _has_double_eom and _acc.strip():
+                        _seal = "\n\n---\n---"
+                        full_reply.append(_seal)
+                        yield f"data: {json.dumps({'type': 'token', 'text': _seal})}\n\n"
+                    ev["eom_validated"] = _has_double_eom
+                    ev["eom_marker"] = "---\n---"
+                    ev["eom_status"] = "VALIDATED" if _has_double_eom else "AUTO_SEALED"
                     done_meta = ev
                 yield f"data: {json.dumps(ev)}\n\n"
         except Exception as primary_exc:
@@ -1174,14 +1192,33 @@ def api_memory_fact():
 
 @app.route("/api/rag/index", methods=["POST"])
 def api_rag_index():
-    return jsonify({"ok": True, **memory_os.index_workspace()})
+    d = request.get_json(force=True, silent=True) or {}
+    root_dir = str(d.get("root_dir") or BASE_DIR).strip()
+    res = memory_os.index_workspace(root_dir=root_dir)
+    return jsonify(res), (200 if res.get("ok", True) else 400)
 
 
 @app.route("/api/rag/search", methods=["POST"])
 def api_rag_search():
     d = request.get_json(force=True, silent=True) or {}
-    hits = memory_os.rag_search(str(d.get("query", "")), limit=int(d.get("limit", 6)))
-    return jsonify({"ok": True, "hits": hits})
+    q = str(d.get("query", "")).strip()
+    hits = memory_os.rag_search(q, limit=int(d.get("limit", 6)))
+    return jsonify({"ok": True, "query": q, "hits": hits})
+
+
+@app.route("/api/rag/files", methods=["GET", "POST"])
+def api_rag_files():
+    d = request.get_json(force=True, silent=True) or {} if request.method == "POST" else {}
+    subpath = str(d.get("path") or request.args.get("path") or "").strip()
+    return jsonify(memory_os.rag_list_files(subpath=subpath, root_dir=BASE_DIR))
+
+
+@app.route("/api/rag/read", methods=["POST"])
+def api_rag_read():
+    d = request.get_json(force=True, silent=True) or {}
+    file_ref = str(d.get("path") or d.get("file") or "").strip()
+    res = memory_os.rag_read_file(file_ref, root_dir=BASE_DIR, max_chars=int(d.get("max_chars", 8000)))
+    return jsonify(res), (200 if res.get("ok") else 404)
 
 
 @app.route("/api/sandbox/codeact", methods=["POST"])

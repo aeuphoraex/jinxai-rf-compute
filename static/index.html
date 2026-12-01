@@ -2509,21 +2509,46 @@ async function indexWorkspaceRag() {
 }
 
 async function searchWorkspaceRag(overrideQ = null) {
-  const q = overrideQ !== null ? overrideQ : document.getElementById('ragQueryIn').value.trim();
+  const q = (overrideQ !== null ? overrideQ : document.getElementById('ragQueryIn').value).trim();
+  if (overrideQ !== null) {
+    if (!q || /^list(\s+.*)?$/i.test(q)) {
+      const sub = q.replace(/^list\s*/i, '').trim();
+      const res = await fetch('/api/rag/files' + (sub ? '?path=' + encodeURIComponent(sub) : ''));
+      const d = await res.json();
+      if (!d.ok) { appendPacket('RAG FILE ACCESS', '[Error: ' + d.error + ']', 'xeno-origin'); return; }
+      const listing = (d.entries || []).slice(0, 60).map(e => (e.is_dir ? '[DIR]  ' : '[FILE] ') + e.name + (e.is_dir ? '' : ' (' + e.size + ' B)')).join('\n');
+      appendPacket('RAG FILES (' + d.dir + ')', listing || '(empty directory)', 'xeno-origin');
+      return;
+    }
+    if (/^index(\s+.*)?$/i.test(q)) {
+      const dir = q.replace(/^index\s*/i, '').trim();
+      const res = await fetch('/api/rag/index', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dir ? { root_dir: dir } : {}) });
+      const d = await res.json();
+      appendPacket('RAG INDEXER', d.ok ? `Indexed ${d.files_scanned} files -> ${d.chunks_indexed} chunks in ${d.root}` : `[Error: ${d.error}]`, 'xeno-origin');
+      return;
+    }
+    if (/^read\s+/i.test(q)) {
+      const fp = q.replace(/^read\s+/i, '').trim();
+      const res = await fetch('/api/rag/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: fp }) });
+      const d = await res.json();
+      appendPacket('RAG FILE: ' + (d.file_path || fp), d.ok ? d.content : `[Error: ${d.error}]`, 'xeno-origin');
+      return;
+    }
+  }
   if (!q) return;
-  const res = await fetch('/api/rag/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q, limit: 5 }) });
+  const res = await fetch('/api/rag/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q, limit: 6 }) });
   const d = await res.json();
   const hits = d.hits || [];
   if (overrideQ !== null) {
     const summary = hits.length
-      ? hits.map(h => `[${h.file_path}:${h.start_line} (${h.symbol})]\n${h.content.slice(0, 260)}`).join('\n---\n')
-      : 'No cAST RAG hits yet. Click Advanced -> MEMORY -> INDEX WORKSPACE first.';
+      ? hits.map(h => `[${h.file_path}:${h.start_line} (${h.symbol})]\n${h.content.slice(0, 320)}`).join('\n---\n')
+      : 'No matches found. Try `/rag list` to browse files, `/rag read <file>` to open one, or `/rag index <folder>`.';
     appendPacket('CHUNKHOUND cAST RAG', summary, 'xeno-origin');
     return;
   }
   document.getElementById('ragResults').innerHTML = hits.map(h =>
     `<div class="mini-card"><b>${h.file_path}:${h.start_line}</b> (${h.symbol})<br>${h.content.slice(0, 140).replace(/</g,'&lt;')}</div>`
-  ).join('') || '<div class="mini-card">No matches (click INDEX WORKSPACE first).</div>';
+  ).join('') || '<div class="mini-card">No matches.</div>';
 }
 
 async function refreshGuardMcpUI() {
@@ -3342,7 +3367,7 @@ async function sendTransmission() {
   if (/^\/lats\s+/i.test(txt)) { inp.value = ''; runAgentPipelineUI('lats', txt.replace(/^\/lats\s+/i, '')); return; }
   if (/^\/dag\s+/i.test(txt)) { inp.value = ''; runAgentPipelineUI('dag', txt.replace(/^\/dag\s+/i, '')); return; }
   if (/^\/code\s+/i.test(txt)) { inp.value = ''; runCodeActUI(txt.replace(/^\/code\s+/i, '')); return; }
-  if (/^\/rag\s+/i.test(txt)) { inp.value = ''; searchWorkspaceRag(txt.replace(/^\/rag\s+/i, '')); return; }
+  if (/^\/rag(\s+.*)?$/i.test(txt)) { inp.value = ''; searchWorkspaceRag(txt.replace(/^\/rag\s*/i, '')); return; }
   if (/^\/web\s+/i.test(txt)) { inp.value = ''; fetchWebDomUI(txt.replace(/^\/web\s+/i, '')); return; }
   if (/^\/skill\s+/i.test(txt)) { inp.value = ''; runSelectedSkillUI(txt.replace(/^\/skill\s+/i, '').trim()); return; }
   if (/^\/remember\s+/i.test(txt)) {
@@ -3455,6 +3480,12 @@ async function sendTransmission() {
           }
         } else if (ev.type === 'done') {
           flushPaint();
+          if (ev.eom_status) {
+            const eomTag = document.createElement('div');
+            eomTag.style.cssText = 'font-size:10.5px;margin-top:6px;opacity:.78;color:' + (ev.eom_validated ? '#34d399' : '#fbbf24');
+            eomTag.textContent = ev.eom_validated ? '\u2713 End-of-Output Validated (--- / ---)' : '\u2713 End-of-Output Auto-Sealed (--- / ---)';
+            bot.packet.appendChild(eomTag);
+          }
           if (ev.rf) renderRF(ev.rf);
           const tele = document.createElement('div');
           tele.className = 'subharmonic-telemetry';

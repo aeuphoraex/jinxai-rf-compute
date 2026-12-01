@@ -259,18 +259,24 @@ class MemoryOS:
         return chunks
 
     def index_workspace(self, root_dir: str = REPO_ROOT) -> Dict:
-        exts = (".py", ".md", ".js", ".cpp", ".h")
-        skip_dirs = {".git", "__pycache__", "_stitch_import", "jinxai_data", "node_modules", "build"}
+        root_dir = os.path.abspath(root_dir or REPO_ROOT)
+        if not os.path.isdir(root_dir):
+            return {"ok": False, "error": f"Directory not found: {root_dir}", "files_scanned": 0, "chunks_indexed": 0}
+        exts = (".py", ".md", ".js", ".ts", ".html", ".css", ".json", ".txt", ".bat", ".ps1", ".yml", ".yaml", ".toml", ".csv", ".cpp", ".h", ".rs")
+        skip_dirs = {".git", "__pycache__", "_stitch_import", "jinxai_data", "node_modules", "build", "dist", ".venv", "venv"}
         collected: List[tuple[str, str, int, str]] = []
         files_scanned = 0
         for dirpath, dirnames, filenames in os.walk(root_dir):
             dirnames[:] = [d for d in dirnames if d not in skip_dirs]
             for fn in filenames:
-                if not fn.endswith(exts):
+                if not fn.lower().endswith(exts):
                     continue
                 full = os.path.join(dirpath, fn)
                 rel = os.path.relpath(full, root_dir).replace("\\", "/")
-                if os.path.getsize(full) > 250_000:
+                try:
+                    if os.path.getsize(full) > 600_000:
+                        continue
+                except OSError:
                     continue
                 files_scanned += 1
                 collected.extend(self._chunk_file_cast(full, rel))
@@ -278,37 +284,131 @@ class MemoryOS:
         now = time.time()
         with self._lock, self._conn() as c:
             c.execute("DELETE FROM rag_chunks;")
-            c.execute("INSERT INTO rag_fts(rag_fts) VALUES ('delete-all');")
+            try:
+                c.execute("INSERT INTO rag_fts(rag_fts) VALUES ('delete-all');")
+            except Exception:
+                pass
             for rel, sym, sl, body in collected:
                 c.execute(
                     "INSERT INTO rag_chunks(file_path, symbol, start_line, content, indexed_at) VALUES (?, ?, ?, ?, ?)",
                     (rel, sym, sl, scrub_secrets(body), now),
                 )
-        return {"files_scanned": files_scanned, "chunks_indexed": len(collected), "root": root_dir}
+            try:
+                c.execute("INSERT INTO rag_fts(rag_fts) VALUES ('rebuild');")
+            except Exception:
+                pass
+        return {"ok": True, "files_scanned": files_scanned, "chunks_indexed": len(collected), "root": root_dir}
+
+    def rag_list_files(self, subpath: str = "", root_dir: str = REPO_ROOT, limit: int = 120) -> Dict:
+        base = os.path.abspath(root_dir or REPO_ROOT)
+        target = os.path.abspath(subpath) if (subpath and os.path.isabs(subpath)) else os.path.abspath(os.path.join(base, subpath or ""))
+        if not os.path.isdir(target):
+            return {"ok": False, "error": f"Directory not found: {target}", "entries": []}
+        entries = []
+        try:
+            for name in sorted(os.listdir(target))[:limit]:
+                full = os.path.join(target, name)
+                is_dir = os.path.isdir(full)
+                size = 0 if is_dir else (os.path.getsize(full) if os.path.exists(full) else 0)
+                entries.append({"name": name, "path": full, "is_dir": is_dir, "size": size})
+        except Exception as exc:
+            return {"ok": False, "error": str(exc), "entries": []}
+        return {"ok": True, "dir": target, "count": len(entries), "entries": entries}
+
+    def rag_read_file(self, file_ref: str, root_dir: str = REPO_ROOT, max_chars: int = 8000) -> Dict:
+        raw_ref = str(file_ref or "").strip().strip('"').strip("'")
+        if not raw_ref:
+            return {"ok": False, "error": "File path is required."}
+        candidates = [raw_ref]
+        if not os.path.isabs(raw_ref):
+            candidates.append(os.path.join(os.path.abspath(root_dir or REPO_ROOT), raw_ref))
+        resolved = None
+        for cand in candidates:
+            if os.path.isfile(cand):
+                resolved = os.path.abspath(cand)
+                break
+        if not resolved:
+            return {"ok": False, "error": f"File not found: {raw_ref}"}
+        try:
+            with open(resolved, "r", encoding="utf-8", errors="replace") as fh:
+                content = fh.read(max_chars + 1)
+            truncated = len(content) > max_chars
+            return {
+                "ok": True,
+                "file_path": resolved,
+                "size_bytes": os.path.getsize(resolved),
+                "truncated": truncated,
+                "content": scrub_secrets(content[:max_chars]),
+            }
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
 
     def rag_search(self, query: str, limit: int = 6) -> List[Dict]:
-        q = re.sub(r"[^a-zA-Z0-9_ ]+", " ", str(query or "")).strip()
-        if not q:
+        raw_q = str(query or "").strip()
+        if not raw_q:
             return []
-        terms = " OR ".join(w for w in q.split() if len(w) > 1)[:180]
-        if not terms:
-            return []
+
+        # 1. Direct file access if the query itself is a valid file path
+        direct = self.rag_read_file(raw_q, max_chars=2400)
+        if direct.get("ok"):
+            return [{
+                "file_path": direct["file_path"],
+                "symbol": "direct_file",
+                "start_line": 1,
+                "content": direct["content"],
+            }]
+
+        # 2. Auto-index workspace on first query if index is empty
         with self._lock, self._conn() as c:
-            try:
+            cnt = c.execute("SELECT COUNT(*) FROM rag_chunks").fetchone()[0]
+        if cnt == 0:
+            self.index_workspace(REPO_ROOT)
+
+        q = re.sub(r"[^a-zA-Z0-9_ ]+", " ", raw_q).strip()
+        words = [w for w in q.split() if len(w) > 1]
+        terms = " OR ".join(f'"{w}"' for w in words[:12])
+
+        with self._lock, self._conn() as c:
+            rows = []
+            if terms:
+                try:
+                    rows = c.execute(
+                        """
+                        SELECT r.file_path, r.symbol, r.start_line, r.content
+                        FROM rag_fts f
+                        JOIN rag_chunks r ON r.id = f.rowid
+                        WHERE rag_fts MATCH ?
+                        ORDER BY bm25(rag_fts) ASC
+                        LIMIT ?
+                        """,
+                        (terms, int(limit)),
+                    ).fetchall()
+                except Exception:
+                    rows = []
+            # 3. Guaranteed LIKE fallback on filename, symbol, or content
+            if not rows:
+                like_pat = f"%{raw_q}%"
                 rows = c.execute(
                     """
-                    SELECT r.file_path, r.symbol, r.start_line, r.content
-                    FROM rag_fts f
-                    JOIN rag_chunks r ON r.id = f.rowid
-                    WHERE rag_fts MATCH ?
-                    ORDER BY bm25(rag_fts) ASC
+                    SELECT file_path, symbol, start_line, content
+                    FROM rag_chunks
+                    WHERE file_path LIKE ? OR symbol LIKE ? OR content LIKE ?
                     LIMIT ?
                     """,
-                    (terms, int(limit)),
+                    (like_pat, like_pat, like_pat, int(limit)),
                 ).fetchall()
-                return [dict(r) for r in rows]
-            except Exception:
-                return []
+            if not rows and words:
+                like_w = f"%{words[0]}%"
+                rows = c.execute(
+                    """
+                    SELECT file_path, symbol, start_line, content
+                    FROM rag_chunks
+                    WHERE file_path LIKE ? OR symbol LIKE ? OR content LIKE ?
+                    LIMIT ?
+                    """,
+                    (like_w, like_w, like_w, int(limit)),
+                ).fetchall()
+            return [dict(r) for r in rows]
 
     # --- Hermes Head/Tail-Preserving Context Compressor ---
     def compress_messages(self, messages: List[Dict], max_chars: int = 3600) -> tuple[List[Dict], bool]:
