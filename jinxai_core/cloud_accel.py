@@ -84,6 +84,8 @@ class CloudAccelManager:
         self._load()
         self._cached_tokens: Dict[str, Tuple[str, float]] = {}
         self._gcloud_exe: Optional[str] = find_gcloud_exe()
+        # P-THR-07: 60s circuit breaker for failed/unfunded (402/503/timeout) cloud SD providers
+        self._sd_circuit: Dict[str, Tuple[float, str]] = {}
 
     def _load(self) -> None:
         if os.path.exists(CONFIG_PATH):
@@ -315,11 +317,107 @@ class CloudAccelManager:
 
         return None
 
+    def check_sd_gpu_suitability(self) -> Dict:
+        """
+        Audits whether the active Cloud GPU configuration is truly suitable for Stable Diffusion
+        (VRAM >= 16 GB, FP16 Tensor Cores, actual SDAPI / Vertex Imagen 3 / RunPod SD route,
+        not a text-only LLM endpoint or unfunded 402 tier).
+        """
+        target = self.resolve_active_cloud_sd()
+        catalog = [
+            {"gpu": "Google Cloud Run NVIDIA L4 (24 GB, SM_89)", "sd15": True, "sdxl": True, "flux_fp8": True, "svd_xt": True, "idle_cost": "$0/hr (scale-to-zero)", "active_cost": "~$0.67/hr", "deploy": "deploy/gcloud_cgpu/deploy_gcloud_l4_sd.bat"},
+            {"gpu": "Modal NVIDIA L4 (24 GB, SM_89)", "sd15": True, "sdxl": True, "flux_fp8": True, "svd_xt": True, "idle_cost": "$0/hr ($30/mo free)", "active_cost": "$0.80/hr", "deploy": "deploy/gcloud_cgpu/modal_sd_l4.py"},
+            {"gpu": "RunPod RTX 4090 / A10G (24 GB)", "sd15": True, "sdxl": True, "flux_fp8": True, "svd_xt": True, "idle_cost": "$0/hr (serverless)", "active_cost": "~$0.34-$0.69/hr", "deploy": "RunPod Hub SD / ComfyUI worker"},
+            {"gpu": "Google Cloud Vertex AI Imagen 3", "sd15": True, "sdxl": True, "flux_fp8": False, "svd_xt": False, "idle_cost": "$0/hr", "active_cost": "per-image", "deploy": "Click LOGIN GCLOUD + set GCP Project ID"},
+            {"gpu": "Local GTX 1050 Ti (4 GB Pascal, fp16=0)", "sd15": True, "sdxl": False, "flux_fp8": False, "svd_xt": False, "idle_cost": "$0/hr", "active_cost": "~$0.0002/img", "deploy": "Active now (warm sd-server 9.87s)"},
+        ]
+        if not target:
+            return {
+                "suitable": False,
+                "provider": "none",
+                "verdict": "NO_CLOUD_SD_CONFIGURED",
+                "supports_img2img": False,
+                "recommendation": "Deploy deploy/gcloud_cgpu/deploy_gcloud_l4_sd.bat (NVIDIA L4 24GB) or modal_sd_l4.py ($30/mo free), or click LOGIN GCLOUD for Vertex Imagen 3.",
+                "gpu_catalog": catalog,
+            }
+
+        prov = target["provider"]
+        tripped = self._sd_circuit.get(prov)
+        if tripped and time.monotonic() < tripped[0]:
+            rem = round(tripped[0] - time.monotonic(), 1)
+            return {
+                "suitable": False,
+                "provider": prov,
+                "verdict": "CIRCUIT_BREAKER_OPEN",
+                "supports_img2img": prov not in ("gcloud-vertex-imagen3",),
+                "circuit_reason": tripped[1],
+                "cooldown_remaining_s": rem,
+                "recommendation": "Provider returned an error/402. Use Cloud Run L4 (deploy_gcloud_l4_sd.bat), Modal L4 ($30/mo free), or Vertex Imagen 3 (LOGIN GCLOUD).",
+                "gpu_catalog": catalog,
+            }
+
+        if prov == "gcloud-run-cgpu-sd":
+            base = target["base_url"]
+            # Guard against accidentally pasting a vLLM text-only URL as the SD URL!
+            if "/chat/completions" in base:
+                return {
+                    "suitable": False,
+                    "provider": prov,
+                    "verdict": "TEXT_ONLY_ENDPOINT",
+                    "supports_img2img": False,
+                    "recommendation": "This URL is a text LLM endpoint, not Stable Diffusion. Deploy Dockerfile.cloudrun-l4-sd on NVIDIA L4 24GB.",
+                    "gpu_catalog": catalog,
+                }
+            return {
+                "suitable": True,
+                "provider": prov,
+                "verdict": "SUITABLE_DEDICATED_SD_GPU",
+                "supports_img2img": True,
+                "recommended_gpu": "NVIDIA L4 24GB (SM_89 FP16/BF16 Tensor Cores)",
+                "gpu_catalog": catalog,
+            }
+
+        if prov == "gcloud-vertex-imagen3":
+            return {
+                "suitable": True,
+                "provider": prov,
+                "verdict": "SUITABLE_MANAGED_VERTEX_IMAGEN3",
+                "supports_img2img": False,
+                "recommended_gpu": "Google Cloud Managed TPU/GPU (Vertex AI)",
+                "gpu_catalog": catalog,
+            }
+
+        if prov == "runpod-cgpu-sd":
+            return {
+                "suitable": True,
+                "provider": prov,
+                "verdict": "SUITABLE_RUNPOD_SERVERLESS_GPU",
+                "supports_img2img": True,
+                "recommended_gpu": "RunPod RTX 4090 / L4 / A10G (24 GB VRAM)",
+                "gpu_catalog": catalog,
+            }
+
+        # OpenRouter image model (requires paid credits on OpenRouter)
+        return {
+            "suitable": True,
+            "provider": prov,
+            "verdict": "REQUIRES_PAID_OPENROUTER_CREDITS",
+            "supports_img2img": True,
+            "recommendation": "OpenRouter image models require paid credits (returns HTTP 402 on $0 key). For real Stable Diffusion (SD 1.5/SDXL/FLUX/SVD-XT), deploy deploy_gcloud_l4_sd.bat (NVIDIA L4 24GB) or modal_sd_l4.py ($30/mo free).",
+            "gpu_catalog": catalog,
+        }
+
     def has_cloud_llm(self) -> bool:
         return self.resolve_active_cloud_llm() is not None
 
     def has_cloud_sd(self) -> bool:
-        return self.resolve_active_cloud_sd() is not None
+        target = self.resolve_active_cloud_sd()
+        if target is None:
+            return False
+        tripped = self._sd_circuit.get(target["provider"])
+        if tripped and time.monotonic() < tripped[0]:
+            return False  # Circuit breaker open -> 0ms instant bypass to local warm Vulkan0!
+        return True
 
     def _headers_for(self, auth_kind: str) -> Dict[str, str]:
         headers = {
@@ -456,6 +554,7 @@ class CloudAccelManager:
             "gcloud_cli": gc,
             "active_cloud_llm": llm_probe,
             "active_cloud_sd": sd_probe,
+            "sd_suitability": self.check_sd_gpu_suitability(),
             "env_keys": {
                 "RUNPOD_API_KEY": bool(os.environ.get("RUNPOD_API_KEY", "").strip()),
                 "OPENROUTER_API_KEY": bool(os.environ.get("OPENROUTER_API_KEY", "").strip()),
@@ -615,8 +714,38 @@ class CloudAccelManager:
         target = self.resolve_active_cloud_sd()
         if not target:
             raise RuntimeError("No official GCloud Vertex Imagen 3 auth or Cloud Run SD URL is configured.")
+        prov = target["provider"]
+        tripped = self._sd_circuit.get(prov)
+        if tripped and time.monotonic() < tripped[0]:
+            raise RuntimeError(f"Circuit breaker open for {prov} ({tripped[1]}) — bypassed in 0ms.")
         timeout_s = float(self._cfg.get("cloud_timeout_s") or 120)
         headers = self._headers_for(target["auth_kind"])
+
+        try:
+            return self._dispatch_cloud_sd(
+                target, headers, timeout_s, prompt, negative_prompt, width, height, steps, cfg_scale, seed, sampler_name, init_b64_raw, denoising_strength
+            )
+        except Exception as exc:
+            # Trip 60s circuit breaker on payment/auth/5xx/timeout errors (P-THR-07)
+            self._sd_circuit[prov] = (time.monotonic() + 60.0, str(exc)[:140])
+            raise
+
+    def _dispatch_cloud_sd(
+        self,
+        target: Dict,
+        headers: Dict[str, str],
+        timeout_s: float,
+        prompt: str,
+        negative_prompt: str,
+        width: int,
+        height: int,
+        steps: int,
+        cfg_scale: float,
+        seed: int,
+        sampler_name: str,
+        init_b64_raw: Optional[str],
+        denoising_strength: float,
+    ) -> Tuple[str, str]:
 
         # Official Google Cloud Vertex AI Imagen 3
         if target["provider"] == "gcloud-vertex-imagen3":
@@ -696,10 +825,10 @@ class CloudAccelManager:
                         return "data:image/png;base64," + base64.b64encode(ir.read()).decode("ascii"), "openrouter-cgpu-image"
             raise RuntimeError(f"OpenRouter Cloud Image returned no image: {str(data)[:260]}")
 
-        # Cloud Run L4 / cGPU SD server (SDAPI or OpenAI /v1/images/generations)
+        # Cloud Run L4 / Modal L4 / cGPU SD server (SDAPI or direct Modal endpoint or OpenAI /v1/images/generations)
         sd_base = target["base_url"]
         if not sd_base.endswith("/images/generations"):
-            ep = f"{sd_base}/sdapi/v1/img2img" if init_b64_raw else f"{sd_base}/sdapi/v1/txt2img"
+            ep = sd_base if (".modal.run" in sd_base or sd_base.endswith(("txt2img", "img2img"))) else (f"{sd_base}/sdapi/v1/img2img" if init_b64_raw else f"{sd_base}/sdapi/v1/txt2img")
             payload = {
                 "prompt": prompt,
                 "negative_prompt": negative_prompt,

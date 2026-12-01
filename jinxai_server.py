@@ -715,6 +715,11 @@ def api_accel_probe():
     return jsonify(cloud_accel.probe_all(local_llm_ok=bool(daemon._ready), local_sd_ok=sd_backend_ready()))
 
 
+@app.route("/api/accel/sd-suitability")
+def api_accel_sd_suitability():
+    return jsonify(cloud_accel.check_sd_gpu_suitability())
+
+
 @app.route("/api/accel/gcloud-login", methods=["POST"])
 def api_accel_gcloud_login():
     return jsonify(cloud_accel.launch_gcloud_login_window())

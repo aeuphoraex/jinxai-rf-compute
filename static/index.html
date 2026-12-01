@@ -1793,12 +1793,14 @@ async function probeAccelOnly() {
   const gcTxt = gc.vertex_ready
     ? `VERTEX READY (${gc.project} / ${gc.region})`
     : (gc.installed ? (gc.auth_ready ? `Signed in (${gc.account}) — set Project ID` : 'Installed — click LOGIN GCLOUD') : 'Not installed');
+  const suit = p.sd_suitability || {};
   out.innerHTML =
     `<b>Mode:</b> ${p.accel_mode}<br>` +
     `<b>Local RF0 / SD:</b> ${p.local_llama_rf.online ? 'ON' : 'OFF'} / ${p.local_vulkan_sd.online ? 'ON' : 'OFF'}<br>` +
     `<b>GCloud SDK:</b> ${gcTxt}<br>` +
     `<b>Active Cloud LLM:</b> ${p.active_cloud_llm.provider} (${p.active_cloud_llm.online ? 'ONLINE ' + (p.active_cloud_llm.latency_ms ? p.active_cloud_llm.latency_ms + 'ms' : '') : p.active_cloud_llm.detail})<br>` +
     `<b>Active Cloud SD:</b> ${p.active_cloud_sd.provider} (${p.active_cloud_sd.online ? 'ONLINE' : p.active_cloud_sd.detail})<br>` +
+    `<b>SD GPU Verdict:</b> <span style="color:${suit.verdict?.startsWith('SUITABLE') ? 'var(--biolum-emerald)' : 'var(--amber-flux)'}">${suit.verdict || 'UNKNOWN'}</span><br>` +
     `<b>Env Keys:</b> RunPod=${p.env_keys.RUNPOD_API_KEY ? 'SET' : 'no'} | OpenRouter=${p.env_keys.OPENROUTER_API_KEY ? 'SET' : 'no'} | Gemini=${p.env_keys.GEMINI_API_KEY ? 'SET' : 'no'}`;
 }
 

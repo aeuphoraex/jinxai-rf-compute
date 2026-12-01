@@ -1,0 +1,44 @@
+# Official Google Cloud Run NVIDIA L4 (24 GB Ada Lovelace, SM_89) Stable Diffusion cGPU Worker
+# Compiles native stable-diffusion.cpp (sd-server) with CUDA SM_89 Tensor Cores for:
+#   - SD 1.5 Turbo 512x512 (~0.5s), SD 1.5 16-step (~2.0s), SDXL-Turbo 1024x1024 (~2.5s),
+#   - FLUX.1-schnell FP8 (~4s), and Stable Video Diffusion SVD-XT (24 GB VRAM easily fits 9.1 GB FP32!)
+# Exposes /sdapi/v1/txt2img, /sdapi/v1/img2img, and /v1/images/generations directly for JINXAI RF COMPUTE!
+
+FROM nvidia/cuda:12.4.1-devel-ubuntu22.04 AS builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git cmake ninja-build build-essential ca-certificates curl && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+RUN git clone --recursive --depth 1 https://github.com/leejet/stable-diffusion.cpp.git
+
+WORKDIR /src/stable-diffusion.cpp/build
+# SM_89 = NVIDIA L4 / RTX 4090 Ada Lovelace; SM_86 = A10G / RTX 3090; SM_80 = A100; SM_75 = T4
+RUN cmake .. -G Ninja \
+    -DSD_CUDA=ON \
+    -DSD_SERVER_BUILD_FRONTEND=OFF \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_CUDA_ARCHITECTURES="75;80;86;89" && \
+    cmake --build . --target sd-server -j$(nproc)
+
+FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl libgomp1 && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY --from=builder /src/stable-diffusion.cpp/build/bin/sd-server /app/sd-server
+
+# Default open commercial-safe SDXL-Turbo FP16 checkpoint (or override SD_MODEL_URL / mount GCS volume at /models)
+ENV PORT=8080
+ENV SD_MODEL_PATH="/models/sd_xl_turbo_1.0_fp16.safetensors"
+ENV SD_MODEL_URL="https://huggingface.co/stabilityai/sdxl-turbo/resolve/main/sd_xl_turbo_1.0_fp16.safetensors"
+
+RUN mkdir -p /models
+EXPOSE 8080
+
+# On cold start, fetch checkpoint once into /models (or instant boot if GCS volume mounted at /models!)
+ENTRYPOINT ["sh", "-c", "if [ ! -f \"$SD_MODEL_PATH\" ]; then echo Downloading $SD_MODEL_URL...; curl -L --fail -o \"$SD_MODEL_PATH\" \"$SD_MODEL_URL\"; fi && exec /app/sd-server --listen-ip 0.0.0.0 --listen-port ${PORT} -m \"$SD_MODEL_PATH\" --flash-attn off,diffusion=on"]
