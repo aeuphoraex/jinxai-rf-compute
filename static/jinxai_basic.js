@@ -37,12 +37,17 @@
       { id: 'on',        label: '\uD83C\uDF10 Always Web',        pro: false },
       { id: 'off',       label: 'Offline Only',                   pro: false },
       { id: 'deep',      label: 'Deep Web Research',              pro: true, feature: 'pro_deep_web' },
-      { id: 'model_2b',  label: '\u26A1 2B Fast (52 tok/s)',      pro: false, modelId: 'jinxai-omnirf-2b' },
-      { id: 'model_8b',  label: '\uD83E\uDDE0 8B Smart (OmniRF)', pro: false, modelId: 'jinxai-omnirf-8b' }
+      { id: 'rag_files', label: '\uD83D\uDCC1 Files / RAG',       pro: false, action: 'rag_list' },
+      { id: 'set_goal',  label: '\uD83C\uDFAF Set Goal',          pro: false, action: 'set_goal' },
+      { id: 'model_2b',  label: '\u26A1 2B Fast',                 pro: false, modelId: 'jinxai-omnirf-2b' },
+      { id: 'model_8b',  label: '\uD83E\uDDE0 8B Smart',          pro: false, modelId: 'jinxai-omnirf-8b' },
+      { id: 'model_cd',  label: '\uD83D\uDCBB Coder 1.5B',        pro: false, modelId: 'jinxai-coder-1.5b' },
+      { id: 'model_rt',  label: '\uD83E\uDDED Router 0.5B',       pro: false, modelId: 'jinxai-router-0.5b' }
     ],
     image: [
-      { id: 'standard',  label: 'Fast 1-Step Turbo',               pro: false },
-      { id: 'micro_16k', label: '\uD83D\uDD2C 16K VLM 2x Micro-Detail', pro: false }
+      { id: 'standard',     label: 'Fast 1-Step Turbo',                  pro: false },
+      { id: 'micro_16k',    label: '\uD83D\uDD2C 16K VLM 2x + Render',   pro: false },
+      { id: 'micro_only',   label: '\uD83D\uDD2C 16K Micro-Detail Only', pro: false }
     ],
     video: [
       { id: 'zoom_pan',   label: 'Zoom & Pan (10fps)', pro: false },
@@ -58,11 +63,13 @@
       { id: 'master_pro', label: '48kHz Stereo Master', pro: true, feature: 'pro_audio_studio' }
     ],
     code: [
-      { id: 'generate',   label: 'Generate & Run',     pro: false },
-      { id: 'review',     label: 'Code Review',        pro: false },
-      { id: 'refactor',   label: 'Refactor',           pro: false },
-      { id: 'tests',      label: 'Unit Tests',         pro: false },
-      { id: 'audit_pro',  label: 'AST Security Audit', pro: true, feature: 'pro_code_suite' }
+      { id: 'generate',   label: 'Generate & Run',            pro: false },
+      { id: 'review',     label: 'Code Review',               pro: false },
+      { id: 'refactor',   label: 'Refactor',                  pro: false },
+      { id: 'tests',      label: 'Unit Tests',                pro: false },
+      { id: 'self_prog',  label: '\uD83E\uDDEC Self-Program', pro: false },
+      { id: 'rag_idx',    label: '\uD83D\uDD04 Index Files',  pro: false, action: 'rag_index' },
+      { id: 'audit_pro',  label: 'AST Security Audit',        pro: true, feature: 'pro_code_suite' }
     ],
     superagent: [
       { id: 'verified-answer',   label: 'Verified-Answer (4-Persona)', pro: false },
@@ -109,6 +116,26 @@
       b.onclick = async function () {
         if (chip.pro && !isPro()) {
           if (window.jinxaiPro) window.jinxaiPro.openModal(chip.feature);
+          return;
+        }
+        if (chip.action === 'rag_list') {
+          if (typeof window.searchWorkspaceRag === 'function') window.searchWorkspaceRag('list');
+          return;
+        }
+        if (chip.action === 'rag_index') {
+          if (typeof window.searchWorkspaceRag === 'function') window.searchWorkspaceRag('index');
+          return;
+        }
+        if (chip.action === 'set_goal') {
+          var g = window.prompt('Set active session goal for 12D Omni-Awareness:');
+          if (g && g.trim()) {
+            var gr = await fetch('/api/awareness/goal', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ session_id: (typeof activeSessionId !== 'undefined' ? activeSessionId : 'main'), goal: g.trim() })
+            });
+            var gd = await gr.json();
+            appendPacket('12D OMNI-AWARENESS', 'Active goal updated: ' + (gd.goal || g.trim()), 'xeno-origin');
+          }
           return;
         }
         if (chip.modelId) {
@@ -367,7 +394,8 @@
         if (intent === 'audio') { inp.value = ''; return window.runAudio(txt); }
         if (intent === 'image') {
           inp.value = '';
-          if (subOption.image === 'micro_16k') {
+          if (subOption.image === 'micro_16k' || subOption.image === 'micro_only') {
+            var renderAfter = (subOption.image === 'micro_16k');
             appendPacket('HUMAN OPERATOR', '/te-16k-micro ' + txt, 'user-origin');
             var tb = appendPacket('JINXAI TE-v2-16K VLM MICRO-DETAILER', 'Running iterative 2x object-anchored micro-detailing passes (16K encoder)\u2026', 'xeno-origin');
             try {
@@ -379,8 +407,10 @@
               if (!tr.ok) throw new Error(td.error || 'TE-16K error');
               tb.content.textContent = td.detail_multiplier_final + ' micro-detail across [' +
                 (td.anchored_objects || []).join(', ') + '] \u00B7 ' + td.base_tokens + ' \u2192 ' +
-                td.final_tokens + ' / 16,384 tokens (' + td.chunks_encoded + ' chunks) \u00B7 rendering image\u2026';
-              return window.runImagine(td.detailed_prompt);
+                td.final_tokens + ' / 16,384 tokens (' + td.chunks_encoded + ' chunks)' +
+                (renderAfter ? ' \u00B7 rendering image\u2026' : '\n\n' + td.detailed_prompt);
+              if (renderAfter) return window.runImagine(td.detailed_prompt);
+              return;
             } catch (err) {
               tb.content.textContent = '[TE-16K error: ' + err.message + ']';
               return;
@@ -413,6 +443,20 @@
         }
         if (intent === 'code') {
           var cm = subOption.code || 'generate';
+          if (cm === 'self_prog') {
+            inp.value = '';
+            var nm = 'skill_' + Date.now().toString().slice(-4);
+            var spBot = appendPacket('JINXAI SELF-PROGRAMMING FORGE', 'Verifying AST + py_compile for self-skill\u2026', 'xeno-origin');
+            var sr = await fetch('/api/awareness/self-program', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name: nm, description: 'User-requested self-programmed skill', code: txt })
+            });
+            var sd = await sr.json();
+            spBot.content.textContent = sd.ok
+              ? 'Forged & verified self-skill: ' + sd.skill_name + '.py (' + sd.bytes + ' B, functions=' + JSON.stringify(sd.functions) + ')'
+              : '[Self-Program refused: ' + sd.error + ']';
+            return;
+          }
           if (cm === 'audit_pro') {
             inp.value = '';
             subOption.superagent = 'code-auditor';

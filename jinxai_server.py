@@ -124,6 +124,30 @@ MODEL_PROFILES = [
         "proprietary": True,
     },
     {
+        "id": "jinxai-coder-1.5b",
+        "name": "JINXAI RF-AI Compute System · Coder 1.5B [AST · G3 Red-Proof · Diff]",
+        "model": os.path.join(data_dir(), "proprietary_models", "JINXAI-RF-AI-Compute-System-Coder-1.5B-Q4_K_M.gguf"),
+        "mmproj": "",
+        "ngl": 29,
+        "proprietary": True,
+    },
+    {
+        "id": "jinxai-router-0.5b",
+        "name": "JINXAI RF-AI Compute System · Router 0.5B [L0 Micro-Cortex · 120 tok/s]",
+        "model": os.path.join(data_dir(), "proprietary_models", "JINXAI-RF-AI-Compute-System-Router-0.5B-Q4_K_M.gguf"),
+        "mmproj": "",
+        "ngl": 29,
+        "proprietary": True,
+    },
+    {
+        "id": "jinxai-omnirf-1.5b-v2",
+        "name": "JINXAI RF-AI Compute System · OmniRF 1.5B v2 [12D Aware · Citations · EOM]",
+        "model": os.path.join(data_dir(), "proprietary_models", "JINXAI-RF-AI-Compute-System-OmniRF-1.5B-v2-Q4_K_M.gguf"),
+        "mmproj": "",
+        "ngl": 29,
+        "proprietary": True,
+    },
+    {
         "id": "qwen2-vl-2b",
         "name": "Qwen2-VL 2B Instruct (Base Fallback · Vulkan + Vision + RF)",
         "model": resolve_model_path(

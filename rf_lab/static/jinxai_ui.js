@@ -107,6 +107,20 @@
     });
   }
 
+  async function refreshSwapPill() {
+    var sb = byId('jxSwapBtn');
+    if (!sb) return;
+    try {
+      var r = await fetch('/api/swap/status');
+      if (!r.ok) return;
+      var d = await r.json();
+      var ram = (d.system_ram && d.system_ram.ram_used_pct) ? (d.system_ram.ram_used_pct + '% RAM') : 'RAM';
+      var slot = d.llm_resident ? 'LLM' : (d.visual_resident ? 'IMG' : 'PARKED');
+      sb.textContent = '\uD83D\uDCBE ' + slot + ' \u00B7 ' + ram + (slot === 'PARKED' ? '' : ' (Park)');
+      sb.style.color = slot === 'PARKED' ? '#34d399' : '#e2e8f0';
+    } catch (_) {}
+  }
+
   async function refreshProState() {
     try {
       var r = await fetch('/api/pro/status');
@@ -183,6 +197,24 @@
 
   function buildControls() {
     var host = $('.header-actions') || $('.topbar > .row:last-child') || $('.topbar') || $('header .badges') || $('header');
+    if (PAGE === 'webui' && !byId('jxSwapBtn') && host) {
+      var sb = document.createElement('button');
+      sb.id = 'jxSwapBtn'; sb.type = 'button'; sb.className = 'jx-pro-btn';
+      sb.style.cssText = 'background:rgba(15,26,48,.82);border-color:var(--jx-line);color:var(--jx-mute)';
+      sb.title = 'Click to park resident GGUFs and free RAM/VRAM immediately';
+      sb.textContent = '\uD83D\uDCBE Swap: Auto';
+      sb.onclick = async function () {
+        sb.disabled = true; sb.textContent = 'Parking\u2026';
+        try {
+          await fetch('/api/swap/park', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        } catch (_) {}
+        sb.disabled = false;
+        refreshSwapPill();
+      };
+      host.appendChild(sb);
+      refreshSwapPill();
+      setInterval(refreshSwapPill, 15000);
+    }
     if (!byId('jxProBtn') && host) {
       var pb = document.createElement('button');
       pb.id = 'jxProBtn'; pb.type = 'button'; pb.className = 'jx-pro-btn';
