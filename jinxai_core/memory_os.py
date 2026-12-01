@@ -99,7 +99,7 @@ class MemoryOS:
             )
             now = time.time()
             defaults = {
-                "persona": "JINXAI RF COMPUTE v2.0 Monolithic Agent OS — local-first multimodal + RF0 + GCloud/cGPU hybrid.",
+                "persona": "JINXAI RF-AI COMPUTE SYSTEM v2.0 Monolithic Agent OS — local-first multimodal + RF0 + GCloud/cGPU hybrid.",
                 "hardware": "Intel i5-4460 (4C), GTX 1050 Ti 4GB Vulkan0 (9.87s warm SD), TP-Link RT5370 Wi-Fi 2 (Ethernet strictly untouched).",
                 "project": "Monolithic do-all WebUI unifying all 13 agentlist.top categories + predictive Brier-scored AGI evolution.",
             }

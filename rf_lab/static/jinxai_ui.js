@@ -61,7 +61,7 @@
     ['benchProfileSel', 'benchWeightIn', 'benchStepsIn'].forEach(tagField);
     $$('.note').forEach(function (n) { if (n.id !== 'libActionMsg') tag(n); });
     var res = byId('trResSel'); if (res && !res.dataset.jxInit) { res.value = '512'; res.dataset.jxInit = '1'; }
-    relabel($('.brand-title'), 'JINXAI Studio');
+    relabel($('.brand-title'), 'JINXAI RF-AI COMPUTE SYSTEM · Studio');
     relabel($('.brand-row a.btn'), '\u2190 Home');
     var tabs = $$('.nav-tab:not(.cfg)');
     if (tabs[0]) tabs[0].textContent = '\uD83D\uDDBC  Images';
@@ -142,7 +142,7 @@
     bd.innerHTML =
       '<div class="jx-modal">' +
         '<div class="jx-modal-head">' +
-          '<div class="jx-modal-title">\u2726 JINXAI Pro Studio' + (PRO_STATE.is_pro ? ' \u2014 Active' : ' \u2014 $' + (PRO_STATE.price_monthly_usd || 19) + '/mo') + '</div>' +
+          '<div class="jx-modal-title">\u2726 JINXAI RF-AI COMPUTE SYSTEM · Pro Studio' + (PRO_STATE.is_pro ? ' \u2014 Active' : ' \u2014 $' + (PRO_STATE.price_monthly_usd || 19) + '/mo') + '</div>' +
           '<button class="jx-modal-close" id="jxProClose" aria-label="Close">\u2715</button>' +
         '</div>' +
         '<div style="font-size:12.5px;color:var(--jx-mute);line-height:1.5">' +

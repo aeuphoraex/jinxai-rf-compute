@@ -1,5 +1,5 @@
 """
-sd_rf_pipeline.py — Stable Diffusion × TP-Link RT5370 RF Physics Pipeline for JINXAI RF COMPUTE.
+sd_rf_pipeline.py — Stable Diffusion × TP-Link RT5370 RF Physics Pipeline for JINXAI RF-AI COMPUTE SYSTEM.
 
 Couples live RT5370 2.4 GHz RF measurements from ggml-rf into native stable-diffusion.cpp
 (persistent warm Vulkan sd-server.exe with automatic sd-cli.exe fallback, GTX 1050 Ti accelerated):
@@ -82,7 +82,7 @@ _PROPRIETARY_ART_GGUF = resolve_model_path(
 SD_PROFILES = [
     {
         "id": "jinxai-art-v1",
-        "name": "JINXAI-Art v1 [Proprietary GGUF · 1-Step Turbo · Vulkan]",
+        "name": "JINXAI RF-AI Compute System · Art v1 [Proprietary GGUF · 1-Step Turbo · Vulkan]",
         "model": _PROPRIETARY_ART_GGUF,
         "default_steps": 1,
         "default_cfg": 1.0,
@@ -139,7 +139,7 @@ SD_PROFILES = [
 SD_PRESETS = [
     {
         "id": "jinxai-art-flagship",
-        "label": "JINXAI-Art v1 (Proprietary GGUF · Fastest)",
+        "label": "JINXAI RF-AI Compute System · Art v1 (Proprietary GGUF · Fastest)",
         "profile_id": "jinxai-art-v1",
         "width": 512,
         "height": 512,

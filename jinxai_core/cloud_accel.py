@@ -449,7 +449,7 @@ class CloudAccelManager:
         elif auth_kind == "openrouter_key":
             headers["Authorization"] = f"Bearer {os.environ.get('OPENROUTER_API_KEY', '').strip()}"
             headers["HTTP-Referer"] = "https://github.com/aeuphoraex/jinxai-rf-compute"
-            headers["X-Title"] = "JINXAI RF COMPUTE v2.0"
+            headers["X-Title"] = "JINXAI RF-AI COMPUTE SYSTEM v2.0"
         return headers
 
     def get_config(self, redact_secrets: bool = True) -> Dict:
@@ -602,7 +602,7 @@ class CloudAccelManager:
         """
         target = self.resolve_active_cloud_llm()
         timeout_s = float(self._cfg.get("cloud_timeout_s") or 90)
-        rf_sys = system_prompt.strip() or "You are JINXAI RF COMPUTE, a concise, accurate multimodal AI assistant."
+        rf_sys = system_prompt.strip() or "You are JINXAI RF-AI COMPUTE SYSTEM, a concise, accurate multimodal AI assistant."
         if inject_rf_context and rf_state:
             rf_sys += (
                 f"\n[Live TP-Link RT5370 RF0 Telemetry] sweep=#{rf_state.get('sweep_seq', 0)}, "

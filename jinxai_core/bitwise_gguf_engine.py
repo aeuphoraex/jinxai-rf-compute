@@ -284,7 +284,7 @@ class BitwiseAssociativeGGUFEngine:
 
             return {
                 "ok": True,
-                "engine": "JINXAI Bitwise Associative GGUF Prototype v1",
+                "engine": "JINXAI RF-AI COMPUTE SYSTEM · Bitwise Associative GGUF v1",
                 "source_gguf": self.source_gguf,
                 "vulkan_shader": str(SHADER_PATH.relative_to(BASE_DIR)).replace("\\", "/") if SHADER_PATH.exists() else "",
                 "step": self.step_count,
@@ -311,7 +311,7 @@ class BitwiseAssociativeGGUFEngine:
         with self._lock:
             return {
                 "ok": True,
-                "engine": "JINXAI Bitwise Associative GGUF Prototype v1",
+                "engine": "JINXAI RF-AI COMPUTE SYSTEM · Bitwise Associative GGUF v1",
                 "source_gguf": self.source_gguf,
                 "d_model": self.d_model,
                 "d_out": self.d_out,

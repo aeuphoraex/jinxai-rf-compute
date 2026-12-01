@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
-PyInstaller spec for JINXAI RF COMPUTE v2.3.2 (Windows x64).
+PyInstaller spec for JINXAI RF-AI COMPUTE SYSTEM v2.3.2 (Windows x64).
 Builds a self-contained portable directory bundle (JINXAI-RF-Compute.exe + _internal/)
 with all server, WebUI, RF, Vision, SD, CVec, and Surgical Forge Python dependencies packed.
 """

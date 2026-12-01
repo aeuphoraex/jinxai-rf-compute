@@ -1,5 +1,5 @@
 """
-omni_engine.py — Monolithic Agent & AGI Engine for JINXAI RF COMPUTE v2.0.
+omni_engine.py — Monolithic Agent & AGI Engine for JINXAI RF-AI COMPUTE SYSTEM v2.0.
 
 Unifies the remaining agentlist.top categories & frontier AGI paradigms into one seamless runtime:
   - Smolagents CodeAct AST-verified local Python sandbox (zero OS escape)

@@ -1,9 +1,9 @@
 """
 build_release.py — Reproducible PyInstaller EXE + Full Source Code Distribution Builder
-for JINXAI RF COMPUTE v2.3.2 (Windows x64).
+for JINXAI RF-AI COMPUTE SYSTEM v2.3.2 (Windows x64).
 
 Produces under E:\\RELEASES\\jinxai-rf-compute\\ (or --out-dir):
-  1. JINXAI-RF-Compute-v2.3.2-win64/
+  1. JINXAI-RF-AI-Compute-System-v2.3.2-win64/
        exe/       -> JINXAI-RF-Compute.exe + _internal/ (Python 3.11 + all runtime deps)
                      + bin/ (12 native Vulkan+RF C++ EXEs/DLLs)
                      + vendor/js-gguf/ (gguf-sd-lora-baker.js + gguf-core.js)
@@ -12,8 +12,8 @@ Produces under E:\\RELEASES\\jinxai-rf-compute\\ (or --out-dir):
        source/    -> Clean full source code tree (Python, C++ ggml-rf & patches, WebUI, docs, packaging)
        DISTRIBUTION_README.md
        SHA256SUMS.txt
-  2. JINXAI-RF-Compute-v2.3.2-win64-full-dist.zip  (Source + PyInstalled EXE + all deps packed)
-  3. JINXAI-RF-Compute-v2.3.2-source-only.zip      (Clean source archive)
+  2. JINXAI-RF-AI-Compute-System-v2.3.2-win64-full-dist.zip  (Source + PyInstalled EXE + all deps packed)
+  3. JINXAI-RF-AI-Compute-System-v2.3.2-source-only.zip      (Clean source archive)
   4. SHA256SUMS.txt
 """
 
@@ -145,7 +145,7 @@ def pack_native_and_runtime_assets(exe_dir: Path) -> None:
     models_dir = exe_dir / "models"
     (models_dir / "checkpoints").mkdir(parents=True, exist_ok=True)
     (models_dir / "README_MODELS.txt").write_text(
-        "JINXAI RF COMPUTE — Local Model Drop-In Folder\n"
+        "JINXAI RF-AI COMPUTE SYSTEM — Local Model Drop-In Folder\n"
         "==============================================\n\n"
         "Place optional local GGUF / SafeTensors model weights here (or set env vars):\n"
         "  - LLM (Vision-Language):  models\\Qwen2-VL-2B-Instruct-Q4_K_M.gguf\n"
@@ -154,16 +154,16 @@ def pack_native_and_runtime_assets(exe_dir: Path) -> None:
         "                            models\\checkpoints\\v1-5-pruned-emaonly-fp16.safetensors\n\n"
         "Environment overrides:\n"
         "  JINXAI_RF_MODEL, JINXAI_RF_MMPROJ, JINXAI_SD_MODEL_TURBO, JINXAI_SD_MODEL_BASE, JINXAI_SD_LORA_DIR\n\n"
-        "If no local models are present, JINXAI RF COMPUTE still launches cleanly and supports\n"
+        "If no local models are present, JINXAI RF-AI COMPUTE SYSTEM still launches cleanly and supports\n"
         "Cloud / GCloud / OpenAI-compatible acceleration from the WebUI.\n",
         encoding="utf-8",
     )
 
     (exe_dir / "LAUNCH_JINXAI_RF_COMPUTE.bat").write_text(
         "@echo off\r\n"
-        "title JINXAI RF COMPUTE v" + VERSION + " [Standalone EXE]\r\n"
+        "title JINXAI RF-AI COMPUTE SYSTEM v" + VERSION + " [Standalone EXE]\r\n"
         "cd /d \"%~dp0\"\r\n"
-        "echo Starting JINXAI RF COMPUTE v" + VERSION + " on http://127.0.0.1:8912 ...\r\n"
+        "echo Starting JINXAI RF-AI COMPUTE SYSTEM v" + VERSION + " on http://127.0.0.1:8912 ...\r\n"
         "\"%~dp0JINXAI-RF-Compute.exe\" --port 8912 --open-browser %*\r\n"
         "pause\r\n",
         encoding="utf-8",
@@ -192,7 +192,7 @@ def copy_clean_source_tree(src_out: Path) -> int:
 
 def write_distribution_readme(stage_dir: Path) -> None:
     (stage_dir / "DISTRIBUTION_README.md").write_text(
-        f"""# JINXAI RF COMPUTE v{VERSION} — Official Windows x64 Distribution
+        f"""# JINXAI RF-AI COMPUTE SYSTEM v{VERSION} — Official Windows x64 Distribution
 
 This distribution bundle includes **both**:
 1. **`exe/`** — Self-contained PyInstalled Windows x64 executable (`JINXAI-RF-Compute.exe`) with the full Python 3.11 runtime, Flask/NumPy/Pillow/Safetensors/Requests dependencies, WebUI (`static/`), JS-GGUF LoRA baker (`vendor/js-gguf/`), and **all 12 compiled Vulkan + Universal PC Wi-Fi RF native C++ binaries** (`bin/`).
@@ -263,7 +263,7 @@ def zip_directory(src_dir: Path, zip_path: Path, root_name: str) -> int:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build JINXAI RF COMPUTE Source + PyInstalled EXE release")
+    parser = argparse.ArgumentParser(description="Build JINXAI RF-AI COMPUTE SYSTEM Source + PyInstalled EXE release")
     parser.add_argument("--out-dir", default=r"E:\RELEASES\jinxai-rf-compute")
     parser.add_argument("--skip-zip", action="store_true")
     args = parser.parse_args()
@@ -280,7 +280,7 @@ def main() -> None:
     built_exe_dir = run_pyinstaller(work_dir, dist_dir)
     pack_native_and_runtime_assets(built_exe_dir)
 
-    stage_name = f"JINXAI-RF-Compute-v{VERSION}-win64"
+    stage_name = f"JINXAI-RF-AI-Compute-System-v{VERSION}-win64"
     stage_dir = out_root / stage_name
     if stage_dir.exists():
         shutil.rmtree(stage_dir)
@@ -314,10 +314,10 @@ def main() -> None:
 
     if not args.skip_zip:
         full_zip = out_root / f"{stage_name}-full-dist.zip"
-        src_zip = out_root / f"JINXAI-RF-Compute-v{VERSION}-source-only.zip"
+        src_zip = out_root / f"JINXAI-RF-AI-Compute-System-v{VERSION}-source-only.zip"
         print(f"[5/5] Compressing distribution archives into {out_root} ...")
         n_full = zip_directory(stage_dir, full_zip, stage_name)
-        n_src = zip_directory(src_stage, src_zip, f"JINXAI-RF-Compute-v{VERSION}-source")
+        n_src = zip_directory(src_stage, src_zip, f"JINXAI-RF-AI-Compute-System-v{VERSION}-source")
 
         top_sums = []
         for zp in (full_zip, src_zip):

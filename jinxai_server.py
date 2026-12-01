@@ -1,5 +1,5 @@
 """
-jinxai_server.py — JINXAI RF COMPUTE Official Localhost WebUI Server.
+jinxai_server.py — JINXAI RF-AI COMPUTE SYSTEM Official Localhost WebUI Server.
 
 Drives the native C++ llama.cpp + ggml-rf (TP-Link RT5370) + mtmd (Qwen2-VL / Qwen2.5-VL)
 pipeline in hot --daemon mode with real-time Server-Sent Events (SSE) token streaming,
@@ -106,7 +106,7 @@ _MMPROJ_2B = resolve_model_path(
 MODEL_PROFILES = [
     {
         "id": "jinxai-omnirf-2b",
-        "name": "JINXAI-OmniRF 2B v1 [Proprietary GGUF · 52 tok/s · Vision + RF0]",
+        "name": "JINXAI RF-AI Compute System · OmniRF 2B v1 [Proprietary GGUF · 52 tok/s · Vision + RF0]",
         "model": _PROPRIETARY_OMNIRF_GGUF,
         "mmproj": _MMPROJ_2B,
         "ngl": int(os.environ.get("JINXAI_NGL_2B", "29")),
@@ -114,7 +114,7 @@ MODEL_PROFILES = [
     },
     {
         "id": "jinxai-omnirf-8b",
-        "name": "JINXAI-OmniRF 8B v1 [Proprietary English-Pruned · Qwen+DeepSeek · RF0]",
+        "name": "JINXAI RF-AI Compute System · OmniRF 8B v1 [Proprietary English-Pruned · Qwen+DeepSeek · RF0]",
         "model": _PROPRIETARY_OMNIRF_8B_GGUF,
         "mmproj": "",
         "ngl": int(os.environ.get("JINXAI_NGL_8B", "22")),
@@ -434,7 +434,7 @@ class JinxAIRFDaemon:
         # system + Memory OS + all prior conversation turns in VRAM across turns!
         # Live RT5370 telemetry is injected cleanly inside the final user turn instead.
         sys_text = system_prompt.strip() or (
-            "You are JINXAI RF COMPUTE, a helpful multimodal AI assistant running locally on llama.cpp "
+            "You are JINXAI RF-AI COMPUTE SYSTEM, a helpful multimodal AI assistant running locally on llama.cpp "
             "with a live TP-Link RT5370 2.4 GHz RF physics backend (ggml-rf). "
             "Be clear, accurate, and concise."
         )
@@ -499,7 +499,7 @@ class JinxAIRFDaemon:
 
             with self._lock:
                 if not self._ready or not self._proc or self._proc.poll() is not None:
-                    raise RuntimeError("JINXAI RF COMPUTE daemon is not running.")
+                    raise RuntimeError("JINXAI RF-AI COMPUTE SYSTEM daemon is not running.")
                 rf_state = self._cmd_state_locked()
                 prompt = self.build_chatml_prompt(
                     messages, rf_state, inject_rf_context, system_prompt, len(saved_paths)
@@ -590,7 +590,7 @@ def discover_llm_profiles() -> List[Dict]:
 def api_info():
     avail = discover_llm_profiles()
     return jsonify({
-        "brand": "JINXAI RF COMPUTE",
+        "brand": "JINXAI RF-AI COMPUTE SYSTEM",
         "version": "2.4.2",
         "active_profile": daemon.profile,
         "vision_ready": daemon._vision_ready,
@@ -1389,7 +1389,7 @@ def api_predictions_score():
 @app.route("/.well-known/agent.json", methods=["GET"])
 def a2a_agent_card():
     return jsonify({
-        "name": "JINXAI RF COMPUTE",
+        "name": "JINXAI RF-AI COMPUTE SYSTEM",
         "version": "2.1.1",
         "description": "Local-first Vulkan0 + TP-Link RT5370 RF0 Vision-Language, Warm Vulkan Stable Diffusion, and Monolithic Agent OS with GCloud/cGPU automatic fallback.",
         "url": request.host_url.rstrip("/"),
@@ -2447,7 +2447,7 @@ def main():
     import argparse
     import webbrowser
 
-    parser = argparse.ArgumentParser(description="JINXAI RF COMPUTE v2.3.2 Localhost WebUI Server")
+    parser = argparse.ArgumentParser(description="JINXAI RF-AI COMPUTE SYSTEM v2.3.2 Localhost WebUI Server")
     parser.add_argument("--host", default=os.environ.get("JINXAI_RF_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("JINXAI_RF_PORT", "8912")))
     parser.add_argument("--no-daemon", action="store_true", help="Skip eager local LLM daemon startup at boot")
@@ -2458,7 +2458,7 @@ def main():
     host = str(args.host)
     mode_tag = "FROZEN-EXE" if is_frozen() else "SOURCE"
     print("=========================================================================")
-    print(f"  JINXAI RF COMPUTE v2.4.0 MONOLITH [{mode_tag}] — JINXAI-OmniRF + JINXAI-Art + LoRA Studio")
+    print(f"  JINXAI RF-AI COMPUTE SYSTEM v2.4.0 MONOLITH [{mode_tag}] — JINXAI-OmniRF + JINXAI-Art + LoRA Studio")
     print(f"  WebUI   : http://{host}:{port}")
     print(f"  Studio  : http://{host}:{port}/lora-studio")
     print(f"  Engine  : {PIPELINE_EXE}")

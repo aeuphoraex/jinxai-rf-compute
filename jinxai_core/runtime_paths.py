@@ -1,5 +1,5 @@
 """
-runtime_paths.py — Portable Path & Bundled Binary Resolver for JINXAI RF COMPUTE.
+runtime_paths.py — Portable Path & Bundled Binary Resolver for JINXAI RF-AI COMPUTE SYSTEM.
 
 Supports both:
   1. Direct source checkout execution (`python jinxai_server.py`)

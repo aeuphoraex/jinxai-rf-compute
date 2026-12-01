@@ -811,7 +811,7 @@ class BioBrainManager:
             z_rms = math.sqrt(sum(v * v for v in self.brain.latent_z) / max(1, len(self.brain.latent_z)))
             return {
                 "ok": True,
-                "name": "JINXAI Bio-Latent Brain v1 (GGUF v3 Q4_0)",
+                "name": "JINXAI RF-AI COMPUTE SYSTEM · Bio-Latent Brain v1 (GGUF v3 Q4_0)",
                 "d_model": self.brain.d_model,
                 "rank": self.brain.rank,
                 "latent_dim": self.brain.latent_dim,

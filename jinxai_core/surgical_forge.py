@@ -1,5 +1,5 @@
 """
-surgical_forge.py — JS-GGUF Surgical Model Forge & Custom-Model-Only Pipeline for JINXAI RF COMPUTE.
+surgical_forge.py — JS-GGUF Surgical Model Forge & Custom-Model-Only Pipeline for JINXAI RF-AI COMPUTE SYSTEM.
 
 Connects D:\\JS-GGUF\\GGUF-SURGERY tools + stable-diffusion.cpp (-M convert) + safetensors FP32
 surgical splicing to create NEW NOVEL CUSTOM MODELS (100% from local custom models only):

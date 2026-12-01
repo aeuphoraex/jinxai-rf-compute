@@ -1,5 +1,5 @@
 """
-jinxai_corpus_builder.py — Distills the entire JINXAI RF COMPUTE program into a
+jinxai_corpus_builder.py — Distills the entire JINXAI RF-AI COMPUTE SYSTEM program into a
 proprietary SFT + Tool-Calling + Vision-Action + Prompt-Architect + RF-Physics
 training corpus (`jinxai_omnirf_corpus.jsonl`) for fine-tuning JINXAI-OmniRF-2B.
 

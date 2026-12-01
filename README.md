@@ -1,8 +1,8 @@
-# JINXAI RF COMPUTE
+# JINXAI RF-AI COMPUTE SYSTEM
 
 **Native `llama.cpp` + Multimodal Vision (`mtmd`) + Live 2.4 GHz USB Wi-Fi RF Physics Backend (`ggml-rf`)**
 
-`JINXAI RF COMPUTE` adapts [llama.cpp](https://github.com/ggml-org/llama.cpp) at the C++ `ggml` backend, compute-graph callback (`cb_eval`), and native sampler (`llama_sampler_i`) layers to couple a real off-the-shelf USB Wi-Fi adapter (**TP-Link / Ralink RT5370**, `USB\VID_148F&PID_5370`) directly into local Vision-Language LLM inference — paired with a clean **Basic / Advanced** multimodal WebUI.
+`JINXAI RF-AI COMPUTE SYSTEM` adapts [llama.cpp](https://github.com/ggml-org/llama.cpp) at the C++ `ggml` backend, compute-graph callback (`cb_eval`), and native sampler (`llama_sampler_i`) layers to couple a real off-the-shelf USB Wi-Fi adapter (**TP-Link / Ralink RT5370**, `USB\VID_148F&PID_5370`) directly into local Vision-Language LLM inference — paired with a clean **Basic / Advanced** multimodal WebUI.
 
 ---
 
@@ -17,7 +17,7 @@ flowchart LR
     MTMD --> LLAMA["llama-rf-pipeline.exe --daemon\n(Hot GGUF in RAM · NDJSON Stream)"]
     CB --> LLAMA
     SMP --> LLAMA
-    LLAMA --> WEB["JINXAI RF COMPUTE WebUI\nBasic Chatbot | Advanced RF Deck\n(http://127.0.0.1:8912)"]
+    LLAMA --> WEB["JINXAI RF-AI COMPUTE SYSTEM WebUI\nBasic Chatbot | Advanced RF Deck\n(http://127.0.0.1:8912)"]
 ```
 
 ---
@@ -110,7 +110,7 @@ cmake -S . -B build-rf-ninja -G Ninja -DCMAKE_BUILD_TYPE=Release `
 cmake --build build-rf-ninja --target llama-rf-pipeline -j 8
 ```
 
-### 2. Run the JINXAI RF COMPUTE WebUI
+### 2. Run the JINXAI RF-AI COMPUTE SYSTEM WebUI
 ```powershell
 pip install -r requirements.txt
 # Optional environment overrides:

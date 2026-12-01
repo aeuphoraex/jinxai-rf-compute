@@ -125,7 +125,7 @@ def set_pro_tier(action: str = "trial", license_key: str = "") -> Dict[str, Any]
         is_trial = (action == "trial" and not key)
         state.update({
             "tier": "pro",
-            "plan_name": "JINXAI Pro (14-Day Local Trial)" if is_trial else "JINXAI Pro Studio",
+            "plan_name": "JINXAI Pro (14-Day Local Trial)" if is_trial else "JINXAI RF-AI COMPUTE SYSTEM · Pro Studio",
             "activated_at": int(time.time()),
             "license_key": key[:32] if key else "JINXAI-PRO-TRIAL-LOCAL",
             "trial_active": is_trial,

@@ -240,7 +240,7 @@ def train_and_build_omnirf_gguf(
                 "organization": "JINXAI",
                 "description": (
                     "JINXAI-OmniRF-2B proprietary closed-weight multimodal foundation model "
-                    "for JINXAI RF Compute, Prompt Architect, LoRA Studio, and multi-agent orchestration."
+                    "for JINXAI RF-AI Compute System, Prompt Architect, LoRA Studio, and multi-agent orchestration."
                 ),
                 "license": "proprietary",
             },

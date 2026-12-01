@@ -1,5 +1,5 @@
 """
-modal_lora_trainer.py — JINXAI RF COMPUTE Ephemeral Modal NVIDIA L4 (24 GB) LoRA Trainer.
+modal_lora_trainer.py — JINXAI RF-AI COMPUTE SYSTEM Ephemeral Modal NVIDIA L4 (24 GB) LoRA Trainer.
 
 POLICY: TRAINING ONLY (zero web endpoints, zero inference serving, $0 idle).
 Spins up an ephemeral NVIDIA L4 GPU container on Modal for the duration of a single

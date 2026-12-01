@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>JINXAI RF COMPUTE // XENO-RF v2.0 MONOLITH</title>
+<title>JINXAI RF-AI COMPUTE SYSTEM // XENO-RF v2.0 MONOLITH</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Orbitron:wght@400;600;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -1679,7 +1679,7 @@
 
           <div class="log-packet xeno-origin adv-boot-packet">
             <div class="log-meta-header">
-              <span class="origin-tag">JINXAI RF COMPUTE // XENO-RF</span>
+              <span class="origin-tag">JINXAI RF-AI COMPUTE SYSTEM // XENO-RF</span>
               <span id="bootMeta">RF0 + QWEN2-VL + VULKAN SD ONLINE</span>
             </div>
             <div class="packet-content">Neuromorphic RF Core initialized (RT5370 default + universal PC Wi-Fi, Ethernet untouched).
@@ -1999,7 +1999,7 @@ print('Live RT5370 SVD:', result)</textarea>
       <div class="metric-token"><span>ETH:</span> <b style="color:var(--biolum-emerald)">UNTOUCHED</b></div>
     </div>
     <div>
-      <span>STATUS: <span id="footerStatus" style="color:var(--biolum-emerald);font-weight:bold">JINXAI RF COMPUTE NOMINAL</span></span>
+      <span>STATUS: <span id="footerStatus" style="color:var(--biolum-emerald);font-weight:bold">JINXAI RF-AI COMPUTE SYSTEM NOMINAL</span></span>
     </div>
   </footer>
 </div>
@@ -3099,7 +3099,7 @@ function appendPacket(sender, text, originClass, imgUrls = []) {
 
   const hdr = document.createElement('div');
   hdr.className = 'log-meta-header';
-  const displaySender = (currentUIMode === 'basic' && sender === 'HUMAN OPERATOR') ? 'You' : (currentUIMode === 'basic' && sender === 'JINXAI RF COMPUTE' ? 'JINXAI' : sender);
+  const displaySender = (currentUIMode === 'basic' && sender === 'HUMAN OPERATOR') ? 'You' : (currentUIMode === 'basic' && sender === 'JINXAI RF-AI COMPUTE SYSTEM' ? 'JINXAI' : sender);
   hdr.innerHTML = `<span class="origin-tag">${displaySender}</span><span class="rf-stamp">${timeStr} // RF0 ${lastRF ? '#' + lastRF.sweep_seq : 'INIT'}</span>`;
   packet.appendChild(hdr);
 
@@ -3161,7 +3161,7 @@ function clearChat() {
   const clr = document.getElementById('btnBasicClear');
   if (clr) clr.style.display = 'none';
   if (currentUIMode !== 'basic') {
-    appendPacket('JINXAI RF COMPUTE', 'Synaptic conduit cleared. Ready for next prompt, vision image, or /imagine directive.', 'xeno-origin');
+    appendPacket('JINXAI RF-AI COMPUTE SYSTEM', 'Synaptic conduit cleared. Ready for next prompt, vision image, or /imagine directive.', 'xeno-origin');
   }
 }
 
@@ -3404,7 +3404,7 @@ async function sendTransmission() {
   history.push({ role: 'user', content: userText });
   appendPacket('HUMAN OPERATOR', userText, 'user-origin', imgs);
 
-  const bot = appendPacket('JINXAI RF COMPUTE', '', 'xeno-origin');
+  const bot = appendPacket('JINXAI RF-AI COMPUTE SYSTEM', '', 'xeno-origin');
   bot.content.classList.add('cursor');
   busy = true;
   document.getElementById('sendBtn').disabled = true;

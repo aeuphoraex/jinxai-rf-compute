@@ -152,7 +152,7 @@ def get_or_update_goal(
         "SELECT goal_text, turn_count, recent_topics_json FROM session_goals WHERE session_id = ?",
         (session_id,),
     ).fetchone()
-    prev_goal = row[0] if row else "Assist the operator accurately on JINXAI RF Compute."
+    prev_goal = row[0] if row else "Assist the operator accurately on JINXAI RF-AI Compute System."
     turns = (int(row[1]) + 1) if row else 1
     try:
         topics = json.loads(row[2]) if row else []
