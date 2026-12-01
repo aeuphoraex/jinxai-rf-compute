@@ -72,11 +72,12 @@ _SD_EXEC_LOCK = threading.Lock()
 _PROPRIETARY_ART_GGUF = resolve_model_path(
     "JINXAI_ART_GGUF",
     [
+        os.path.join("jinxai_data", "proprietary_models", "JINXAI-RF-AI-Compute-System-Art-v1-Q8_0.gguf"),
         os.path.join("jinxai_data", "proprietary_models", "JINXAI-Art-v1-Q8_0.gguf"),
-        os.path.join("models", "checkpoints", "JINXAI-Art-v1-Q8_0.gguf"),
-        os.path.join("models", "JINXAI-Art-v1-Q8_0.gguf"),
+        os.path.join("models", "checkpoints", "JINXAI-RF-AI-Compute-System-Art-v1-Q8_0.gguf"),
+        os.path.join("models", "JINXAI-RF-AI-Compute-System-Art-v1-Q8_0.gguf"),
     ],
-    os.path.join(data_dir(), "proprietary_models", "JINXAI-Art-v1-Q8_0.gguf"),
+    os.path.join(data_dir(), "proprietary_models", "JINXAI-RF-AI-Compute-System-Art-v1-Q8_0.gguf"),
 )
 
 SD_PROFILES = [

@@ -78,29 +78,31 @@ VISION_MAX_SIDE = int(os.environ.get("JINXAI_VISION_MAX_SIDE", "336"))
 _PROPRIETARY_OMNIRF_GGUF = resolve_model_path(
     "JINXAI_OMNIRF_MODEL",
     [
+        os.path.join("jinxai_data", "proprietary_models", "JINXAI-RF-AI-Compute-System-OmniRF-2B-Q4_K_M.gguf"),
         os.path.join("jinxai_data", "proprietary_models", "JINXAI-OmniRF-2B-Q4_K_M.gguf"),
+        os.path.join("models", "JINXAI-RF-AI-Compute-System-OmniRF-2B-Q4_K_M.gguf"),
         os.path.join("models", "JINXAI-OmniRF-2B-Q4_K_M.gguf"),
     ],
-    os.path.join(data_dir(), "proprietary_models", "JINXAI-OmniRF-2B-Q4_K_M.gguf"),
+    os.path.join(data_dir(), "proprietary_models", "JINXAI-RF-AI-Compute-System-OmniRF-2B-Q4_K_M.gguf"),
 )
 _PROPRIETARY_OMNIRF_8B_GGUF = resolve_model_path(
     "JINXAI_OMNIRF_8B_MODEL",
     [
+        os.path.join("jinxai_data", "proprietary_models", "JINXAI-RF-AI-Compute-System-OmniRF-8B-Q3_K_M.gguf"),
+        os.path.join("jinxai_data", "proprietary_models", "JINXAI-RF-AI-Compute-System-OmniRF-8B-Q4_K_M.gguf"),
         os.path.join("jinxai_data", "proprietary_models", "JINXAI-OmniRF-8B-Q3_K_M.gguf"),
         os.path.join("jinxai_data", "proprietary_models", "JINXAI-OmniRF-8B-Q4_K_M.gguf"),
-        os.path.join("models", "JINXAI-OmniRF-8B-Q3_K_M.gguf"),
-        os.path.join("models", "JINXAI-OmniRF-8B-Q4_K_M.gguf"),
     ],
-    os.path.join(data_dir(), "proprietary_models", "JINXAI-OmniRF-8B-Q3_K_M.gguf"),
+    os.path.join(data_dir(), "proprietary_models", "JINXAI-RF-AI-Compute-System-OmniRF-8B-Q3_K_M.gguf"),
 )
 _MMPROJ_2B = resolve_model_path(
     "JINXAI_RF_MMPROJ",
     [
+        os.path.join("jinxai_data", "proprietary_models", "JINXAI-RF-AI-Compute-System-Vision-mmproj-Q8_0.gguf"),
         os.path.join("jinxai_data", "proprietary_models", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
         os.path.join("models", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
-        os.path.join("models", "llm", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
     ],
-    os.path.join(data_dir(), "proprietary_models", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
+    os.path.join(data_dir(), "proprietary_models", "JINXAI-RF-AI-Compute-System-Vision-mmproj-Q8_0.gguf"),
 )
 
 MODEL_PROFILES = [
@@ -2247,11 +2249,11 @@ def api_proprietary_status():
     prop_dir = os.path.join(data_dir(), "proprietary_models")
     models = []
     for label, role, fname in [
-        ("JINXAI-OmniRF-2B-v1", "Fast Multimodal Brain (LLM + Vision + Tools + RF0)", "JINXAI-OmniRF-2B-Q4_K_M.gguf"),
-        ("JINXAI-OmniRF-8B-v1 (Compact)", "Flagship English-Pruned 8B Brain (Qwen+DeepSeek Distilled · Q3_K_M)", "JINXAI-OmniRF-8B-Q3_K_M.gguf"),
-        ("JINXAI-OmniRF-8B-v1 (Cloud)", "Flagship English-Pruned 8B Brain (Qwen+DeepSeek Distilled · Q4_K_M)", "JINXAI-OmniRF-8B-Q4_K_M.gguf"),
-        ("JINXAI-Art-v1", "Paired Visual Diffusion GGUF (1-Step Turbo Vulkan)", "JINXAI-Art-v1-Q8_0.gguf"),
-        ("JINXAI-TE-v1", "Cross-Modal Perceiver + SwiGLU + RF-Prefix Text Encoder", "JINXAI-TE-v1.safetensors"),
+        ("JINXAI RF-AI Compute System · OmniRF-2B-v1", "Fast Multimodal Brain (LLM + Vision + Tools + RF0)", "JINXAI-RF-AI-Compute-System-OmniRF-2B-Q4_K_M.gguf"),
+        ("JINXAI RF-AI Compute System · OmniRF-8B-v1 (Compact)", "Flagship English-Pruned 8B Brain (Qwen+DeepSeek Distilled · Q3_K_M)", "JINXAI-RF-AI-Compute-System-OmniRF-8B-Q3_K_M.gguf"),
+        ("JINXAI RF-AI Compute System · Vision mmproj", "Paired Vision Projector GGUF (Q8_0)", "JINXAI-RF-AI-Compute-System-Vision-mmproj-Q8_0.gguf"),
+        ("JINXAI RF-AI Compute System · Art-v1", "Paired Visual Diffusion GGUF (1-Step Turbo Vulkan)", "JINXAI-RF-AI-Compute-System-Art-v1-Q8_0.gguf"),
+        ("JINXAI RF-AI Compute System · TE-v1", "Cross-Modal Perceiver + SwiGLU + RF-Prefix Text Encoder", "JINXAI-RF-AI-Compute-System-TE-v1.safetensors"),
     ]:
         fp = os.path.join(prop_dir, fname)
         info = inspect_model_header(fp) if os.path.isfile(fp) else {"ok": False, "g5_valid": False}
