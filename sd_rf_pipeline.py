@@ -240,6 +240,7 @@ class WarmSDServerManager:
             "--listen-port", str(self.port),
             "-m", model_path,
             "--lora-model-dir", SD_LORA_DIR,
+            "--lora-apply-mode", "at_runtime" if model_path.lower().endswith(".gguf") else "auto",
             "--backend", "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0",
             "--params-backend", "diffusion=Vulkan0,te=cpu,vae=Vulkan0",
         ]
@@ -456,7 +457,27 @@ def available_sd_presets() -> List[Dict]:
 
 
 def available_sd_profiles() -> List[Dict]:
-    return [p for p in SD_PROFILES if os.path.exists(p["model"])]
+    base = [p for p in SD_PROFILES if os.path.exists(p["model"])]
+    # Dynamically include any custom/forged .safetensors or .gguf checkpoints in jinxai_data/custom_models
+    custom_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jinxai_data", "custom_models")
+    if os.path.isdir(custom_dir):
+        for fname in sorted(os.listdir(custom_dir)):
+            low = fname.lower()
+            if not (low.endswith(".safetensors") or low.endswith(".gguf")):
+                continue
+            full = os.path.join(custom_dir, fname)
+            if not os.path.isfile(full) or os.path.getsize(full) < 10 * 1024 * 1024:
+                continue
+            tag = "GGUF · LoRA-Ready" if low.endswith(".gguf") else "Custom FP16"
+            base.append({
+                "id": f"custom:{fname}",
+                "name": f"FORGED: {fname} ({tag})",
+                "model": full,
+                "default_steps": 4 if ("turbo" in low or "lcm" in low) else 10,
+                "default_cfg": 1.0 if "turbo" in low else (1.8 if "lcm" in low else 7.0),
+                "sampling_method": "lcm" if "lcm" in low else "euler_a",
+            })
+    return base
 
 
 def sd_backend_ready() -> bool:

@@ -37,6 +37,7 @@ from jinxai_core.cloud_accel import cloud_accel
 from jinxai_core.guardrails import evaluate_action, list_guardrail_rules
 from jinxai_core.lora_studio import lora_studio
 from jinxai_core.memory_os import memory_os
+from jinxai_core.surgical_forge import inspect_model_header, list_custom_models, surgical_forge
 from jinxai_core.omni_engine import (
     MCP_TOOL_CATALOG,
     fetch_web_dom,
@@ -394,6 +395,11 @@ daemon = JinxAIRFDaemon(profile=MODEL_PROFILES[0], n_ctx=2048, n_threads=4)
 @app.route("/")
 def index():
     return send_from_directory(STATIC_DIR, "index.html")
+
+
+@app.route("/lora-studio")
+def lora_studio_addon_page():
+    return send_from_directory(STATIC_DIR, "lora_studio_addon.html")
 
 
 @app.route("/api/info")
@@ -1330,7 +1336,7 @@ def api_lora_auto_caption(lib_id: str):
 def api_lora_train(lib_id: str):
     d = request.get_json(force=True, silent=True) or {}
     backend = str(d.get("backend", "local_sd15_peft")).strip()
-    overrides = {k: d[k] for k in ("rank", "steps", "lr", "resolution", "device") if k in d and d[k] is not None}
+    overrides = {k: d[k] for k in ("rank", "steps", "lr", "resolution", "device", "base_checkpoint") if k in d and d[k] is not None}
     try:
         job = lora_studio.start_training_job(
             library_id=lib_id,
@@ -1367,6 +1373,82 @@ def api_lora_jobs():
 @app.route("/api/lora/jobs/<job_id>/cancel", methods=["POST"])
 def api_lora_job_cancel(job_id: str):
     return jsonify({"ok": lora_studio.cancel_job(job_id)})
+
+
+# =====================================================================
+# JS-GGUF SURGICAL MODEL FORGE API (100% CUSTOM MODELS ONLY)
+# =====================================================================
+@app.route("/api/surgical/status", methods=["GET"])
+def api_surgical_status():
+    return jsonify(surgical_forge.status())
+
+
+@app.route("/api/surgical/models", methods=["GET"])
+def api_surgical_models():
+    return jsonify({"models": list_custom_models()})
+
+
+@app.route("/api/surgical/inspect", methods=["POST"])
+def api_surgical_inspect():
+    d = request.get_json(force=True, silent=True) or {}
+    path = str(d.get("path", "")).strip()
+    if not path:
+        return jsonify({"error": "path is required"}), 400
+    return jsonify(inspect_model_header(path))
+
+
+@app.route("/api/surgical/splice", methods=["POST"])
+def api_surgical_splice():
+    d = request.get_json(force=True, silent=True) or {}
+    try:
+        job = surgical_forge.start_surgical_splice(
+            model_a_path=str(d.get("model_a_path", "")),
+            model_b_path=str(d.get("model_b_path", "")),
+            output_name=str(d.get("output_name", "")),
+            mode=str(d.get("mode", "block_splice")),
+            alpha=float(d.get("alpha", 0.5)),
+            also_export_gguf=bool(d.get("also_export_gguf", True)),
+            gguf_type=str(d.get("gguf_type", "q8_0")),
+        )
+        return jsonify({"ok": True, "job": job})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/surgical/bake-lora", methods=["POST"])
+def api_surgical_bake_lora():
+    d = request.get_json(force=True, silent=True) or {}
+    try:
+        job = surgical_forge.start_bake_lora(
+            base_model_path=str(d.get("base_model_path", "")),
+            lora_path=str(d.get("lora_path", "")),
+            output_name=str(d.get("output_name", "")),
+            strength=float(d.get("strength", 0.85)),
+            also_export_gguf=bool(d.get("also_export_gguf", True)),
+            gguf_type=str(d.get("gguf_type", "q8_0")),
+        )
+        return jsonify({"ok": True, "job": job})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/surgical/export-gguf", methods=["POST"])
+def api_surgical_export_gguf():
+    d = request.get_json(force=True, silent=True) or {}
+    try:
+        job = surgical_forge.start_export_gguf(
+            src_path=str(d.get("src_path", "")),
+            output_name=str(d.get("output_name", "")),
+            gguf_type=str(d.get("gguf_type", "q8_0")),
+        )
+        return jsonify({"ok": True, "job": job})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/surgical/jobs", methods=["GET"])
+def api_surgical_jobs():
+    return jsonify({"jobs": surgical_forge.list_jobs()})
 
 
 def main():

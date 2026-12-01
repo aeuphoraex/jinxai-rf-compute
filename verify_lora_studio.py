@@ -82,11 +82,37 @@ def main() -> int:
     # 5. Live HTTP API check (if server is up on :8912)
     live_ok = False
     try:
-        for ep in ("/api/info", "/api/sd/loras", "/api/lora/doctor", "/api/lora/libraries", "/api/lora/jobs"):
-            with urllib.request.urlopen(f"http://127.0.0.1:8912{ep}", timeout=6) as r:
+        for ep in (
+            "/api/info",
+            "/lora-studio",
+            "/api/sd/loras",
+            "/api/lora/doctor",
+            "/api/lora/libraries",
+            "/api/lora/jobs",
+            "/api/surgical/status",
+            "/api/surgical/models",
+            "/api/surgical/jobs",
+        ):
+            with urllib.request.urlopen(f"http://127.0.0.1:8912{ep}", timeout=8) as r:
                 assert r.status == 200, f"{ep} returned {r.status}"
+        # Inspect real custom .safetensors + real local .gguf header via /api/surgical/inspect
+        with urllib.request.urlopen("http://127.0.0.1:8912/api/surgical/models", timeout=8) as r:
+            models = json.loads(r.read().decode("utf-8")).get("models") or []
+        print(f"[5/5] LIVE_HTTP: 9/9 endpoints HTTP 200 | custom_models={len(models)}")
+        for fmt in ("safetensors", "gguf"):
+            sample = next((m for m in models if m["format"] == fmt), None)
+            if sample:
+                req = urllib.request.Request(
+                    "http://127.0.0.1:8912/api/surgical/inspect",
+                    data=json.dumps({"path": sample["path"]}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    info = json.loads(r.read().decode("utf-8"))
+                print(f"      INSPECT[{fmt}]: {sample['name']} -> ok={info.get('ok')} tensors={info.get('tensor_count')} arch={info.get('arch', info.get('version'))} g5={info.get('g5_valid', 'n/a')}")
+                assert info.get("ok"), f"Header inspect failed for {sample['name']}: {info}"
         live_ok = True
-        print("[5/5] LIVE_HTTP: 5/5 endpoints returned HTTP 200 on http://127.0.0.1:8912")
     except Exception as exc:
         print(f"[5/5] LIVE_HTTP: skipped/restarting ({exc})")
 

@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>JINXAI TRAINING ADDON — Custom Image LoRA &amp; JS-GGUF Surgical Model Forge</title>
+<style>
+  :root {
+    --bg: #020814;
+    --panel: rgba(5, 16, 34, 0.94);
+    --border: rgba(0, 245, 255, 0.28);
+    --cyan: #00f5ff;
+    --pink: #ff007f;
+    --green: #00ff88;
+    --amber: #fbbf24;
+    --text: #e6f6ff;
+    --muted: #84a5c7;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100vh;
+    background: radial-gradient(circle at 18% 12%, #071d3a 0%, #020814 55%, #01040b 100%);
+    color: var(--text); font-family: var(--sans);
+  }
+  select, option {
+    color-scheme: dark;
+    background-color: #071526 !important;
+    color: #f0f9ff !important;
+  }
+  .addon-shell {
+    max-width: 1460px; margin: 0 auto; padding: 14px 18px 28px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .topbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px 14px; padding: 12px 16px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 0 24px rgba(0, 245, 255, 0.12);
+  }
+  .brand-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
+  .brand-title {
+    font-family: var(--mono); font-size: 16px; font-weight: 800; letter-spacing: 1.4px;
+    color: var(--cyan); text-shadow: 0 0 12px rgba(0,245,255,0.45);
+  }
+  .pill {
+    font-family: var(--mono); font-size: 11px; padding: 4px 9px; border-radius: 999px;
+    border: 1px solid var(--border); background: rgba(0, 245, 255, 0.08); color: #bae6fd;
+    white-space: nowrap;
+  }
+  .pill.ok { border-color: rgba(0,255,136,0.5); color: #bbf7d0; background: rgba(0,255,136,0.1); }
+  .pill.warn { border-color: rgba(251,191,36,0.5); color: #fde68a; background: rgba(251,191,36,0.1); }
+
+  .nav-tabs {
+    display: flex; flex-wrap: wrap; gap: 8px;
+  }
+  .nav-tab {
+    font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.7px;
+    padding: 9px 14px; border-radius: 9px; cursor: pointer;
+    background: rgba(4, 18, 38, 0.9); border: 1px solid var(--border); color: #9ec5e8;
+    transition: all 0.15s ease;
+  }
+  .nav-tab:hover { border-color: var(--cyan); color: #fff; }
+  .nav-tab.active {
+    background: linear-gradient(135deg, rgba(0,245,255,0.22), rgba(139,0,255,0.25));
+    border-color: var(--cyan); color: #fff; box-shadow: 0 0 14px rgba(0,245,255,0.28);
+  }
+
+  .pane { display: none; flex-direction: column; gap: 14px; }
+  .pane.active { display: flex; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  }
+  .card-hdr {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 8px; border-bottom: 1px solid rgba(0,245,255,0.16); padding-bottom: 8px;
+  }
+  .card-hdr h2 {
+    margin: 0; font-family: var(--mono); font-size: 13px; letter-spacing: 1px; color: var(--cyan);
+  }
+
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+  .field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 150px; min-width: 0; }
+  .field label { font-family: var(--mono); font-size: 10.5px; color: var(--muted); text-transform: uppercase; }
+  input[type="text"], input[type="number"], select, textarea {
+    width: 100%; min-width: 0; padding: 8px 10px; border-radius: 7px;
+    border: 1px solid rgba(0,245,255,0.32); background: #051225; color: #f0f9ff;
+    font-family: var(--mono); font-size: 12px; outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--cyan); }
+
+  .btn {
+    font-family: var(--mono); font-size: 11.5px; font-weight: 700; letter-spacing: 0.6px;
+    padding: 8px 13px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+    border: 1px solid rgba(0,245,255,0.45); background: rgba(0,245,255,0.12); color: #e0f2fe;
+    transition: all 0.15s ease; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover:not(:disabled) { background: rgba(0,245,255,0.28); color: #fff; }
+  .btn.green { border-color: rgba(0,255,136,0.55); background: rgba(0,255,136,0.14); color: #bbf7d0; }
+  .btn.green:hover:not(:disabled) { background: rgba(0,255,136,0.3); color: #fff; }
+  .btn.pink { border-color: rgba(255,0,127,0.55); background: rgba(255,0,127,0.16); color: #fbcfe8; }
+  .btn.pink:hover:not(:disabled) { background: rgba(255,0,127,0.34); color: #fff; }
+  .btn.amber { border-color: rgba(251,191,36,0.55); background: rgba(251,191,36,0.14); color: #fde68a; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .dropzone {
+    border: 2px dashed rgba(0, 245, 255, 0.48); border-radius: 12px; padding: 22px 16px;
+    text-align: center; cursor: pointer; background: rgba(0, 245, 255, 0.04);
+    transition: all 0.18s ease;
+  }
+  .dropzone.dragover, .dropzone:hover {
+    border-color: var(--green); background: rgba(0, 255, 136, 0.08);
+    box-shadow: 0 0 18px rgba(0,255,136,0.2);
+  }
+  .dropzone strong { display: block; font-family: var(--mono); color: var(--cyan); font-size: 13.5px; margin-bottom: 4px; }
+  .dropzone span { font-size: 12px; color: var(--muted); }
+
+  .gallery {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px;
+  }
+  .img-tile {
+    background: rgba(2, 11, 24, 0.96); border: 1px solid rgba(0,245,255,0.24);
+    border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 7px; min-width: 0;
+  }
+  .img-tile img {
+    width: 100%; height: 175px; object-fit: cover; border-radius: 7px;
+    border: 1px solid rgba(0,245,255,0.2); background: #01060f;
+  }
+  .img-tile textarea {
+    min-height: 54px; resize: vertical; font-size: 11px; line-height: 1.35;
+  }
+  .img-meta {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 10px; color: var(--muted);
+  }
+
+  .prog-track {
+    width: 100%; height: 11px; border-radius: 999px; overflow: hidden;
+    background: rgba(0,245,255,0.1); border: 1px solid rgba(0,245,255,0.35);
+  }
+  .prog-fill {
+    height: 100%; width: 0%; background: linear-gradient(90deg, #00f5ff, #00ff88);
+    transition: width 0.3s ease;
+  }
+  .console {
+    font-family: var(--mono); font-size: 11px; line-height: 1.45;
+    background: #010610; border: 1px solid rgba(0,245,255,0.25); border-radius: 8px;
+    padding: 10px 12px; max-height: 220px; overflow-y: auto;
+    white-space: pre-wrap; overflow-wrap: anywhere; color: #a5f3fc;
+  }
+  .svg-loss {
+    width: 100%; height: 115px; background: #010712;
+    border: 1px solid rgba(0,245,255,0.2); border-radius: 8px;
+  }
+  .ab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+  .ab-box {
+    background: #020b1a; border: 1px solid rgba(0,245,255,0.25); border-radius: 10px;
+    padding: 10px; display: flex; flex-direction: column; gap: 8px; align-items: center;
+  }
+  .ab-box img { width: 100%; max-height: 440px; object-fit: contain; border-radius: 8px; }
+  .note {
+    font-family: var(--mono); font-size: 11px; color: #9ec5e8; line-height: 1.5;
+    background: rgba(0,245,255,0.06); border-left: 3px solid var(--cyan); padding: 8px 10px; border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+<div class="addon-shell">
+  <!-- TOP ADDON BAR -->
+  <header class="topbar">
+    <div class="brand-row">
+      <a class="btn" href="/">&larr; MAIN JINXAI WEBUI</a>
+      <span class="brand-title">JINXAI TRAINING ADDON // v2.2</span>
+      <span class="pill" id="pillDoctor">CHECKING RUNTIME...</span>
+      <span class="pill" id="pillSurg">JS-GGUF: CHECKING...</span>
+    </div>
+    <div class="row">
+      <select id="topLibSel" style="width:auto;min-width:230px" onchange="selectLibrary(this.value)"></select>
+      <button class="btn green" onclick="promptNewLibrary()">+ NEW IMAGE LIBRARY</button>
+    </div>
+  </header>
+
+  <!-- NAVIGATION TABS -->
+  <nav class="nav-tabs">
+    <button class="nav-tab active" onclick="openTab('tab-library', this)">1. CUSTOM IMAGE LIBRARY</button>
+    <button class="nav-tab" onclick="openTab('tab-train', this)">2. TRAIN CUSTOM LORA (.safetensors)</button>
+    <button class="nav-tab" onclick="openTab('tab-surgical', this);refreshSurgicalModels()">3. JS-GGUF SURGICAL MODEL FORGE</button>
+    <button class="nav-tab" onclick="openTab('tab-bench', this);refreshTestBenchSelectors()">4. LIVE A/B TEST BENCH</button>
+  </nav>
+
+  <!-- TAB 1: CUSTOM IMAGE LIBRARY -->
+  <section class="pane active" id="tab-library">
+    <div class="card">
+      <div class="card-hdr">
+        <h2>UPLOAD OR IMPORT CUSTOM TRAINING IMAGES</h2>
+        <span class="pill" id="libStatsPill">0 images · 0 captioned</span>
+      </div>
+
+      <input type="file" id="addonFileInput" accept="image/*" multiple style="display:none" onchange="uploadFiles(this.files)"/>
+      <div class="dropzone" id="dropzone" onclick="document.getElementById('addonFileInput').click()">
+        <strong>DROP CUSTOM IMAGES HERE (PNG / JPG / WEBP) — OR CLICK TO BROWSE</strong>
+        <span>Auto-normalized to clean RGB PNG + SHA-256 deduplicated + instant .txt caption sidecars</span>
+      </div>
+
+      <div class="row">
+        <div class="field" style="flex:2 1 260px">
+          <label>Import From Local Folder (Non-Destructive Copy)</label>
+          <input type="text" id="importDirInput" placeholder="e.g. E:\MyCustomImages\style_refs"/>
+        </div>
+        <button class="btn" style="margin-top:16px" onclick="importFolder()">IMPORT LOCAL FOLDER</button>
+        <button class="btn pink" style="margin-top:16px" id="btnAutoCap" onclick="runAutoCaption()">AUTO-CAPTION ALL (QWEN2-VL 55 tok/s)</button>
+        <button class="btn amber" style="margin-top:16px" onclick="batchPrependTrigger()">PREPEND TRIGGER TO ALL</button>
+      </div>
+      <div class="note" id="libActionMsg">Select or create an image library above, drop 10–40 custom images, auto-caption with Qwen2-VL, then head to Tab 2 to train your custom LoRA!</div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <h2>EMBEDDED IMAGE GALLERY &amp; INLINE CAPTION EDITOR</h2>
+        <span class="pill" id="capJobPill">IDLE</span>
+      </div>
+      <div class="gallery" id="addonGallery"></div>
+    </div>
+  </section>
+
+  <!-- TAB 2: TRAIN CUSTOM LORA -->
+  <section class="pane" id="tab-train">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-hdr">
+          <h2>TRAINING CONFIGURATION (CUSTOM MODELS ONLY)</h2>
+          <span class="pill ok" id="trainBaseBadge">CUSTOM CHECKPOINT</span>
+        </div>
+
+        <div class="field">
+          <label>Base Custom Model (.safetensors — Local Checkpoints &amp; Forged Surgical Models)</label>
+          <select id="trainBaseCkptSel"></select>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label>Trigger Word</label>
+            <input type="text" id="trTrigIn" placeholder="jinx_custom"/>
+          </div>
+          <div class="field">
+            <label>Target Architecture</label>
+            <select id="trArchSel">
+              <option value="sd15">SD 1.5 (Local PEFT + Cloud)</option>
+              <option value="sdxl">SDXL (Cloud Pack Export)</option>
+              <option value="flux">FLUX (Cloud Pack Export)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label>LoRA Rank (4–32)</label>
+            <input type="number" id="trRankIn" min="2" max="64" value="8"/>
+          </div>
+          <div class="field">
+            <label>Training Steps</label>
+            <input type="number" id="trStepsIn" min="10" max="5000" value="150"/>
+          </div>
+          <div class="field">
+            <label>Learning Rate</label>
+            <input type="text" id="trLrIn" value="0.0001"/>
+          </div>
+          <div class="field">
+            <label>Resolution</label>
+            <select id="trResSel">
+              <option value="384">384px (4 GB GTX 1050 Ti Safe)</option>
+              <option value="512">512px (Standard SD 1.5)</option>
+              <option value="768">768px (Cloud GPU)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:6px">
+          <button class="btn green" id="btnStartTrain" onclick="launchTraining()">TRAIN LOCAL SD 1.5 LORA (.safetensors)</button>
+          <button class="btn pink" onclick="downloadCloudPack()">EXPORT CLOUD PACK (.ZIP)</button>
+          <button class="btn amber" id="btnCancelTrain" style="display:none" onclick="cancelTraining()">CANCEL JOB</button>
+        </div>
+
+        <div class="note">
+          Local trainer automatically pauses warm <code>sd-server.exe</code>, pre-encodes VAE + CLIP once and frees them (&gt;60% VRAM cut), trains PEFT UNet LoRA, and drops the finished Kohya <code>.safetensors</code> straight into <code>F:\COMFYUI\models\loras</code> for instant zero-restart playback!
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hdr">
+          <h2>LIVE TRAINING TELEMETRY &amp; LOSS CURVE</h2>
+          <span class="pill" id="trainStatusPill">IDLE</span>
+        </div>
+        <div class="prog-track"><div class="prog-fill" id="trainProgFill"></div></div>
+        <svg class="svg-loss" id="lossSvg" viewBox="0 0 420 115" preserveAspectRatio="none">
+          <text x="14" y="62" fill="#527194" font-family="monospace" font-size="11">Loss curve will render live as steps progress...</text>
+        </svg>
+        <div class="console" id="trainConsole">Ready. Configure your custom base model and click TRAIN LOCAL SD 1.5 LORA.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: JS-GGUF SURGICAL MODEL FORGE -->
+  <section class="pane" id="tab-surgical">
+    <div class="note">
+      <b>Custom-Models-Only Surgical GGUF Pipeline:</b> PyTorch backprop requires FP16/FP32 weights (not quantized GGUF blocks), while <code>sd-server.exe</code> runs quantized <code>.gguf</code> checkpoints with <code>--lora-apply-mode at_runtime</code> for full-precision <code>.safetensors</code> LoRA stacking! Therefore JINXAI maintains a <b>Dual-Artifact Lineage</b>: (1) Surgically splice/merge/bake your custom models in exact FP32 &rarr; <b>Trainable FP16 Master (.safetensors)</b>, then (2) Quantize to a <b>Rule-G5-Verified .gguf</b> that natively runs all your custom <code>.safetensors</code> LoRAs!
+    </div>
+
+    <div class="grid-3">
+      <!-- PANEL A: SURGICAL BLOCK SPLICE / MERGE -->
+      <div class="card">
+        <div class="card-hdr">
+          <h2>A. SURGICAL NOVEL MODEL SPLICE</h2>
+          <span class="pill ok">FP32 EXACT</span>
+        </div>
+        <div class="field">
+          <label>Custom Model A (Encoder / Base Structure)</label>
+          <select id="surgModelA"></select>
+        </div>
+        <div class="field">
+          <label>Custom Model B (Decoder / Style Texture)</label>
+          <select id="surgModelB"></select>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>Surgery Mode</label>
+            <select id="surgModeSel">
+              <option value="block_splice">U-Net Block Splice (A In / B Out)</option>
+              <option value="linear_merge">FP32 Weighted Linear Merge</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Alpha (0.1 – 0.9)</label>
+            <input type="number" id="surgAlphaIn" min="0.05" max="0.95" step="0.05" value="0.50"/>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>New Novel Model Name</label>
+            <input type="text" id="surgSpliceName" placeholder="jinxai_novel_v1"/>
+          </div>
+          <div class="field">
+            <label>GGUF Quant Type</label>
+            <select id="surgSpliceQuant">
+              <option value="q8_0">Q8_0 (Highest Quality)</option>
+              <option value="q5_K">Q5_K (Balanced)</option>
+              <option value="q4_K">Q4_K (Ultra-Compact 4GB)</option>
+              <option value="f16">F16 (Unquantized GGUF)</option>
+            </select>
+          </div>
+        </div>
+        <label style="font-family:var(--mono);font-size:11px;color:#bae6fd;display:flex;align-items:center;gap:6px">
+          <input type="checkbox" id="surgSpliceGguf" checked/> Also export Rule-G5 verified .gguf (runtime .safetensors LoRA ready)
+        </label>
+        <button class="btn green" onclick="runSurgicalSplice()">FORGE NOVEL CUSTOM MODEL</button>
+      </div>
+
+      <!-- PANEL B: JS-GGUF LORA BAKER -->
+      <div class="card">
+        <div class="card-hdr">
+          <h2>B. JS-GGUF LORA BAKER</h2>
+          <span class="pill">gguf-sd-lora-baker.js</span>
+        </div>
+        <div class="field">
+          <label>Custom Base Model (.safetensors)</label>
+          <select id="bakeBaseSel"></select>
+        </div>
+        <div class="field">
+          <label>Trained Custom LoRA (.safetensors)</label>
+          <select id="bakeLoraSel"></select>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>Bake Strength</label>
+            <input type="number" id="bakeStrIn" min="0.1" max="1.5" step="0.05" value="0.85"/>
+          </div>
+          <div class="field">
+            <label>Output Name</label>
+            <input type="text" id="bakeOutName" placeholder="jinxai_evolved_v2"/>
+          </div>
+        </div>
+        <label style="font-family:var(--mono);font-size:11px;color:#bae6fd;display:flex;align-items:center;gap:6px">
+          <input type="checkbox" id="bakeAlsoGguf" checked/> Also quantize baked model to Q8_0 .gguf
+        </label>
+        <button class="btn pink" onclick="runSurgicalBake()">BAKE LORA &rarr; EVOLVE MODEL</button>
+      </div>
+
+      <!-- PANEL C: DIRECT GGUF CONVERTER & HEADER INSPECTOR -->
+      <div class="card">
+        <div class="card-hdr">
+          <h2>C. GGUF V3 CONVERTER &amp; INSPECTOR</h2>
+          <span class="pill">RULE G5 GATE</span>
+        </div>
+        <div class="field">
+          <label>Select Any Custom Local Model</label>
+          <select id="inspectModelSel"></select>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>GGUF Quantization</label>
+            <select id="exportGgufType">
+              <option value="q8_0">Q8_0</option>
+              <option value="q5_K">Q5_K</option>
+              <option value="q4_K">Q4_K</option>
+              <option value="f16">F16</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>GGUF Name (optional)</label>
+            <input type="text" id="exportGgufName" placeholder="auto"/>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="inspectSelectedModel()">INSPECT HEADER (&lt;5ms)</button>
+          <button class="btn amber" onclick="runExportGguf()">CONVERT TO .GGUF</button>
+        </div>
+        <div class="console" id="inspectOut" style="max-height:140px">Click INSPECT HEADER to read safetensors architecture or 24-byte GGUF v3 binary header integrity.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <h2>SURGICAL FORGE LIVE LOG</h2>
+        <span class="pill" id="surgJobPill">IDLE</span>
+      </div>
+      <div class="prog-track"><div class="prog-fill" id="surgProgFill"></div></div>
+      <div class="console" id="surgConsole">Waiting for surgical operation...</div>
+    </div>
+  </section>
+
+  <!-- TAB 4: LIVE A/B TEST BENCH -->
+  <section class="pane" id="tab-bench">
+    <div class="card">
+      <div class="card-hdr">
+        <h2>INSTANT A/B COMPARISON: BASE/FORGED MODEL vs. YOUR CUSTOM LORA</h2>
+        <span class="pill ok" id="benchStatusPill">READY</span>
+      </div>
+      <div class="row">
+        <div class="field" style="flex:2 1 240px">
+          <label>Test Prompt (Include Your Library Trigger Word)</label>
+          <input type="text" id="benchPromptIn" placeholder="jinx_xeno, bioluminescent cybernetic sculpture in dark studio lighting"/>
+        </div>
+        <div class="field">
+          <label>Model Profile (Includes Forged .gguf &amp; Custom FP16)</label>
+          <select id="benchProfileSel"></select>
+        </div>
+        <div class="field">
+          <label>Custom LoRA (.safetensors)</label>
+          <select id="benchLoraSel"></select>
+        </div>
+        <div class="field" style="flex:0 1 95px">
+          <label>Weight</label>
+          <input type="number" id="benchWeightIn" min="0.1" max="1.5" step="0.05" value="0.85"/>
+        </div>
+        <div class="field" style="flex:0 1 85px">
+          <label>Steps</label>
+          <input type="number" id="benchStepsIn" min="1" max="20" value="4"/>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn green" id="btnRunAB" onclick="runABTest()">RUN SIDE-BY-SIDE A/B TEST (SAME RF SEED)</button>
+        <button class="btn" onclick="refreshTestBenchSelectors()">REFRESH MODELS &amp; LORAS</button>
+      </div>
+    </div>
+
+    <div class="ab-grid">
+      <div class="ab-box">
+        <span class="pill">A · BASE / FORGED MODEL (NO LORA)</span>
+        <img id="abImgA" alt="Base render will appear here"/>
+        <div class="pill" id="abMetaA">--</div>
+      </div>
+      <div class="ab-box">
+        <span class="pill ok">B · WITH CUSTOM LORA APPLIED</span>
+        <img id="abImgB" alt="LoRA render will appear here"/>
+        <div class="pill" id="abMetaB">--</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+let activeLibId = 'xeno_rf_style';
+let activeTrainJobId = null;
+let trainPollTimer = null;
+let surgPollTimer = null;
+let lossHistory = [];
+let customModelsCache = [];
+let sdLorasCache = [];
+
+function openTab(tabId, btn) {
+  document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.getElementById(tabId)?.classList.add('active');
+}
+
+// Drag-and-drop upload handler
+const dz = document.getElementById('dropzone');
+['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('dragover'); }));
+['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('dragover'); }));
+dz.addEventListener('drop', e => {
+  const files = e.dataTransfer?.files;
+  if (files && files.length) uploadFiles(files);
+});
+
+async function bootstrapAddon() {
+  const [docRes, surgRes, libsRes] = await Promise.all([
+    fetch('/api/lora/doctor'),
+    fetch('/api/surgical/status'),
+    fetch('/api/lora/libraries'),
+  ]);
+  const doc = await docRes.json();
+  const surg = await surgRes.json();
+  const libs = (await libsRes.json()).libraries || [];
+
+  const pDoc = document.getElementById('pillDoctor');
+  pDoc.textContent = doc.local_sd15_ready ? 'LOCAL PEFT READY' : 'CLOUD PACK ONLY';
+  pDoc.className = 'pill ' + (doc.local_sd15_ready ? 'ok' : 'warn');
+
+  const pSurg = document.getElementById('pillSurg');
+  pSurg.textContent = (surg.lora_baker_ready && surg.sd_cli_convert_ready) ? 'JS-GGUF + GGUF CONVERT READY' : 'SURGICAL PARTIAL';
+  pSurg.className = 'pill ' + (surg.lora_baker_ready ? 'ok' : 'warn');
+
+  renderLibSelect(libs);
+  if (libs.length) await selectLibrary(activeLibId);
+  await refreshSurgicalModels();
+  await refreshTestBenchSelectors();
+  await pollTrainJobs();
+}
+
+function renderLibSelect(libs) {
+  const sel = document.getElementById('topLibSel');
+  sel.innerHTML = libs.map(l =>
+    `<option value="${l.library_id}">${l.name} [${l.trigger_word}] (${l.image_count} imgs)</option>`
+  ).join('');
+  if (libs.length && !libs.some(l => l.library_id === activeLibId)) activeLibId = libs[0].library_id;
+  sel.value = activeLibId;
+}
+
+async function promptNewLibrary() {
+  const name = window.prompt('New Image Library Name (e.g. obsidian_architecture):');
+  if (!name || !name.trim()) return;
+  const trig = window.prompt('Trigger Word for this LoRA (e.g. jinx_obs):', 'jinx_' + name.trim().toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,10)) || '';
+  const res = await fetch('/api/lora/libraries', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name.trim(), trigger_word: trig.trim() }),
+  });
+  const d = await res.json();
+  if (d.ok && d.library) {
+    activeLibId = d.library.library_id;
+    const libs = (await (await fetch('/api/lora/libraries')).json()).libraries || [];
+    renderLibSelect(libs);
+    await selectLibrary(activeLibId);
+  }
+}
+
+async function selectLibrary(libId) {
+  if (!libId) return;
+  activeLibId = libId;
+  const res = await fetch(`/api/lora/libraries/${encodeURIComponent(libId)}`);
+  if (!res.ok) return;
+  const lib = (await res.json()).library;
+  document.getElementById('libStatsPill').textContent = `${lib.image_count} images · ${lib.captioned_count} captioned · trigger [${lib.trigger_word}]`;
+  document.getElementById('trTrigIn').value = lib.trigger_word || '';
+  document.getElementById('trArchSel').value = lib.base_model || 'sd15';
+  document.getElementById('trRankIn').value = lib.rank || 8;
+  document.getElementById('trStepsIn').value = lib.steps || 150;
+  document.getElementById('trLrIn').value = String(lib.lr || 0.0001);
+  document.getElementById('trResSel').value = String(lib.resolution || 384);
+
+  const cj = lib.caption_job;
+  const cPill = document.getElementById('capJobPill');
+  if (cj && cj.running) {
+    cPill.textContent = `AUTO-CAPTIONING ${cj.done}/${cj.total}...`;
+    cPill.className = 'pill warn';
+    setTimeout(() => selectLibrary(activeLibId), 2000);
+  } else {
+    cPill.textContent = `${lib.captioned_count}/${lib.image_count} CAPTIONED`;
+    cPill.className = 'pill ok';
+  }
+
+  const gal = document.getElementById('addonGallery');
+  if (!lib.images || !lib.images.length) {
+    gal.innerHTML = '<div class="note" style="grid-column:1/-1">This library has 0 custom images. Drop images into the box above or import a local folder!</div>';
+    return;
+  }
+  gal.innerHTML = lib.images.map(im => {
+    const safe = (im.caption || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return `<div class="img-tile">
+      <img src="/api/lora/images/${im.image_id}/raw" loading="lazy" alt="${im.filename}"/>
+      <div class="img-meta">
+        <span title="${im.filename}">${im.filename.slice(0,22)}</span>
+        <span>${im.width}x${im.height}</span>
+      </div>
+      <textarea id="ta_${im.image_id}" onchange="saveCaption('${im.image_id}', this.value)" placeholder="Training caption...">${safe}</textarea>
+      <div class="row" style="justify-content:space-between">
+        <button class="btn" style="padding:4px 8px;font-size:10px" onclick="saveCaption('${im.image_id}', document.getElementById('ta_${im.image_id}').value)">SAVE CAP</button>
+        <button class="btn pink" style="padding:4px 8px;font-size:10px" onclick="unlinkImg('${im.image_id}')">REMOVE</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function uploadFiles(fileList) {
+  if (!activeLibId || !fileList || !fileList.length) return;
+  const fd = new FormData();
+  for (const f of fileList) fd.append('files', f);
+  document.getElementById('libActionMsg').textContent = `Uploading & normalizing ${fileList.length} custom images...`;
+  const res = await fetch(`/api/lora/libraries/${encodeURIComponent(activeLibId)}/upload`, { method: 'POST', body: fd });
+  const d = await res.json();
+  document.getElementById('addonFileInput').value = '';
+  document.getElementById('libActionMsg').textContent = `Added ${d.count || 0} images to [${activeLibId}]${d.errors?.length ? ' (errors: ' + d.errors.join('; ') + ')' : ''}.`;
+  const libs = (await (await fetch('/api/lora/libraries')).json()).libraries || [];
+  renderLibSelect(libs);
+  await selectLibrary(activeLibId);
+}
+
+async function importFolder() {
+  const folder = document.getElementById('importDirInput').value.trim();
+  if (!folder || !activeLibId) return;
+  document.getElementById('libActionMsg').textContent = `Importing custom images from ${folder}...`;
+  const res = await fetch(`/api/lora/libraries/${encodeURIComponent(activeLibId)}/import-folder`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folder_path: folder }),
+  });
+  const d = await res.json();
+  document.getElementById('libActionMsg').textContent = d.ok
+    ? `Imported ${d.added} custom images (${d.duplicates_skipped} duplicates skipped) from ${d.folder}.`
+    : `Import failed: ${d.error}`;
+  const libs = (await (await fetch('/api/lora/libraries')).json()).libraries || [];
+  renderLibSelect(libs);
+  await selectLibrary(activeLibId);
+}
+
+async function runAutoCaption() {
+  if (!activeLibId) return;
+  document.getElementById('libActionMsg').textContent = 'Running local 55 tok/s Qwen2-VL auto-captioner...';
+  const res = await fetch(`/api/lora/libraries/${encodeURIComponent(activeLibId)}/auto-caption`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ overwrite: false }),
+  });
+  const d = await res.json();
+  if (!res.ok) {
+    document.getElementById('libActionMsg').textContent = `Auto-caption error: ${d.error}`;
+    return;
+  }
+  document.getElementById('libActionMsg').textContent = `Auto-captioning ${d.caption_job?.total || 0} images in background with Qwen2-VL...`;
+  setTimeout(() => selectLibrary(activeLibId), 1500);
+}
+
+async function batchPrependTrigger() {
+  const trig = document.getElementById('trTrigIn').value.trim();
+  if (!trig || !activeLibId) return;
+  const lib = (await (await fetch(`/api/lora/libraries/${encodeURIComponent(activeLibId)}`)).json()).library;
+  let n = 0;
+  for (const im of (lib.images || [])) {
+    const cap = (im.caption || '').trim();
+    if (!cap.toLowerCase().includes(trig.toLowerCase())) {
+      await saveCaption(im.image_id, cap ? `${trig}, ${cap}` : trig);
+      n++;
+    }
+  }
+  document.getElementById('libActionMsg').textContent = `Prepended trigger "${trig}" to ${n} images.`;
+  await selectLibrary(activeLibId);
+}
+
+async function saveCaption(imageId, caption) {
+  await fetch(`/api/lora/images/${encodeURIComponent(imageId)}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ caption }),
+  });
+}
+
+async function unlinkImg(imageId) {
+  await fetch(`/api/lora/images/${encodeURIComponent(imageId)}/unlink`, { method: 'POST' });
+  await selectLibrary(activeLibId);
+}
+
+// =========================================================================
+// TAB 2: LOCAL TRAINING + LOSS GRAPH
+// =========================================================================
+async function launchTraining() {
+  if (!activeLibId) return;
+  lossHistory = [];
+  const baseCkpt = document.getElementById('trainBaseCkptSel').value || '';
+  const payload = {
+    trigger_word: document.getElementById('trTrigIn').value.trim(),
+    base_model: document.getElementById('trArchSel').value,
+    rank: parseInt(document.getElementById('trRankIn').value || '8', 10),
+    steps: parseInt(document.getElementById('trStepsIn').value || '150', 10),
+    lr: parseFloat(document.getElementById('trLrIn').value || '0.0001'),
+    resolution: parseInt(document.getElementById('trResSel').value || '384', 10),
+  };
+  await fetch(`/api/lora/libraries/${encodeURIComponent(activeLibId)}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const res = await fetch(`/api/lora/libraries/${encodeURIComponent(activeLibId)}/train`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ backend: 'local_sd15_peft', ...payload, base_checkpoint: baseCkpt }),
+  });
+  const d = await res.json();
+  if (!res.ok) {
+    document.getElementById('trainConsole').textContent = `Error: ${d.error}`;
+    return;
+  }
+  activeTrainJobId = d.job?.job_id;
+  if (trainPollTimer) clearInterval(trainPollTimer);
+  pollTrainJobs();
+  trainPollTimer = setInterval(pollTrainJobs, 2200);
+}
+
+function downloadCloudPack() {
+  if (!activeLibId) return;
+  window.location.href = `/api/lora/libraries/${encodeURIComponent(activeLibId)}/download-pack`;
+}
+
+async function cancelTraining() {
+  if (!activeTrainJobId) return;
+  await fetch(`/api/lora/jobs/${encodeURIComponent(activeTrainJobId)}/cancel`, { method: 'POST' });
+  await pollTrainJobs();
+}
+
+function drawLossSvg() {
+  const svg = document.getElementById('lossSvg');
+  if (!lossHistory.length) return;
+  const maxL = Math.max(...lossHistory, 0.01);
+  const minL = Math.min(...lossHistory, 0.0);
+  const span = Math.max(0.001, maxL - minL);
+  const pts = lossHistory.map((v, i) => {
+    const x = 14 + (i / Math.max(1, lossHistory.length - 1)) * 392;
+    const y = 98 - ((v - minL) / span) * 80;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  svg.innerHTML =
+    `<polyline fill="none" stroke="#00f5ff" stroke-width="2.2" points="${pts}"/>` +
+    `<text x="14" y="16" fill="#00ff88" font-family="monospace" font-size="10">EMA LOSS: ${lossHistory[lossHistory.length-1].toFixed(5)} (min ${minL.toFixed(4)} / max ${maxL.toFixed(4)})</text>`;
+}
+
+async function pollTrainJobs() {
+  const res = await fetch('/api/lora/jobs');
+  const jobs = (await res.json()).jobs || [];
+  if (!jobs.length) return;
+  const job = activeTrainJobId ? (jobs.find(j => j.job_id === activeTrainJobId) || jobs[0]) : jobs[0];
+  activeTrainJobId = job.job_id;
+  const pct = Math.round((job.progress || 0) * 100);
+  document.getElementById('trainProgFill').style.width = `${pct}%`;
+  const pill = document.getElementById('trainStatusPill');
+  pill.textContent = `${job.status.toUpperCase()} ${pct}% · ${job.current_step}/${job.total_steps}${job.loss ? ' · L=' + Number(job.loss).toFixed(4) : ''}`;
+  pill.className = 'pill ' + (job.status === 'completed' ? 'ok' : (job.status === 'failed' ? 'warn' : ''));
+  if (job.loss && (!lossHistory.length || lossHistory[lossHistory.length - 1] !== Number(job.loss))) {
+    lossHistory.push(Number(job.loss));
+    drawLossSvg();
+  }
+  if (job.log_tail) document.getElementById('trainConsole').textContent = job.log_tail;
+  const running = job.status === 'running' || job.status === 'starting';
+  document.getElementById('btnCancelTrain').style.display = running ? 'inline-flex' : 'none';
+  if (!running && trainPollTimer) {
+    clearInterval(trainPollTimer);
+    trainPollTimer = null;
+    if (job.status === 'completed') refreshTestBenchSelectors();
+  }
+}
+
+// =========================================================================
+// TAB 3: JS-GGUF SURGICAL MODEL FORGE
+// =========================================================================
+async function refreshSurgicalModels() {
+  const [mRes, lRes] = await Promise.all([fetch('/api/surgical/models'), fetch('/api/sd/loras')]);
+  customModelsCache = (await mRes.json()).models || [];
+  sdLorasCache = (await lRes.json()).loras || [];
+
+  const trainable = customModelsCache.filter(m => m.trainable_sd15);
+  const stModels = customModelsCache.filter(m => m.format === 'safetensors');
+
+  const mkOpts = arr => arr.map(m => `<option value="${m.path}">[${m.source.toUpperCase()}·${m.arch.toUpperCase()}·${m.size_mb}MB] ${m.name}</option>`).join('');
+
+  document.getElementById('trainBaseCkptSel').innerHTML = mkOpts(trainable.length ? trainable : stModels);
+  document.getElementById('surgModelA').innerHTML = mkOpts(trainable.length ? trainable : stModels);
+  document.getElementById('surgModelB').innerHTML = mkOpts(trainable.length ? trainable : stModels);
+  if (trainable.length >= 2) document.getElementById('surgModelB').selectedIndex = 1;
+  document.getElementById('bakeBaseSel').innerHTML = mkOpts(stModels);
+  document.getElementById('inspectModelSel').innerHTML = mkOpts(customModelsCache);
+  document.getElementById('bakeLoraSel').innerHTML = sdLorasCache.map(l =>
+    `<option value="${l.full_path}">[${l.compat.toUpperCase()}·${l.size_mb}MB] ${l.name}</option>`
+  ).join('');
+}
+
+async function inspectSelectedModel() {
+  const path = document.getElementById('inspectModelSel').value;
+  if (!path) return;
+  const res = await fetch('/api/surgical/inspect', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }),
+  });
+  document.getElementById('inspectOut').textContent = JSON.stringify(await res.json(), null, 2);
+}
+
+async function runSurgicalSplice() {
+  const res = await fetch('/api/surgical/splice', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model_a_path: document.getElementById('surgModelA').value,
+      model_b_path: document.getElementById('surgModelB').value,
+      output_name: document.getElementById('surgSpliceName').value.trim(),
+      mode: document.getElementById('surgModeSel').value,
+      alpha: parseFloat(document.getElementById('surgAlphaIn').value || '0.5'),
+      also_export_gguf: document.getElementById('surgSpliceGguf').checked,
+      gguf_type: document.getElementById('surgSpliceQuant').value,
+    }),
+  });
+  const d = await res.json();
+  if (!res.ok) { document.getElementById('surgConsole').textContent = `Error: ${d.error}`; return; }
+  startSurgPoll();
+}
+
+async function runSurgicalBake() {
+  const res = await fetch('/api/surgical/bake-lora', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      base_model_path: document.getElementById('bakeBaseSel').value,
+      lora_path: document.getElementById('bakeLoraSel').value,
+      output_name: document.getElementById('bakeOutName').value.trim(),
+      strength: parseFloat(document.getElementById('bakeStrIn').value || '0.85'),
+      also_export_gguf: document.getElementById('bakeAlsoGguf').checked,
+      gguf_type: 'q8_0',
+    }),
+  });
+  const d = await res.json();
+  if (!res.ok) { document.getElementById('surgConsole').textContent = `Error: ${d.error}`; return; }
+  startSurgPoll();
+}
+
+async function runExportGguf() {
+  const res = await fetch('/api/surgical/export-gguf', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      src_path: document.getElementById('inspectModelSel').value,
+      output_name: document.getElementById('exportGgufName').value.trim(),
+      gguf_type: document.getElementById('exportGgufType').value,
+    }),
+  });
+  const d = await res.json();
+  if (!res.ok) { document.getElementById('surgConsole').textContent = `Error: ${d.error}`; return; }
+  startSurgPoll();
+}
+
+function startSurgPoll() {
+  if (surgPollTimer) clearInterval(surgPollTimer);
+  pollSurgJobs();
+  surgPollTimer = setInterval(pollSurgJobs, 1800);
+}
+
+async function pollSurgJobs() {
+  const jobs = (await (await fetch('/api/surgical/jobs')).json()).jobs || [];
+  if (!jobs.length) return;
+  const j = jobs[0];
+  const pct = Math.round((j.progress || 0) * 100);
+  document.getElementById('surgProgFill').style.width = `${pct}%`;
+  const pill = document.getElementById('surgJobPill');
+  pill.textContent = `${j.op.toUpperCase()} · ${j.status.toUpperCase()} ${pct}%`;
+  pill.className = 'pill ' + (j.status === 'completed' ? 'ok' : (j.status === 'failed' ? 'warn' : ''));
+  document.getElementById('surgConsole').textContent = j.log || j.error || '';
+  if (j.status !== 'running' && surgPollTimer) {
+    clearInterval(surgPollTimer);
+    surgPollTimer = null;
+    if (j.status === 'completed') { refreshSurgicalModels(); refreshTestBenchSelectors(); }
+  }
+}
+
+// =========================================================================
+// TAB 4: LIVE A/B TEST BENCH
+// =========================================================================
+async function refreshTestBenchSelectors() {
+  const [infoRes, loraRes] = await Promise.all([fetch('/api/info'), fetch('/api/sd/loras')]);
+  const info = await infoRes.json();
+  const loras = (await loraRes.json()).loras || [];
+  document.getElementById('benchProfileSel').innerHTML = (info.sd_profiles || []).map(p =>
+    `<option value="${p.id}">${p.name}</option>`
+  ).join('');
+  document.getElementById('benchLoraSel').innerHTML = loras.map(l =>
+    `<option value="${l.path}">[${l.compat.toUpperCase()}·${l.size_mb}MB] ${l.name}</option>`
+  ).join('');
+}
+
+async function runABTest() {
+  const prompt = document.getElementById('benchPromptIn').value.trim();
+  const profile_id = document.getElementById('benchProfileSel').value;
+  const loraPath = document.getElementById('benchLoraSel').value;
+  const weight = parseFloat(document.getElementById('benchWeightIn').value || '0.85');
+  const steps = parseInt(document.getElementById('benchStepsIn').value || '4', 10);
+  if (!prompt) { window.alert('Enter a test prompt first.'); return; }
+
+  const btn = document.getElementById('btnRunAB');
+  const st = document.getElementById('benchStatusPill');
+  btn.disabled = true;
+  st.textContent = 'RENDERING A (BASE)...';
+  try {
+    const resA = await fetch('/api/imagine', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, profile_id, steps, use_rf_seed: true, loras: [] }),
+    });
+    const dA = await resA.json();
+    if (!resA.ok) throw new Error(dA.error || 'Base render failed');
+    document.getElementById('abImgA').src = dA.image_data_url;
+    document.getElementById('abMetaA').textContent = `Seed ${dA.seed} · ${(dA.elapsed_ms/1000).toFixed(1)}s · ${dA.execution_mode}`;
+
+    st.textContent = 'RENDERING B (WITH LORA)...';
+    const resB = await fetch('/api/imagine', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt, profile_id, steps, use_rf_seed: false, manual_seed: dA.seed,
+        loras: loraPath ? [{ path: loraPath, multiplier: weight }] : [],
+      }),
+    });
+    const dB = await resB.json();
+    if (!resB.ok) throw new Error(dB.error || 'LoRA render failed');
+    document.getElementById('abImgB').src = dB.image_data_url;
+    document.getElementById('abMetaB').textContent = `Seed ${dB.seed} · ${(dB.elapsed_ms/1000).toFixed(1)}s · ${loraPath}@${weight}`;
+    st.textContent = 'A/B COMPLETE';
+  } catch (err) {
+    st.textContent = 'ERROR: ' + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+bootstrapAddon();
+</script>
+</body>
+</html>

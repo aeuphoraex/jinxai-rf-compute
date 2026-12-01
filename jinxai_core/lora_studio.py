@@ -761,6 +761,10 @@ pause
         device = str(ov.get("device", "auto"))
         if device not in ("auto", "cuda", "cpu"):
             device = "auto"
+        custom_ckpt = str(ov.get("base_checkpoint") or "").strip()
+        if custom_ckpt and not os.path.isfile(custom_ckpt):
+            raise FileNotFoundError(f"Selected custom base checkpoint not found: {custom_ckpt}")
+        chosen_ckpt = custom_ckpt or (DEFAULT_SD15_TRAIN_CKPT if os.path.isfile(DEFAULT_SD15_TRAIN_CKPT) else "")
 
         # Prevent two concurrent local GPU training jobs from colliding on 4 GB VRAM
         for jid, pr in list(self._active_procs.items()):
@@ -833,8 +837,8 @@ pause
                     "--resolution", str(res),
                     "--device", device,
                 ]
-                if os.path.isfile(DEFAULT_SD15_TRAIN_CKPT):
-                    cmd += ["--base-checkpoint", DEFAULT_SD15_TRAIN_CKPT]
+                if chosen_ckpt and os.path.isfile(chosen_ckpt):
+                    cmd += ["--base-checkpoint", chosen_ckpt]
 
                 creationflags = 0
                 if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW"):
