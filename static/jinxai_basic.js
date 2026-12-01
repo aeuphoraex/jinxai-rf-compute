@@ -16,7 +16,16 @@
     engineer: 'standard',
     biobrain: 'think'
   };
+  try {
+    var savedSubs = JSON.parse(localStorage.getItem('jinxai_sub_opts') || '{}');
+    if (savedSubs && typeof savedSubs === 'object') {
+      Object.keys(savedSubs).forEach(function (k) { if (subOption[k] !== undefined) subOption[k] = savedSubs[k]; });
+    }
+  } catch (_) {}
+  function persistSubs() { try { localStorage.setItem('jinxai_sub_opts', JSON.stringify(subOption)); } catch (_) {} }
+
   var activeBrainId = 'jinxai-omnirf-2b';
+  try { activeBrainId = localStorage.getItem('jinxai_active_brain') || activeBrainId; } catch (_) {}
   window.getChatWebMode = function () { return subOption.chat || 'auto'; };
 
   var PLACEHOLDERS = {
@@ -155,19 +164,32 @@
           }
           if (chip.modelId) {
             var prev = activeBrainId;
-            b.disabled = true; b.textContent = 'Switching\u2026';
+            activeBrainId = chip.modelId;
+            renderSubBar();
             try {
               var r = await fetch('/api/profile', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ profile_id: chip.modelId })
+                body: JSON.stringify({ id: chip.modelId, profile_id: chip.modelId })
               });
-              if (r.ok) activeBrainId = chip.modelId;
-              else activeBrainId = prev;
-            } catch (_) { activeBrainId = prev; }
+              var d = await r.json().catch(function () { return {}; });
+              if (r.ok) {
+                activeBrainId = (d.active_profile && d.active_profile.id) || chip.modelId;
+                try { localStorage.setItem('jinxai_active_brain', activeBrainId); } catch (_) {}
+                var psel = el('profileSel');
+                if (psel) psel.value = activeBrainId;
+              } else {
+                activeBrainId = prev;
+                if (typeof appendPacket === 'function') appendPacket('MODEL SWITCH', '[Could not activate ' + chip.label + ': ' + (d.error || 'HTTP ' + r.status) + ']', 'xeno-origin');
+              }
+            } catch (err) {
+              activeBrainId = prev;
+              if (typeof appendPacket === 'function') appendPacket('MODEL SWITCH', '[Error: ' + err.message + ']', 'xeno-origin');
+            }
             renderSubBar();
             return;
           }
           subOption[intent] = chip.id;
+          persistSubs();
           renderSubBar();
         };
         wrap.appendChild(b);
@@ -392,9 +414,20 @@
     window.runVideo(txt || 'slow cinematic drift through a bioluminescent obsidian glass studio');
   };
 
+  function syncActiveBrainFromServer() {
+    fetch('/api/info').then(function (r) { return r.ok ? r.json() : null; }).then(function (info) {
+      if (info && info.active_profile && info.active_profile.id) {
+        activeBrainId = info.active_profile.id;
+        try { localStorage.setItem('jinxai_active_brain', activeBrainId); } catch (_) {}
+        renderSubBar();
+      }
+    }).catch(function () {});
+  }
+
   function install() {
     document.addEventListener('jx-pro-change', renderSubBar);
     renderSubBar();
+    syncActiveBrainFromServer();
     if (typeof window.sendTransmission !== 'function' || window.sendTransmission.__jxIntent) return;
     var original = window.sendTransmission;
     var wrapped = async function () {

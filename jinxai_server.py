@@ -895,20 +895,21 @@ def api_calibrate():
 @app.route("/api/profile", methods=["POST"])
 def api_switch_profile():
     data = request.get_json(force=True, silent=True) or {}
-    pid = str(data.get("id", "")).strip()
+    pid = str(data.get("id") or data.get("profile_id") or "").strip()
     match = next((p for p in discover_llm_profiles() if p["id"] == pid), None) or next(
         (p for p in MODEL_PROFILES if p["id"] == pid), None
     )
     if not match or not os.path.exists(match["model"]):
         return jsonify({"error": f"Model profile '{pid}' not available on disk"}), 400
     try:
-        # Release warm SD VRAM cleanly before swapping to a different Vulkan LLM profile
+        gguf_swapper.acquire("llm", os.path.basename(match["model"]))
         try:
             from sd_rf_pipeline import _warm_sd
             _warm_sd.stop()
         except Exception:
             pass
         daemon.start(profile=match)
+        gguf_swapper.touch("llm", os.path.basename(match["model"]))
         return jsonify({
             "ok": True,
             "active_profile": daemon.profile,
