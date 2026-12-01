@@ -53,9 +53,10 @@ All measurements below were captured live on Windows 10/11 x64 (`Intel Core i5-4
 | Stable Diffusion Vulkan × RT5370 (`sd-cli.exe` on GTX 1050 Ti) | Online by default with **5 one-click presets** (`Turbo 1-Step`, `RF Wave Art img2img`, `LCM 4-Step`, `384 Preview`, `High Detail`); `44.9 s` warm / `84.6 s` cold (`5.04 s` untiled Vulkan VAE decode), hardware RF seed `0x71242f35f803aa31` |
 | Closed-Loop `SD → Qwen2-VL Vision` | Generated `512×512` SD image fed straight into `Qwen2-VL` Vision + `cb_eval` (`51.8 s` ViT + `3.68 tok/s`) |
 
-See full roofline optimization analysis & bottleneck audit:
+See full roofline optimization analysis, bottleneck audit, and Single-EXE / Cloud roadmap:
 - [`docs/TOK_S_OPTIMIZATION_PREDICTIONS.md`](docs/TOK_S_OPTIMIZATION_PREDICTIONS.md)
 - [`docs/SYSTEM_BOTTLENECK_AUDIT.md`](docs/SYSTEM_BOTTLENECK_AUDIT.md)
+- [`docs/SINGLE_EXE_AND_CLOUD_ROADMAP.md`](docs/SINGLE_EXE_AND_CLOUD_ROADMAP.md)
 
 ### Honest Hardware Limits (RT5370 1T1R)
 - **What executes in real physics:** (1) Speed-of-light 3D room multipath wave superposition across ambient 2.4 GHz transmitters, (2) hardware analog logarithmic RSSI detection inside the RT5370 RF front-end ($\text{dBm} = 10\log_{10} P$, converting Beer-Lambert attenuation multiplication into analog log addition), and (3) real physical RF thermal/multipath + microsecond AP TSF timing jitter for entropy extraction.

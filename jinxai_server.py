@@ -361,7 +361,7 @@ def api_info():
     avail = [p for p in MODEL_PROFILES if os.path.exists(p["model"])]
     return jsonify({
         "brand": "JINXAI RF COMPUTE",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "active_profile": daemon.profile,
         "vision_ready": daemon._vision_ready,
         "sd_ready": sd_backend_ready(),

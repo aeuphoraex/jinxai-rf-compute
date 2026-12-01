@@ -10,6 +10,8 @@ __pycache__/
 .venv/
 venv/
 uploads/
+_stitch_import/
 test_sd_*.png
+test_svd_*.png
 .DS_Store
 Thumbs.db

@@ -3,619 +3,1340 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>JINXAI RF COMPUTE</title>
+<title>JINXAI RF COMPUTE // XENO-RF v1.2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Orbitron:wght@400;600;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #070a10;
-    --surface: #0e141f;
-    --surface2: #141d2c;
-    --border: #1f2d43;
-    --text: #ebf2fa;
-    --muted: #8b9eb7;
-    --accent: #38bdf8;
-    --accent2: #818cf8;
-    --green: #22c55e;
-    --mono: 'Cascadia Code', 'Consolas', 'Courier New', monospace;
+    --void: #010309;
+    --deep-obsidian: #030712;
+    --neon-cyan: #00f5ff;
+    --plasma-pink: #ff007f;
+    --xeno-violet: #8b00ff;
+    --biolum-emerald: #00ff88;
+    --amber-flux: #ffaa00;
+    --glass-hull: rgba(4, 12, 28, 0.65);
+    --glass-rim: rgba(0, 245, 255, 0.35);
+    --glass-glow: rgba(0, 245, 255, 0.12);
+    --hud-muted: #5e799f;
+    --font-head: 'Orbitron', 'Segoe UI', -apple-system, sans-serif;
+    --font-ui: 'Chakra Petch', 'Segoe UI', sans-serif;
+    --font-mono: 'Share Tech Mono', 'Cascadia Code', 'Consolas', monospace;
   }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
-  body { display: flex; flex-direction: column; overflow: hidden; }
 
-  /* Header */
-  header {
-    padding: 11px 20px;
-    background: linear-gradient(90deg, #0b111c, #111a2b);
-    border-bottom: 1px solid var(--border);
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-font-smoothing: antialiased; }
+
+  body {
+    background-color: var(--void);
+    color: #e2f1ff;
+    font-family: var(--font-ui);
+    min-height: 100vh;
+    overflow: hidden;
+    position: relative;
+    background-image:
+      radial-gradient(circle at 50% 0%, rgba(139, 0, 255, 0.18) 0%, transparent 60%),
+      radial-gradient(circle at 10% 90%, rgba(0, 245, 255, 0.12) 0%, transparent 50%),
+      radial-gradient(circle at 90% 80%, rgba(255, 0, 127, 0.08) 0%, transparent 45%),
+      linear-gradient(rgba(0, 245, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 245, 255, 0.03) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+  }
+
+  .holo-strata {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    background: repeating-linear-gradient(0deg, rgba(0, 245, 255, 0.015) 0px, rgba(0, 245, 255, 0.015) 1px, transparent 2px, transparent 4px);
+  }
+
+  .cosmic-mesh {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0.35;
+    background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(0,245,255,0.2) 0%, transparent 400px);
+  }
+
+  .app-frame {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    backdrop-filter: blur(12px);
+  }
+
+  /* Master Telemetry Header */
+  header.xeno-header {
+    border-bottom: 1px solid rgba(0, 245, 255, 0.28);
+    background: linear-gradient(180deg, rgba(3, 10, 24, 0.92) 0%, rgba(1, 4, 12, 0.8) 100%);
+    box-shadow: 0 4px 30px rgba(0, 245, 255, 0.08), inset 0 -1px 0 rgba(139, 0, 255, 0.35);
+    padding: 10px 22px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 14px;
     flex-shrink: 0;
+    z-index: 100;
   }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .logo-mark {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    background: linear-gradient(135deg, #0284c7, #6366f1);
+
+  .brand-group { display: flex; align-items: center; gap: 14px; }
+
+  .xeno-orb {
+    width: 42px;
+    height: 42px;
+    position: relative;
     display: grid;
     place-items: center;
-    font-weight: 800;
-    font-size: 14px;
-    color: #fff;
-    letter-spacing: -0.5px;
-    box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
-  }
-  .brand-text h1 {
-    margin: 0;
-    font-size: 15.5px;
-    font-weight: 800;
-    letter-spacing: 0.9px;
-    background: linear-gradient(90deg, #f8fafc, #7dd3fc);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
-  .brand-text .tagline {
-    font-size: 11px;
-    color: var(--muted);
+    background: radial-gradient(circle, rgba(0, 245, 255, 0.35) 0%, rgba(139, 0, 255, 0.2) 70%, transparent 100%);
+    border-radius: 12px;
+    border: 1px solid var(--neon-cyan);
+    box-shadow: 0 0 20px rgba(0, 245, 255, 0.45);
+    overflow: hidden;
+    flex-shrink: 0;
   }
 
-  .header-right {
+  .xeno-orb svg {
+    width: 26px;
+    height: 26px;
+    filter: drop-shadow(0 0 6px var(--neon-cyan));
+    animation: pulseOrb 4s ease-in-out infinite alternate;
+  }
+
+  @keyframes pulseOrb {
+    0% { transform: scale(0.95) rotate(0deg); filter: drop-shadow(0 0 4px var(--neon-cyan)); }
+    100% { transform: scale(1.1) rotate(180deg); filter: drop-shadow(0 0 12px var(--plasma-pink)); }
+  }
+
+  .brand-meta h1 {
+    font-family: var(--font-head);
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    background: linear-gradient(90deg, #ffffff, #7bf7ff 45%, #ff71bd 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
     display: flex;
     align-items: center;
     gap: 10px;
+  }
+
+  .brand-meta .sub-telemetry {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--hud-muted);
+    letter-spacing: 0.8px;
+    display: flex;
+    gap: 14px;
+    margin-top: 2px;
     flex-wrap: wrap;
   }
-  .status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
+
+  .badge-tag {
+    color: var(--neon-cyan);
+    font-weight: bold;
+    text-shadow: 0 0 8px rgba(0,245,255,0.6);
+  }
+
+  .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .synapse-stat-strip {
+    display: flex;
+    gap: 8px;
+    background: rgba(0, 15, 35, 0.6);
+    border: 1px solid rgba(0, 245, 255, 0.2);
+    padding: 5px 12px;
     border-radius: 999px;
+    font-family: var(--font-mono);
     font-size: 11px;
-    font-family: var(--mono);
-    background: #0b1929;
-    border: 1px solid #1c3654;
-    color: #bae6fd;
+    align-items: center;
   }
-  .dot {
-    width: 7px;
-    height: 7px;
+
+  .synapse-dot {
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
-    background: var(--green);
-    box-shadow: 0 0 8px var(--green);
+    background: var(--biolum-emerald);
+    box-shadow: 0 0 10px var(--biolum-emerald);
+    animation: blinkGlow 1.8s infinite;
   }
-  .adv-only-inline { display: none; }
-  body.advanced .adv-only-inline { display: inline-flex; }
 
-  /* Basic / Advanced Mode Switch */
-  .mode-switch {
-    display: inline-flex;
-    background: #090e16;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 2px;
+  @keyframes blinkGlow {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.85); }
   }
-  .mode-btn {
-    border: none;
+
+  .synaptic-mode-pills {
+    display: flex;
+    background: rgba(1, 8, 20, 0.85);
+    padding: 3px;
+    border-radius: 8px;
+    border: 1px solid rgba(0, 245, 255, 0.25);
+    box-shadow: inset 0 0 12px rgba(0,0,0,0.8);
+  }
+
+  .mode-pill {
+    padding: 6px 14px;
+    font-family: var(--font-head);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--hud-muted);
     background: transparent;
-    color: var(--muted);
-    padding: 5px 13px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
+    border: 1px solid transparent;
+    border-radius: 6px;
     cursor: pointer;
-    transition: all 0.15s ease;
-  }
-  .mode-btn.active {
-    background: linear-gradient(90deg, #0284c7, #4f46e5);
-    color: #fff;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    text-decoration: none;
   }
 
-  /* Layout: Basic = clean centered chatbot, Advanced = split pane with RF Physics Deck */
-  .workspace {
+  .mode-pill.active {
+    background: linear-gradient(135deg, rgba(0, 245, 255, 0.25), rgba(139, 0, 255, 0.4));
+    color: #ffffff;
+    box-shadow: 0 0 14px rgba(0, 245, 255, 0.4);
+    border: 1px solid rgba(0, 245, 255, 0.5);
+  }
+
+  /* Basic vs Advanced Layout */
+  .deck-chamber {
+    flex: 1;
     display: grid;
     grid-template-columns: 1fr;
-    flex: 1;
+    gap: 14px;
+    padding: 14px 20px;
     min-height: 0;
-  }
-  body.advanced .workspace {
-    grid-template-columns: 1fr 375px;
-  }
-  @media (max-width: 980px) {
-    body.advanced .workspace { grid-template-columns: 1fr; }
-    .adv-sidebar { display: none !important; }
+    overflow: hidden;
   }
 
-  /* Chat Column */
-  .chat-col {
+  body.mode-basic .deck-chamber {
+    max-width: 960px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  body.mode-basic .adv-deck,
+  body.mode-basic .hologram-viewport,
+  body.mode-basic .adv-only-sub,
+  body.mode-basic .subharmonic-telemetry {
+    display: none !important;
+  }
+
+  body.mode-advanced .deck-chamber {
+    grid-template-columns: 335px 1fr 375px;
+    max-width: none;
+  }
+
+  @media (max-width: 1380px) {
+    body.mode-advanced .deck-chamber {
+      grid-template-columns: 295px 1fr 330px;
+      padding: 10px;
+      gap: 10px;
+    }
+  }
+  @media (max-width: 1060px) {
+    body.mode-advanced .deck-chamber {
+      grid-template-columns: 1fr;
+      overflow-y: auto;
+    }
+  }
+
+  /* Hyperglass Card */
+  .holo-card {
+    background: var(--glass-hull);
+    border: 1px solid var(--glass-rim);
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.6), inset 0 0 18px rgba(0, 245, 255, 0.05);
+    border-radius: 14px;
+    backdrop-filter: blur(16px);
+    position: relative;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     min-height: 0;
+  }
+
+  .holo-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+    opacity: 0.8;
+  }
+
+  .card-header {
+    padding: 11px 15px;
+    border-bottom: 1px solid rgba(0, 245, 255, 0.15);
+    background: linear-gradient(90deg, rgba(0, 245, 255, 0.06), transparent);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .card-title {
+    font-family: var(--font-head);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    color: var(--neon-cyan);
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-title .corner-notch {
+    width: 6px;
+    height: 6px;
+    background: var(--plasma-pink);
+    transform: rotate(45deg);
+    box-shadow: 0 0 6px var(--plasma-pink);
+  }
+
+  .card-scrollable {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .card-scrollable::-webkit-scrollbar,
+  .transmission-logs::-webkit-scrollbar { width: 5px; }
+  .card-scrollable::-webkit-scrollbar-thumb,
+  .transmission-logs::-webkit-scrollbar-thumb { background: rgba(0, 245, 255, 0.25); border-radius: 4px; }
+
+  .param-group {
+    background: rgba(2, 9, 22, 0.7);
+    border: 1px solid rgba(0, 245, 255, 0.12);
+    border-radius: 10px;
+    padding: 10px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+  }
+
+  .param-label-row {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #9ab4d0;
+  }
+
+  .param-val {
+    color: var(--neon-cyan);
+    font-weight: bold;
+    text-shadow: 0 0 6px rgba(0, 245, 255, 0.4);
+  }
+
+  select.xeno-select {
+    width: 100%;
+    background: rgba(1, 8, 22, 0.92);
+    color: #e2f5ff;
+    border: 1px solid rgba(0, 245, 255, 0.3);
+    border-radius: 7px;
+    padding: 6px 9px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    outline: none;
+  }
+  select.xeno-select:focus { border-color: var(--neon-cyan); box-shadow: 0 0 10px rgba(0,245,255,0.25); }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 6px;
+    background: rgba(1, 15, 35, 0.8);
+    border-radius: 4px;
+    border: 1px solid rgba(0, 245, 255, 0.2);
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    background: var(--neon-cyan);
+    border: 2px solid #001224;
+    cursor: pointer;
+    box-shadow: 0 0 10px var(--neon-cyan);
+    transform: rotate(45deg);
+    transition: transform 0.1s ease;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: rotate(45deg) scale(1.2);
+    background: #ffffff;
+    box-shadow: 0 0 14px var(--plasma-pink);
+  }
+
+  /* Gauges */
+  .gauges-quad { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .gauge-node {
+    background: rgba(2, 7, 18, 0.85);
+    border: 1px solid rgba(0, 245, 255, 0.15);
+    border-radius: 10px;
+    padding: 9px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     position: relative;
   }
-  body.advanced .chat-col {
-    border-right: 1px solid var(--border);
+  .gauge-svg { width: 72px; height: 72px; transform: rotate(-90deg); }
+  .gauge-svg circle { fill: none; stroke-width: 6; stroke-linecap: round; }
+  .gauge-bg { stroke: rgba(0, 245, 255, 0.1); }
+  .gauge-prog {
+    stroke: var(--neon-cyan);
+    stroke-dasharray: 188.5;
+    stroke-dashoffset: 60;
+    transition: stroke-dashoffset 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    filter: drop-shadow(0 0 6px var(--neon-cyan));
   }
-  .chat-col.dragover::after {
-    content: "Drop image to attach to JINXAI RF COMPUTE Vision";
+  .gauge-text {
     position: absolute;
-    inset: 14px;
-    border: 2px dashed var(--accent);
+    top: 36px;
+    font-family: var(--font-head);
+    font-size: 11.5px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+  .gauge-lbl {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--hud-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-top: 4px;
+    text-align: center;
+  }
+
+  /* Alien Toggles */
+  .alien-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(1, 10, 26, 0.7);
+    padding: 8px 11px;
+    border-radius: 8px;
+    border: 1px solid rgba(0, 245, 255, 0.12);
+    cursor: pointer;
+    user-select: none;
+  }
+  .alien-toggle-row:hover { border-color: rgba(0, 245, 255, 0.35); background: rgba(0, 245, 255, 0.04); }
+  .toggle-name { font-family: var(--font-ui); font-size: 11.5px; color: #c9e0ff; display: flex; flex-direction: column; }
+  .toggle-name small { font-family: var(--font-mono); font-size: 9.5px; color: var(--hud-muted); }
+  .switch-hull {
+    width: 38px;
+    height: 20px;
+    background: rgba(0, 20, 40, 0.9);
+    border: 1px solid rgba(0, 245, 255, 0.3);
+    border-radius: 999px;
+    position: relative;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+  }
+  .switch-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--hud-muted);
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .alien-toggle-row.active .switch-hull {
+    background: rgba(0, 245, 255, 0.25);
+    border-color: var(--neon-cyan);
+    box-shadow: 0 0 10px rgba(0, 245, 255, 0.4);
+  }
+  .alien-toggle-row.active .switch-thumb {
+    left: 20px;
+    background: var(--neon-cyan);
+    box-shadow: 0 0 8px var(--neon-cyan);
+  }
+
+  /* Center Chamber */
+  .center-chamber {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    position: relative;
+  }
+  .center-chamber.dragover::after {
+    content: "DROP IMAGE TO ATTACH TO JINXAI XENO-RF VISION";
+    position: absolute;
+    inset: 10px;
+    border: 2px dashed var(--neon-cyan);
     border-radius: 14px;
-    background: rgba(8, 20, 36, 0.88);
+    background: rgba(1, 10, 24, 0.9);
     display: grid;
     place-items: center;
-    font-size: 16px;
-    font-weight: 700;
-    color: #7dd3fc;
-    z-index: 20;
+    font-family: var(--font-head);
+    font-size: 15px;
+    letter-spacing: 1.5px;
+    color: var(--neon-cyan);
+    z-index: 40;
     pointer-events: none;
   }
 
-  .messages {
-    flex: 1;
-    overflow-y: auto;
-    padding: 22px 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    align-items: center;
-  }
-  .msg-wrap {
-    width: 100%;
-    max-width: 820px;
-    display: flex;
-    flex-direction: column;
-  }
-  .msg {
-    padding: 12px 16px;
-    border-radius: 14px;
-    line-height: 1.58;
-    font-size: 14.5px;
-    white-space: pre-wrap;
-    word-wrap: break-word;
-    max-width: 88%;
-  }
-  .msg.user {
-    align-self: flex-end;
-    background: #132c4a;
-    border: 1px solid #214a7a;
-    color: #f8fafc;
-  }
-  .msg.assistant {
-    align-self: flex-start;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    width: 100%;
-    max-width: 100%;
-  }
-  .msg .role-lbl {
-    font-size: 10.5px;
-    font-family: var(--mono);
-    color: var(--muted);
-    margin-bottom: 5px;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-  }
-  .msg-images {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-bottom: 8px;
-  }
-  .msg-images img {
-    max-height: 180px;
-    max-width: 240px;
-    border-radius: 8px;
-    border: 1px solid #2c4669;
-    object-fit: cover;
-  }
-  .msg .adv-meta {
-    display: none;
-    margin-top: 9px;
-    padding-top: 7px;
-    border-top: 1px solid #1b283b;
-    font-size: 11px;
-    font-family: var(--mono);
-    color: #7dd3fc;
-  }
-  body.advanced .msg .adv-meta { display: block; }
-
-  .cursor::after {
-    content: "▌";
-    color: var(--accent);
-    animation: blink 0.9s infinite;
-  }
-  @keyframes blink { 50% { opacity: 0; } }
-
-  /* Composer Area */
-  .composer-shell {
-    width: 100%;
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 8px 18px 16px;
+  .hologram-viewport {
+    height: 165px;
+    border-radius: 12px;
+    background: radial-gradient(circle at 50% 50%, rgba(2, 24, 52, 0.8) 0%, rgba(0, 5, 15, 0.95) 100%);
+    border: 1px solid rgba(0, 245, 255, 0.3);
+    position: relative;
+    overflow: hidden;
+    box-shadow: inset 0 0 35px rgba(0, 245, 255, 0.15);
     flex-shrink: 0;
   }
-  .quick-bar {
-    display: flex;
-    gap: 7px;
-    flex-wrap: wrap;
-    margin-bottom: 8px;
+  .hud-reticle-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      radial-gradient(circle at 50% 50%, transparent 70px, rgba(0, 245, 255, 0.05) 71px, transparent 72px),
+      radial-gradient(circle at 50% 50%, transparent 130px, rgba(0, 245, 255, 0.05) 131px, transparent 132px),
+      linear-gradient(rgba(0, 245, 255, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 245, 255, 0.08) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 30px 30px, 30px 30px;
+    background-position: center;
   }
-  .chip {
-    font-size: 11.5px;
-    padding: 4px 11px;
+  canvas#waveCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .viewport-overlay-kpi {
+    position: absolute;
+    top: 9px; left: 12px; right: 12px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--neon-cyan);
+    text-shadow: 0 0 6px var(--neon-cyan);
+  }
+  .vector-target { position: absolute; bottom: 9px; right: 12px; display: flex; gap: 8px; }
+  .hud-tag-btn {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    background: rgba(0, 245, 255, 0.12);
+    border: 1px solid rgba(0, 245, 255, 0.35);
+    color: #e6f9ff;
+    padding: 4px 9px;
+    border-radius: 5px;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+    text-decoration: none;
+  }
+  .hud-tag-btn:hover { background: rgba(0, 245, 255, 0.3); box-shadow: 0 0 10px rgba(0,245,255,0.4); }
+
+  /* Synaptic Conduit Terminal */
+  .terminal-feed-card { flex: 1; min-height: 0; }
+  .transmission-logs {
+    flex: 1;
+    overflow-y: auto;
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .log-packet {
+    border: 1px solid rgba(0, 245, 255, 0.18);
+    background: rgba(2, 8, 20, 0.78);
+    border-radius: 10px;
+    padding: 11px 14px;
+    position: relative;
+  }
+  .log-packet.user-origin {
+    border-color: rgba(139, 0, 255, 0.45);
+    background: rgba(20, 5, 45, 0.62);
+    margin-left: 36px;
+  }
+  .log-packet.xeno-origin {
+    border-color: rgba(0, 245, 255, 0.32);
+    background: rgba(2, 14, 32, 0.78);
+    margin-right: 24px;
+    box-shadow: 0 0 16px rgba(0, 245, 255, 0.05);
+  }
+  .log-meta-header {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--hud-muted);
+    margin-bottom: 6px;
+    letter-spacing: 0.9px;
+  }
+  .origin-tag { font-family: var(--font-head); font-weight: 700; }
+  .user-origin .origin-tag { color: var(--plasma-pink); }
+  .xeno-origin .origin-tag { color: var(--neon-cyan); }
+  .packet-content {
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.55;
+    color: #e6f4ff;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .cursor::after { content: "▌"; color: var(--neon-cyan); animation: blinkGlow 0.8s infinite; }
+
+  .packet-images { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0 4px; }
+  .packet-images img {
+    max-height: 320px;
+    max-width: 320px;
+    border-radius: 8px;
+    border: 1px solid rgba(0, 245, 255, 0.4);
+    box-shadow: 0 0 16px rgba(0, 245, 255, 0.15);
+    object-fit: cover;
+  }
+  .packet-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+  .subharmonic-telemetry {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(0, 245, 255, 0.18);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: #7dd3fc;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  /* Command Deck */
+  .command-deck {
+    padding: 12px 14px;
+    background: rgba(3, 9, 22, 0.88);
+    border-top: 1px solid rgba(0, 245, 255, 0.25);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    flex-shrink: 0;
+  }
+  .quick-macro-strip {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    align-items: center;
+    padding-bottom: 2px;
+  }
+  .quick-macro-strip::-webkit-scrollbar { height: 3px; }
+  .quick-macro-strip::-webkit-scrollbar-thumb { background: rgba(0,245,255,0.3); }
+
+  .macro-chip {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    white-space: nowrap;
+    background: rgba(0, 245, 255, 0.07);
+    border: 1px solid rgba(0, 245, 255, 0.25);
+    color: #bae6fd;
+    padding: 4px 10px;
     border-radius: 999px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: #cbd5e1;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .macro-chip:hover {
+    background: rgba(0, 245, 255, 0.22);
+    border-color: var(--neon-cyan);
+    color: #ffffff;
+    box-shadow: 0 0 10px rgba(0,245,255,0.4);
+  }
+  .macro-select {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    background: rgba(139, 0, 255, 0.18);
+    border: 1px solid rgba(255, 0, 127, 0.45);
+    color: #f5d0fe;
+    padding: 4px 9px;
+    border-radius: 999px;
+    outline: none;
     cursor: pointer;
   }
-  .chip:hover { border-color: var(--accent); color: #fff; }
 
-  .pending-imgs {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-bottom: 8px;
-  }
+  .pending-imgs { display: flex; gap: 8px; flex-wrap: wrap; }
   .thumb {
     position: relative;
-    width: 68px;
-    height: 68px;
+    width: 60px;
+    height: 60px;
     border-radius: 8px;
     overflow: hidden;
-    border: 1px solid #38bdf8;
+    border: 1px solid var(--neon-cyan);
+    box-shadow: 0 0 10px rgba(0,245,255,0.3);
   }
   .thumb img { width: 100%; height: 100%; object-fit: cover; }
   .thumb button {
     position: absolute;
-    top: 2px;
-    right: 2px;
-    width: 18px;
-    height: 18px;
-    padding: 0;
+    top: 2px; right: 2px;
+    width: 17px; height: 17px;
     border-radius: 50%;
     border: none;
-    background: rgba(0, 0, 0, 0.78);
+    background: rgba(0, 0, 0, 0.8);
     color: #fff;
     font-size: 11px;
     cursor: pointer;
-    line-height: 18px;
+    line-height: 17px;
   }
 
-  .composer {
-    display: flex;
-    gap: 8px;
-    align-items: flex-end;
-    background: var(--surface);
-    border: 1px solid #283a55;
-    border-radius: 14px;
-    padding: 8px 10px;
-  }
-  .composer:focus-within { border-color: var(--accent); }
-  textarea {
+  .command-input-row { display: flex; gap: 8px; align-items: center; }
+  .command-lens {
     flex: 1;
-    resize: none;
-    background: transparent;
-    color: #f8fafc;
-    border: none;
-    padding: 6px 4px;
-    font-family: inherit;
-    font-size: 14.5px;
-    min-height: 36px;
-    max-height: 150px;
-    outline: none;
-  }
-  .icon-btn {
-    background: var(--surface2);
-    color: #cbd5e1;
-    border: 1px solid var(--border);
-    border-radius: 9px;
-    height: 38px;
-    padding: 0 12px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    display: inline-flex;
+    background: rgba(1, 6, 16, 0.92);
+    border: 1px solid rgba(0, 245, 255, 0.35);
+    border-radius: 10px;
+    padding: 8px 12px;
+    display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+    box-shadow: inset 0 0 15px rgba(0,0,0,0.8);
+  }
+  .command-lens:focus-within {
+    border-color: var(--neon-cyan);
+    box-shadow: 0 0 15px rgba(0, 245, 255, 0.3), inset 0 0 10px rgba(0, 245, 255, 0.1);
+  }
+  .terminal-prompt-char { font-family: var(--font-mono); color: var(--neon-cyan); font-weight: 900; }
+  .command-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #ffffff;
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+  .command-input::placeholder { color: #4b6688; }
+
+  .lens-btn {
+    background: rgba(0, 245, 255, 0.1);
+    border: 1px solid rgba(0, 245, 255, 0.3);
+    color: #7dd3fc;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
     white-space: nowrap;
   }
-  .icon-btn:hover { border-color: var(--accent); color: #fff; }
-  .send-btn {
-    background: linear-gradient(90deg, #0284c7, #4f46e5);
-    color: #fff;
+  .lens-btn:hover { background: rgba(0, 245, 255, 0.25); color: #ffffff; box-shadow: 0 0 10px rgba(0,245,255,0.4); }
+  .lens-btn.pink { border-color: rgba(255, 0, 127, 0.45); color: #fbcfe8; background: rgba(255, 0, 127, 0.12); }
+  .lens-btn.pink:hover { background: rgba(255, 0, 127, 0.3); color: #fff; }
+  .lens-btn:disabled, .transmit-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .transmit-btn {
+    background: linear-gradient(135deg, #00f5ff 0%, #8b00ff 100%);
     border: none;
-    border-radius: 9px;
-    height: 38px;
-    padding: 0 18px;
-    font-weight: 700;
-    font-size: 13px;
-    cursor: pointer;
-  }
-  .send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-  /* Advanced Mode Sidebar */
-  .adv-sidebar {
-    display: none;
-    background: #0a0f18;
-    overflow-y: auto;
-    padding: 14px;
-    flex-direction: column;
-    gap: 12px;
-  }
-  body.advanced .adv-sidebar { display: flex; }
-
-  .box {
-    background: var(--surface);
-    border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 11px 12px;
+    padding: 10px 18px;
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: 11.5px;
+    letter-spacing: 1.4px;
+    color: #ffffff;
+    cursor: pointer;
+    box-shadow: 0 0 20px rgba(0, 245, 255, 0.38);
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .transmit-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 0 28px rgba(255, 0, 127, 0.6); }
+
+  /* Right Deck: RF Lattice + Equalizer + Emitters */
+  .matrix-lattice-hull {
+    background: rgba(1, 7, 18, 0.9);
+    border: 1px solid rgba(0, 245, 255, 0.2);
+    border-radius: 10px;
+    padding: 9px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
   }
-  .box h3 {
-    margin: 0;
-    font-size: 11.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-    color: #93c5fd;
+  .lattice-3x3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .lattice-node {
+    background: rgba(3, 16, 38, 0.7);
+    border: 1px solid rgba(0, 245, 255, 0.2);
+    border-radius: 6px;
+    padding: 5px 4px;
+    text-align: center;
+    font-family: var(--font-mono);
+    position: relative;
+    overflow: hidden;
+  }
+  .lattice-node .node-id { font-size: 9px; color: var(--hud-muted); }
+  .lattice-node .node-val { font-size: 11px; font-weight: 700; color: var(--neon-cyan); margin-top: 2px; }
+  .lattice-node::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0;
+    height: 2px;
+    width: var(--sig-w, 20%);
+    background: var(--biolum-emerald);
+    box-shadow: 0 0 4px var(--biolum-emerald);
+  }
+
+  .emitter-stream { display: flex; flex-direction: column; gap: 5px; max-height: 155px; overflow-y: auto; }
+  .emitter-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(2, 10, 24, 0.8);
+    border: 1px solid rgba(0, 245, 255, 0.15);
+    border-radius: 6px;
+    padding: 5px 9px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+  .ch-badge { background: rgba(0, 245, 255, 0.15); color: var(--neon-cyan); padding: 2px 6px; border-radius: 4px; font-weight: 700; }
+  .rssi-val { color: var(--biolum-emerald); font-weight: bold; text-shadow: 0 0 6px rgba(0,255,136,0.4); }
+
+  .spectrum-equalizer {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 46px;
+    padding: 6px 8px;
+    background: rgba(0, 8, 20, 0.7);
+    border-radius: 6px;
+    border: 1px solid rgba(0, 245, 255, 0.15);
+  }
+  .eq-bar {
+    flex: 1;
+    background: linear-gradient(0deg, var(--neon-cyan) 0%, var(--plasma-pink) 100%);
+    border-radius: 2px;
+    height: 10%;
+    transition: height 0.35s ease;
+    box-shadow: 0 0 6px rgba(0, 245, 255, 0.3);
+  }
+
+  /* Telemetry Footer */
+  footer.hud-footer {
+    border-top: 1px solid rgba(0, 245, 255, 0.2);
+    background: rgba(1, 4, 10, 0.95);
+    padding: 6px 22px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--hud-muted);
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-shrink: 0;
+    z-index: 50;
   }
-  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .kpi { background: var(--surface2); border: 1px solid #1d2b40; border-radius: 6px; padding: 6px 8px; }
-  .kpi .k { font-size: 9.5px; color: var(--muted); text-transform: uppercase; }
-  .kpi .v { font-size: 14px; font-weight: 700; font-family: var(--mono); color: #f8fafc; margin-top: 1px; }
+  .footer-metrics { display: flex; gap: 18px; flex-wrap: wrap; }
+  .metric-token b { color: #bae6fd; }
 
-  .h-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-family: var(--mono); font-size: 11px; }
-  .h-cell { background: #080d14; border: 1px solid #1f2e45; border-radius: 4px; padding: 4px; text-align: center; }
-  .em-list { font-family: var(--mono); font-size: 11px; display: flex; flex-direction: column; gap: 4px; max-height: 135px; overflow-y: auto; }
-  .em-row { display: flex; justify-content: space-between; padding: 3px 6px; background: #0b111b; border-radius: 4px; }
-
-  .slider-row { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; }
-  .slider-head { display: flex; justify-content: space-between; font-family: var(--mono); color: #cbd5e1; }
-  input[type="range"] { width: 100%; accent-color: var(--accent); }
-  select {
-    width: 100%;
-    background: #080d14;
-    color: #f1f5f9;
-    border: 1px solid #2b3c56;
-    border-radius: 6px;
-    padding: 6px 8px;
-    font-family: var(--mono);
-    font-size: 11.5px;
-  }
-  .check-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1; cursor: pointer; }
-  .small-btn {
-    background: var(--surface2);
-    color: #e2e8f0;
-    border: 1px solid #334155;
-    border-radius: 6px;
-    padding: 3px 8px;
-    font-size: 10.5px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .small-btn:hover { border-color: var(--accent); }
+  .cyber-corner { position: absolute; width: 6px; height: 6px; border-color: var(--neon-cyan); pointer-events: none; }
+  .cc-tl { top: 0; left: 0; border-top: 1px solid; border-left: 1px solid; }
+  .cc-tr { top: 0; right: 0; border-top: 1px solid; border-right: 1px solid; }
+  .cc-bl { bottom: 0; left: 0; border-bottom: 1px solid; border-left: 1px solid; }
+  .cc-br { bottom: 0; right: 0; border-bottom: 1px solid; border-right: 1px solid; }
 </style>
 </head>
-<body>
-<header>
-  <div class="brand">
-    <div class="logo-mark">JX</div>
-    <div class="brand-text">
-      <h1>JINXAI RF COMPUTE</h1>
-      <div class="tagline" id="tagline">Multimodal Local AI &middot; Powered by llama.cpp &times; RT5370 RF Physics</div>
-    </div>
-  </div>
+<body class="mode-basic">
 
-  <div class="header-right">
-    <span class="status-pill" id="basicStatus"><span class="dot"></span><span id="basicStatusTxt">RF0 + Vision Ready</span></span>
-    <span class="status-pill adv-only-inline" id="advSweepPill">SWEEP #0 &middot; -- dBm</span>
-    <span class="status-pill adv-only-inline" style="border-color:#166534;color:#86efac;background:#052e16">ETH SAFE</span>
+<div class="holo-strata"></div>
+<div class="cosmic-mesh" id="cosmicMesh"></div>
 
-    <div class="mode-switch" role="group" aria-label="Interface Mode">
-      <button class="mode-btn active" id="btnBasic" onclick="setMode('basic')">Basic</button>
-      <button class="mode-btn" id="btnAdv" onclick="setMode('advanced')">Advanced</button>
-    </div>
-  </div>
-</header>
-
-<div class="workspace">
-  <!-- Main Chat Pane -->
-  <section class="chat-col" id="chatCol">
-    <div class="messages" id="messages">
-      <div class="msg-wrap">
-        <div class="msg assistant">
-          <div class="role-lbl">JINXAI RF COMPUTE</div>
-          Welcome to <strong>JINXAI RF COMPUTE</strong>! Ask anything or attach an image (click <strong>+ Image</strong>, drag &amp; drop, or paste with <code>Ctrl+V</code>) to chat with the local Vision-Language model.
-          Switch to <strong>Advanced</strong> mode in the top right anytime to inspect live TP-Link RT5370 RF room-scattering matrices, SVD eigenmodes, and real-time <code>llama.cpp</code> coupling controls.
+<div class="app-frame">
+  <!-- Master Telemetry Header -->
+  <header class="xeno-header">
+    <div class="brand-group">
+      <div class="xeno-orb">
+        <svg viewBox="0 0 100 100" fill="none">
+          <polygon points="50,5 90,25 90,75 50,95 10,75 10,25" stroke="#00f5ff" stroke-width="4" fill="rgba(0, 245, 255, 0.1)"/>
+          <circle cx="50" cy="50" r="18" stroke="#ff007f" stroke-width="3" fill="none"/>
+          <line x1="50" y1="5" x2="50" y2="95" stroke="#8b00ff" stroke-width="2" stroke-dasharray="4 2"/>
+          <line x1="10" y1="50" x2="90" y2="50" stroke="#8b00ff" stroke-width="2" stroke-dasharray="4 2"/>
+        </svg>
+      </div>
+      <div class="brand-meta">
+        <h1>JINXAI RF COMPUTE <span style="font-size:11px;color:var(--plasma-pink)">XENO-RF v1.2</span></h1>
+        <div class="sub-telemetry">
+          <span>HOST: <b class="badge-tag">RT5370 (Wi-Fi 2)</b></span>
+          <span class="adv-only-sub">RESIDUAL: <b class="badge-tag" id="headAlpha">&alpha;<sub>RF</sub> 0.015</b></span>
+          <span class="adv-only-sub">ETH: <b class="badge-tag" style="color:var(--biolum-emerald)">UNTOUCHED</b></span>
         </div>
       </div>
     </div>
 
-    <div class="composer-shell">
-      <div class="quick-bar">
-        <select id="basicPresetSelect" onchange="applySdPreset(this.value)" title="Stable Diffusion Preset" style="width:auto;padding:4px 9px;border-radius:999px;font-size:11.5px;border-color:#0284c7;background:#0a1c30;color:#bae6fd"></select>
-        <button class="chip" onclick="useImagine('cyberpunk laboratory oscilloscope visualizing golden 2.4 GHz radio waves in 3D space, cinematic lighting')">Generate RF art</button>
-        <button class="chip" onclick="usePrompt('Describe what you see in the attached image in clear detail.')">Analyze image</button>
-        <button class="chip" onclick="usePrompt('Summarize my room\'s live RT5370 RF scattering field right now.')">Read room RF field</button>
-        <button class="chip" onclick="clearChat()">New Chat</button>
+    <div class="header-actions">
+      <div class="synapse-stat-strip">
+        <span class="synapse-dot"></span>
+        <span id="headStatus">RF0 + VISION + SD</span>
+        <span class="adv-only-sub" style="color:var(--hud-muted)">|</span>
+        <span class="adv-only-sub">ENTROPY: <b id="headEntropy">-- bits</b></span>
       </div>
 
-      <div class="pending-imgs" id="pendingImgs"></div>
-
-      <div class="composer">
-        <input type="file" id="fileInput" accept="image/*" multiple style="display:none" onchange="handleFiles(this.files)" />
-        <button class="icon-btn" title="Attach image for VL model" onclick="document.getElementById('fileInput').click()">+ Image</button>
-        <button class="icon-btn" id="imagineBtn" title="Generate image with Stable Diffusion x RT5370 (or type /imagine ...)" onclick="triggerImagineFromInput()">Imagine</button>
-        <textarea id="promptInput" rows="1" placeholder="Message JINXAI RF COMPUTE, attach an image, or type /imagine <prompt>..."></textarea>
-        <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
+      <div class="synaptic-mode-pills">
+        <button class="mode-pill active" id="pillBasic" onclick="setUIMode('basic')">BASIC</button>
+        <button class="mode-pill" id="pillAdv" onclick="setUIMode('advanced')">ADVANCED</button>
+        <a class="mode-pill" href="http://127.0.0.1:8911" target="_blank" title="Open Standalone RF Lab">RF LAB &nearr;</a>
       </div>
     </div>
-  </section>
+  </header>
 
-  <!-- Advanced Mode Engineering & RF Physics Sidebar -->
-  <aside class="adv-sidebar">
-    <div class="box">
-      <h3>
-        <span>TP-Link RT5370 Live RF0</span>
-        <button class="small-btn" onclick="calibrateRF()">Calibrate P0</button>
-      </h3>
-      <div class="kpis">
-        <div class="kpi"><div class="k">Live Emitters</div><div class="v" id="kEmit">--</div></div>
-        <div class="kpi"><div class="k">Peak Log-Amp</div><div class="v" id="kPeak">-- dBm</div></div>
-        <div class="kpi"><div class="k">Room ||&Delta;H||</div><div class="v" id="kPert">-- dB</div></div>
-        <div class="kpi"><div class="k">SVD Entropy</div><div class="v" id="kEnt">-- bits</div></div>
+  <!-- Main Tri-Deck Chamber -->
+  <main class="deck-chamber">
+
+    <!-- LEFT DECK: Latent Bio-Synapse Config (Advanced Mode) -->
+    <aside class="holo-card adv-deck">
+      <div class="cyber-corner cc-tl"></div><div class="cyber-corner cc-tr"></div>
+      <div class="cyber-corner cc-bl"></div><div class="cyber-corner cc-br"></div>
+
+      <div class="card-header">
+        <div class="card-title"><div class="corner-notch"></div>LATENT BIO-SYNAPSE CONFIG</div>
+        <span style="font-family:var(--font-mono);font-size:10px;color:var(--biolum-emerald)" id="visionBadge">VISION ON</span>
       </div>
-      <div style="font-size:10px;color:var(--muted);font-family:var(--mono)">Live 3&times;3 H<sub>band</sub>(t) (Ch 1 / Ch 6 / Ch 11):</div>
-      <div class="h-grid" id="hGrid"></div>
-      <div style="font-size:10px;color:var(--muted);font-family:var(--mono)">Top Active 2.4 GHz Transmitters:</div>
-      <div class="em-list" id="emList"></div>
+
+      <div class="card-scrollable">
+        <!-- Live Circular Arc HUD Gauges -->
+        <div class="gauges-quad">
+          <div class="gauge-node">
+            <svg class="gauge-svg" viewBox="0 0 74 74">
+              <circle class="gauge-bg" cx="37" cy="37" r="30"/>
+              <circle class="gauge-prog" id="gEntropy" cx="37" cy="37" r="30" style="stroke:var(--neon-cyan);stroke-dashoffset:90;"/>
+            </svg>
+            <div class="gauge-text" id="gEntropyTxt">-- b</div>
+            <div class="gauge-lbl">SVD Entropy</div>
+          </div>
+
+          <div class="gauge-node">
+            <svg class="gauge-svg" viewBox="0 0 74 74">
+              <circle class="gauge-bg" cx="37" cy="37" r="30"/>
+              <circle class="gauge-prog" id="gFlux" cx="37" cy="37" r="30" style="stroke:var(--plasma-pink);stroke-dashoffset:55;"/>
+            </svg>
+            <div class="gauge-text" id="gFluxTxt">--dB</div>
+            <div class="gauge-lbl">RF Log-Amp</div>
+          </div>
+        </div>
+
+        <!-- Hot VL Model Selector -->
+        <div class="param-group">
+          <div class="param-label-row">
+            <span>LLAMA.CPP + MMPROJ MODEL</span>
+            <span class="param-val">HOT RAM</span>
+          </div>
+          <select class="xeno-select" id="profileSelect" onchange="switchProfile()"></select>
+        </div>
+
+        <!-- Real Wired Hyper-Sliders -->
+        <div class="param-group">
+          <div class="param-label-row">
+            <span>cb_eval RESIDUAL &alpha;<sub>RF</sub></span>
+            <span class="param-val" id="valAlpha">0.015</span>
+          </div>
+          <input type="range" id="slAlpha" min="0.000" max="0.060" step="0.005" value="0.015" oninput="syncSliders()"/>
+        </div>
+
+        <div class="param-group">
+          <div class="param-label-row">
+            <span>NONLINEAR LOG-RSSI &beta;<sub>log</sub></span>
+            <span class="param-val" id="valBeta">0.020</span>
+          </div>
+          <input type="range" id="slBeta" min="0.000" max="0.150" step="0.005" value="0.020" oninput="syncSliders()"/>
+        </div>
+
+        <div class="param-group">
+          <div class="param-label-row">
+            <span>AXONAL DEVIATION T<sub>0</sub></span>
+            <span class="param-val" id="valTemp">0.70</span>
+          </div>
+          <input type="range" id="slTemp" min="0.05" max="1.50" step="0.05" value="0.70" oninput="syncSliders()"/>
+        </div>
+
+        <div class="param-group">
+          <div class="param-label-row">
+            <span>MULTIPATH COUPLING ENTROPY</span>
+            <span class="param-val" id="valEntC">0.15</span>
+          </div>
+          <input type="range" id="slEntC" min="0.00" max="0.50" step="0.05" value="0.15" oninput="syncSliders()"/>
+        </div>
+
+        <div class="param-group">
+          <div class="param-label-row">
+            <span>PERTURBATION COUPLING / TOKENS</span>
+            <span class="param-val" id="valPertC">0.10 &middot; 224t</span>
+          </div>
+          <input type="range" id="slPertC" min="0.00" max="0.50" step="0.05" value="0.10" oninput="syncSliders()"/>
+          <input type="range" id="slMaxTok" min="32" max="512" step="32" value="224" oninput="syncSliders()"/>
+        </div>
+
+        <!-- Real Wired Alien Hardware Toggles -->
+        <div class="alien-toggle-row active" id="togRfRng" onclick="toggleAlienSwitch(this)">
+          <div class="toggle-name">
+            <span>RT5370 PHYSICAL RNG SEEDING</span>
+            <small>Live 2.4GHz thermal+TSF entropy pool</small>
+          </div>
+          <div class="switch-hull"><div class="switch-thumb"></div></div>
+        </div>
+
+        <div class="alien-toggle-row active" id="togCbEval" onclick="toggleAlienSwitch(this)">
+          <div class="toggle-name">
+            <span>SPATIAL SVD cb_eval HOOK</span>
+            <small>Injects P&middot;H<sub>band</sub>&middot;P<sup>T</sup> into llama_decode()</small>
+          </div>
+          <div class="switch-hull"><div class="switch-thumb"></div></div>
+        </div>
+
+        <div class="alien-toggle-row active" id="togRfCtx" onclick="toggleAlienSwitch(this)">
+          <div class="toggle-name">
+            <span>LIVE RF TELEMETRY GROUNDING</span>
+            <small>Feeds room dBm &amp; SVD into prompt</small>
+          </div>
+          <div class="switch-hull"><div class="switch-thumb"></div></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER CHAMBER: Live Hologram Wave + Synaptic Conduit Chatbot -->
+    <section class="center-chamber" id="centerChamber">
+
+      <!-- Live 2.4 GHz Polar Harmonic Wave Canvas (Advanced Mode) -->
+      <div class="hologram-viewport">
+        <canvas id="waveCanvas"></canvas>
+        <div class="hud-reticle-grid"></div>
+        <div class="viewport-overlay-kpi">
+          <span>POLAR HARMONIC: <b style="color:#fff">2.412 &ndash; 2.462 GHz (Ch 1 / 6 / 11)</b></span>
+          <span>ROOM ||&Delta;H||: <b id="wavePerturb" style="color:var(--biolum-emerald)">0.00 dB</b></span>
+        </div>
+        <div class="vector-target">
+          <button class="hud-tag-btn" onclick="snapshotRFToLog()">RF SNAPSHOT</button>
+          <button class="hud-tag-btn" onclick="calibrateRF()">RECALIBRATE P0</button>
+        </div>
+      </div>
+
+      <!-- Synaptic Conduit Buffer (Chat + Vision + Stable Diffusion) -->
+      <div class="holo-card terminal-feed-card">
+        <div class="cyber-corner cc-tl"></div><div class="cyber-corner cc-tr"></div>
+        <div class="card-header">
+          <div class="card-title"><div class="corner-notch"></div>SYNAPTIC CONDUIT BUFFER</div>
+          <div style="font-family:var(--font-mono);font-size:10.5px;color:var(--hud-muted)">
+            STREAM: <span id="streamState" style="color:var(--neon-cyan)">ONLINE</span>
+          </div>
+        </div>
+
+        <div class="transmission-logs" id="terminalLogs">
+          <div class="log-packet xeno-origin">
+            <div class="log-meta-header">
+              <span class="origin-tag">JINXAI RF COMPUTE // XENO-RF</span>
+              <span id="bootMeta">RF0 + QWEN2-VL + VULKAN SD ONLINE</span>
+            </div>
+            <div class="packet-content">Neuromorphic RF Core initialized on your TP-Link RT5370 (<code>Wi-Fi 2</code>, Ethernet untouched).
+Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop / <code>Ctrl+V</code>) for native Vision-Language inference, or click <strong>IMAGINE</strong> (or <code>/imagine ...</code>) for Vulkan Stable Diffusion seeded by live 2.4 GHz RF entropy. Toggle <strong>ADVANCED</strong> above for full RF lattice &amp; <code>llama.cpp</code> telemetry.</div>
+            <div class="subharmonic-telemetry" id="bootTelemetry">
+              <span>ENGINE: <b>llama.cpp + ggml-rf + mtmd + sd-cli</b></span>
+              <span>CARRIER: <b>Ch 1 &middot; Ch 6 &middot; Ch 11</b></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Command Input Matrix -->
+        <div class="command-deck">
+          <div class="quick-macro-strip">
+            <select class="macro-select" id="basicPresetSelect" onchange="applySdPreset(this.value)" title="Stable Diffusion Preset"></select>
+            <span class="macro-chip" onclick="useImagine('bioluminescent alien physics laboratory visualizing glowing cyan 2.4 GHz radio waves, hyperdetailed')">&plus; Generate RF Art</span>
+            <span class="macro-chip" onclick="injectMacro('Describe the attached image in crisp detail.')">&plus; Analyze Image</span>
+            <span class="macro-chip" onclick="injectMacro('Summarize my room\'s live RT5370 2.4 GHz RF scattering field right now.')">&plus; Read Room RF</span>
+            <span class="macro-chip" onclick="clearChat()">&plus; Clear Conduit</span>
+          </div>
+
+          <div class="pending-imgs" id="pendingImgs"></div>
+
+          <div class="command-input-row">
+            <input type="file" id="fileInput" accept="image/*" multiple style="display:none" onchange="handleFiles(this.files)" />
+            <div class="command-lens">
+              <span class="terminal-prompt-char">&gt;&gt;</span>
+              <input type="text" class="command-input" id="userInput" placeholder="Transmit prompt, paste image, or /imagine <visual directive>..." onkeydown="handleInputKey(event)"/>
+              <button class="lens-btn" title="Attach image for Qwen2-VL" onclick="document.getElementById('fileInput').click()">+ IMG</button>
+              <button class="lens-btn pink" id="imagineBtn" title="Generate with Vulkan Stable Diffusion x RT5370" onclick="triggerImagineFromInput()">IMAGINE</button>
+            </div>
+            <button class="transmit-btn" id="sendBtn" onclick="sendTransmission()">TRANSMIT</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT DECK: Live RT5370 2.4GHz RF Lattice + Stable Diffusion Vulkan (Advanced Mode) -->
+    <aside class="holo-card adv-deck">
+      <div class="cyber-corner cc-tl"></div><div class="cyber-corner cc-tr"></div>
+      <div class="cyber-corner cc-bl"></div><div class="cyber-corner cc-br"></div>
+
+      <div class="card-header">
+        <div class="card-title"><div class="corner-notch"></div>RT5370 2.4GHz RF LATTICE</div>
+        <span style="font-family:var(--font-mono);font-size:10px;color:var(--neon-cyan)" id="sweepTag">SWEEP #0</span>
+      </div>
+
+      <div class="card-scrollable">
+        <div style="font-size:10px;font-family:var(--font-mono);color:var(--hud-muted);letter-spacing:1px;text-transform:uppercase">
+          Live Channel Spectral Density (Ch 1 &ndash; 13)
+        </div>
+        <div class="spectrum-equalizer" id="spectrumBars"></div>
+
+        <!-- Real Live 3x3 H_band(t) Tensor -->
+        <div class="matrix-lattice-hull">
+          <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:#7dd3fc">
+            <span>3&times;3 H<sub>band</sub>(t) TENSOR</span>
+            <span id="matrixNorm">||H|| = --</span>
+          </div>
+          <div class="lattice-3x3" id="latticeMatrix"></div>
+        </div>
+
+        <!-- Live Detected 2.4 GHz Emitters -->
+        <div style="font-size:10px;font-family:var(--font-mono);color:var(--hud-muted);letter-spacing:1px;text-transform:uppercase">
+          Detected 2.4GHz Emitters (Live RSSI)
+        </div>
+        <div class="emitter-stream" id="emitterStream"></div>
+
+        <!-- Stable Diffusion x Vulkan Control Deck -->
+        <div class="param-group">
+          <div class="param-label-row">
+            <span>STABLE DIFFUSION &times; VULKAN0</span>
+            <span class="param-val" id="sdBadge" style="color:var(--biolum-emerald)">ONLINE</span>
+          </div>
+          <select class="xeno-select" id="advPresetSelect" onchange="applySdPreset(this.value)"></select>
+          <select class="xeno-select" id="sdProfileSelect"></select>
+          <div class="param-label-row" style="margin-top:4px">
+            <span>SD STEPS / RF CFG COUPLE</span>
+            <span class="param-val" id="valSdMeta">1s &middot; 0.00</span>
+          </div>
+          <input type="range" id="slSdSteps" min="1" max="24" step="1" value="1" oninput="syncSliders()"/>
+          <input type="range" id="slSdCfgC" min="0.00" max="0.60" step="0.05" value="0.00" oninput="syncSliders()"/>
+        </div>
+
+        <div class="alien-toggle-row" id="togSdWave" onclick="toggleAlienSwitch(this)">
+          <div class="toggle-name">
+            <span>2.4GHz RF WAVE-FIELD IMG2IMG</span>
+            <small>Seed SD latent from live room interference</small>
+          </div>
+          <div class="switch-hull"><div class="switch-thumb"></div></div>
+        </div>
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- High-Precision Hardware Telemetry Footer -->
+  <footer class="hud-footer">
+    <div class="footer-metrics">
+      <div class="metric-token"><span>HARDWARE:</span> <b>TP-Link RT5370 (Wi-Fi 2, 1T1R)</b></div>
+      <div class="metric-token"><span>GPU:</span> <b>GTX 1050 Ti (Vulkan0)</b></div>
+      <div class="metric-token"><span>SEQLOCK:</span> <b>~52 ns</b></div>
+      <div class="metric-token"><span>ETH:</span> <b style="color:var(--biolum-emerald)">UNTOUCHED</b></div>
     </div>
-
-    <div class="box">
-      <h3>
-        <span>VL Model + mmproj</span>
-        <span id="visionBadge" style="font-family:var(--mono);font-size:10px;color:#86efac">VISION ON</span>
-      </h3>
-      <select id="profileSelect" onchange="switchProfile()"></select>
+    <div>
+      <span>STATUS: <span id="footerStatus" style="color:var(--biolum-emerald);font-weight:bold">JINXAI RF COMPUTE NOMINAL</span></span>
     </div>
-
-    <div class="box">
-      <h3>llama.cpp &times; ggml-rf Coupling</h3>
-
-      <div class="slider-row">
-        <div class="slider-head"><span>cb_eval Residual &alpha;<sub>RF</sub></span><span id="vAlpha">0.015</span></div>
-        <input type="range" id="sAlpha" min="0" max="0.06" step="0.005" value="0.015" oninput="syncSliders()" />
-      </div>
-
-      <div class="slider-row">
-        <div class="slider-head"><span>Log-RSSI Gain &beta;<sub>log</sub></span><span id="vBeta">0.020</span></div>
-        <input type="range" id="sBeta" min="0" max="0.15" step="0.005" value="0.02" oninput="syncSliders()" />
-      </div>
-
-      <div class="slider-row">
-        <div class="slider-head"><span>Base Temperature T<sub>0</sub></span><span id="vTemp">0.70</span></div>
-        <input type="range" id="sTemp" min="0.05" max="1.5" step="0.05" value="0.70" oninput="syncSliders()" />
-      </div>
-
-      <div class="slider-row">
-        <div class="slider-head"><span>Sampler Entropy Coupling</span><span id="vEntC">0.15</span></div>
-        <input type="range" id="sEntC" min="0" max="0.5" step="0.05" value="0.15" oninput="syncSliders()" />
-      </div>
-
-      <div class="slider-row">
-        <div class="slider-head"><span>Sampler Perturb Coupling</span><span id="vPertC">0.10</span></div>
-        <input type="range" id="sPertC" min="0" max="0.5" step="0.05" value="0.10" oninput="syncSliders()" />
-      </div>
-
-      <div class="slider-row">
-        <div class="slider-head"><span>Max Tokens</span><span id="vMaxTok">224</span></div>
-        <input type="range" id="sMaxTok" min="32" max="512" step="32" value="224" oninput="syncSliders()" />
-      </div>
-
-      <label class="check-row"><input type="checkbox" id="cRfCtx" checked /> Ground prompt in live RT5370 telemetry</label>
-      <label class="check-row"><input type="checkbox" id="cRfRng" checked /> Hardware RF multipath RNG sampling</label>
-    </div>
-
-    <!-- Stable Diffusion x RT5370 Control Box -->
-    <div class="box">
-      <h3>
-        <span>Stable Diffusion &times; RF0</span>
-        <span id="sdBadge" style="font-family:var(--mono);font-size:10px;color:#86efac">VULKAN ONLINE</span>
-      </h3>
-      <div style="font-size:10px;color:var(--muted);font-family:var(--mono)">Quick Preset:</div>
-      <select id="advPresetSelect" onchange="applySdPreset(this.value)"></select>
-      <div style="font-size:10px;color:var(--muted);font-family:var(--mono)">Checkpoint:</div>
-      <select id="sdProfileSelect"></select>
-      <div class="slider-row">
-        <div class="slider-head"><span>SD Steps (0 = Profile Default)</span><span id="vSdSteps">Auto</span></div>
-        <input type="range" id="sSdSteps" min="0" max="24" step="1" value="0" oninput="syncSliders()" />
-      </div>
-      <div class="slider-row">
-        <div class="slider-head"><span>RF CFG Coupling</span><span id="vSdCfgC">0.15</span></div>
-        <input type="range" id="sSdCfgC" min="0" max="0.6" step="0.05" value="0.15" oninput="syncSliders()" />
-      </div>
-      <div class="slider-row">
-        <div class="slider-head"><span>RF Wave-Field Strength</span><span id="vSdWaveStr">0.80</span></div>
-        <input type="range" id="sSdWaveStr" min="0.45" max="0.95" step="0.05" value="0.80" oninput="syncSliders()" />
-      </div>
-      <label class="check-row"><input type="checkbox" id="cSdRfSeed" checked /> Physical RT5370 RF entropy noise seed</label>
-      <label class="check-row"><input type="checkbox" id="cSdWaveInit" /> Seed from live 2.4 GHz RF wave-field (img2img)</label>
-    </div>
-  </aside>
+  </footer>
 </div>
 
 <script>
 const history = [];
-const pendingImages = []; // data URLs
+const pendingImages = [];
 let sdPresetsList = [];
 let activePresetId = 'turbo-fast';
-let sdOnlineFlag = false;
+let lastRF = null;
+let visionOnline = false;
+let sdOnline = false;
+let svdOnline = false;
 let busy = false;
 
-function setMode(mode) {
+// Interactive Cosmic Mouse Tracking
+window.addEventListener('mousemove', (e) => {
+  document.documentElement.style.setProperty('--mx', `${(e.clientX / window.innerWidth) * 100}%`);
+  document.documentElement.style.setProperty('--my', `${(e.clientY / window.innerHeight) * 100}%`);
+});
+
+// Build 13 Channel Spectrum Bars (Ch 1 .. Ch 13)
+const eqContainer = document.getElementById('spectrumBars');
+for (let i = 0; i < 13; i++) {
+  const bar = document.createElement('div');
+  bar.className = 'eq-bar';
+  bar.id = `eq-${i}`;
+  bar.title = `Channel ${i + 1}`;
+  eqContainer.appendChild(bar);
+}
+
+// Mode Switch (Basic Default / Advanced Tri-Deck)
+function setUIMode(mode) {
   const isAdv = mode === 'advanced';
-  document.body.classList.toggle('advanced', isAdv);
-  document.getElementById('btnBasic').classList.toggle('active', !isAdv);
-  document.getElementById('btnAdv').classList.toggle('active', isAdv);
-  try { localStorage.setItem('jinxai_rf_mode', mode); } catch (_) {}
+  document.body.classList.toggle('mode-advanced', isAdv);
+  document.body.classList.toggle('mode-basic', !isAdv);
+  document.getElementById('pillBasic').classList.toggle('active', !isAdv);
+  document.getElementById('pillAdv').classList.toggle('active', isAdv);
+  try { localStorage.setItem('jinxai_xeno_mode', mode); } catch (_) {}
+  if (isAdv) setTimeout(resizeCanvas, 50);
+}
+
+// Real Live Polar Harmonic Wave Canvas (driven by live RT5370 H_band + SVD entropy!)
+const canvas = document.getElementById('waveCanvas');
+const wctx = canvas.getContext('2d');
+let wavePhase = 0;
+
+function resizeCanvas() {
+  if (!canvas.parentElement) return;
+  const cw = canvas.parentElement.clientWidth;
+  const ch = canvas.parentElement.clientHeight;
+  if (cw > 0 && ch > 0) {
+    canvas.width = cw;
+    canvas.height = ch;
+  }
+}
+window.addEventListener('resize', resizeCanvas);
+
+function drawHoloWaves() {
+  if (document.body.classList.contains('mode-advanced') && canvas.width > 0) {
+    wctx.clearRect(0, 0, canvas.width, canvas.height);
+    const w = canvas.width;
+    const h = canvas.height;
+    const cy = h / 2;
+
+    const hb = (lastRF && lastRF.H_band) ? lastRF.H_band : [[0.8, 0.25, 0.35], [0.6, 0.2, 0.25], [0, 0, 0]];
+    const a1 = Math.max(0.18, Math.min(1.4, Number(hb[0][0] || 0.5)));
+    const a2 = Math.max(0.15, Math.min(1.4, Number(hb[0][1] || 0.25) + 0.25));
+    const a3 = Math.max(0.15, Math.min(1.4, Number(hb[0][2] || 0.3) + 0.2));
+    const ent = Number((lastRF && lastRF.spectral_entropy_bits) || 0.6);
+
+    // Ch 1 Cyan Carrier
+    wctx.beginPath();
+    wctx.lineWidth = 2.4;
+    wctx.strokeStyle = 'rgba(0, 245, 255, 0.9)';
+    wctx.shadowColor = '#00f5ff';
+    wctx.shadowBlur = 10;
+    for (let x = 0; x < w; x += 2) {
+      const y = cy + Math.sin(x * 0.02 + wavePhase) * (28 * a1) * Math.sin(x * 0.005)
+                   + Math.cos(x * 0.035 - wavePhase * 1.4) * (8 + 5 * ent);
+      if (x === 0) wctx.moveTo(x, y); else wctx.lineTo(x, y);
+    }
+    wctx.stroke();
+
+    // Ch 6 Plasma Pink Echo
+    wctx.beginPath();
+    wctx.lineWidth = 1.6;
+    wctx.strokeStyle = 'rgba(255, 0, 127, 0.78)';
+    wctx.shadowColor = '#ff007f';
+    wctx.shadowBlur = 8;
+    for (let x = 0; x < w; x += 2) {
+      const y = cy + Math.cos(x * 0.016 - wavePhase * 0.9) * (26 * a2) * Math.cos(x * 0.004)
+                   + Math.sin(x * 0.042 + wavePhase) * 7;
+      if (x === 0) wctx.moveTo(x, y); else wctx.lineTo(x, y);
+    }
+    wctx.stroke();
+
+    // Ch 11 Emerald Multipath
+    wctx.beginPath();
+    wctx.lineWidth = 1.1;
+    wctx.strokeStyle = 'rgba(0, 255, 136, 0.6)';
+    wctx.shadowBlur = 4;
+    for (let x = 0; x < w; x += 2) {
+      const y = cy + Math.sin(x * 0.011 + wavePhase * 1.8) * (22 * a3) * Math.sin(x * 0.008);
+      if (x === 0) wctx.moveTo(x, y); else wctx.lineTo(x, y);
+    }
+    wctx.stroke();
+
+    wavePhase += 0.038 + 0.015 * Math.min(2.0, ent);
+  }
+  requestAnimationFrame(drawHoloWaves);
+}
+requestAnimationFrame(drawHoloWaves);
+
+function isToggleOn(id) {
+  const el = document.getElementById(id);
+  return el ? el.classList.contains('active') : false;
+}
+function setToggle(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.classList.toggle('active', !!val);
+}
+function toggleAlienSwitch(row) {
+  row.classList.toggle('active');
+  syncSliders();
 }
 
 function syncSliders() {
-  document.getElementById('vAlpha').textContent  = parseFloat(document.getElementById('sAlpha').value).toFixed(3);
-  document.getElementById('vBeta').textContent   = parseFloat(document.getElementById('sBeta').value).toFixed(3);
-  document.getElementById('vTemp').textContent   = parseFloat(document.getElementById('sTemp').value).toFixed(2);
-  document.getElementById('vEntC').textContent   = parseFloat(document.getElementById('sEntC').value).toFixed(2);
-  document.getElementById('vPertC').textContent  = parseFloat(document.getElementById('sPertC').value).toFixed(2);
-  document.getElementById('vMaxTok').textContent = document.getElementById('sMaxTok').value;
-  const sdSt = parseInt(document.getElementById('sSdSteps').value, 10);
-  document.getElementById('vSdSteps').textContent   = sdSt === 0 ? 'Auto' : String(sdSt);
-  document.getElementById('vSdCfgC').textContent    = parseFloat(document.getElementById('sSdCfgC').value).toFixed(2);
-  document.getElementById('vSdWaveStr').textContent = parseFloat(document.getElementById('sSdWaveStr').value).toFixed(2);
+  const a = parseFloat(document.getElementById('slAlpha').value);
+  const b = parseFloat(document.getElementById('slBeta').value);
+  const t = parseFloat(document.getElementById('slTemp').value);
+  const ec = parseFloat(document.getElementById('slEntC').value);
+  const pc = parseFloat(document.getElementById('slPertC').value);
+  const mt = parseInt(document.getElementById('slMaxTok').value, 10);
+  const sdSt = parseInt(document.getElementById('slSdSteps').value, 10);
+  const sdCfg = parseFloat(document.getElementById('slSdCfgC').value);
+
+  document.getElementById('valAlpha').textContent = a.toFixed(3);
+  document.getElementById('headAlpha').innerHTML = `&alpha;<sub>RF</sub> ${isToggleOn('togCbEval') ? a.toFixed(3) : '0.000 (OFF)'}`;
+  document.getElementById('valBeta').textContent  = b.toFixed(3);
+  document.getElementById('valTemp').textContent  = t.toFixed(2);
+  document.getElementById('valEntC').textContent  = ec.toFixed(2);
+  document.getElementById('valPertC').textContent = `${pc.toFixed(2)} · ${mt}t`;
+  document.getElementById('valSdMeta').textContent = `${sdSt}s · ${sdCfg.toFixed(2)}`;
 }
 
 function renderRF(rf, visionReady) {
   if (typeof visionReady === 'boolean') {
+    visionOnline = visionReady;
     document.getElementById('visionBadge').textContent = visionReady ? 'VISION ON' : 'TEXT ONLY';
-    const parts = ['RF0'];
-    if (visionReady) parts.push('Vision');
-    if (sdOnlineFlag) parts.push('SD');
-    document.getElementById('basicStatusTxt').textContent = parts.join(' + ') + ' Online';
   }
+  const caps = ['RF0'];
+  if (visionOnline) caps.push('VISION');
+  if (sdOnline) caps.push('SD');
+  if (svdOnline) caps.push('SVD');
+  document.getElementById('headStatus').textContent = caps.join(' + ');
+
   if (!rf || !rf.hardware_ready) return;
+  lastRF = rf;
 
-  document.getElementById('advSweepPill').textContent =
-    `SWEEP #${rf.sweep_seq} · ${Number(rf.primary_rssi_dbm).toFixed(1)} dBm`;
-  document.getElementById('kEmit').textContent = rf.num_emitters;
-  document.getElementById('kPeak').textContent = `${Number(rf.primary_rssi_dbm).toFixed(1)} dBm`;
-  document.getElementById('kPert').textContent = `${Number(rf.perturbation_l2_db).toFixed(2)} dB`;
-  document.getElementById('kEnt').textContent  = `${Number(rf.spectral_entropy_bits).toFixed(2)} b`;
+  const ent = Number(rf.spectral_entropy_bits || 0);
+  const peak = Number(rf.primary_rssi_dbm || -90);
+  const pert = Number(rf.perturbation_l2_db || 0);
 
+  document.getElementById('headEntropy').textContent = `${ent.toFixed(2)} bits`;
+  document.getElementById('sweepTag').textContent = `SWEEP #${rf.sweep_seq}`;
+  document.getElementById('wavePerturb').textContent = `${pert.toFixed(2)} dB`;
+
+  // Circular Gauges (circumference = 2*pi*30 = 188.5)
+  const entFrac = Math.max(0.05, Math.min(1.0, ent / 2.2));
+  document.getElementById('gEntropy').style.strokeDashoffset = (188.5 * (1 - entFrac)).toFixed(1);
+  document.getElementById('gEntropyTxt').textContent = `${ent.toFixed(2)}b`;
+
+  const rssiFrac = Math.max(0.05, Math.min(1.0, (peak + 95) / 70));
+  document.getElementById('gFlux').style.strokeDashoffset = (188.5 * (1 - rssiFrac)).toFixed(1);
+  document.getElementById('gFluxTxt').textContent = `${Math.round(peak)}dB`;
+
+  // Real 13-Channel Spectral Density Bars from live rf.emitters (no random!)
+  const chPower = new Array(13).fill(6);
+  const ems = rf.emitters || [];
+  ems.forEach(e => {
+    const ch = Number(e.channel || 0);
+    if (ch >= 1 && ch <= 13) {
+      const pct = Math.max(12, Math.min(98, ((Number(e.rssi_dbm) + 92) / 62) * 100));
+      chPower[ch - 1] = Math.max(chPower[ch - 1], pct);
+      if (ch - 2 >= 0) chPower[ch - 2] = Math.max(chPower[ch - 2], pct * 0.45);
+      if (ch < 13)     chPower[ch]     = Math.max(chPower[ch], pct * 0.45);
+    }
+  });
+  for (let i = 0; i < 13; i++) {
+    const bar = document.getElementById(`eq-${i}`);
+    if (bar) bar.style.height = `${Math.round(chPower[i])}%`;
+  }
+
+  // Real 3x3 H_band(t) Tensor Lattice
   const hb = rf.H_band || [];
-  const chs = ['Ch1', 'Ch6', 'Ch11'];
-  let html = '';
+  const chLbl = ['Ch1', 'Ch6', 'Ch11'];
+  document.getElementById('matrixNorm').textContent = `||H|| = ${Number(rf.H_band_frobenius || 0).toFixed(3)}`;
+  let mHtml = '';
   hb.forEach((row, r) => {
     row.forEach((v, c) => {
-      html += `<div class="h-cell"><div style="font-size:9px;color:#64748b">H${r}${c} ${chs[c]}</div>${Number(v).toFixed(4)}</div>`;
+      const magPct = Math.max(5, Math.min(100, Math.abs(Number(v)) * 80));
+      mHtml += `<div class="lattice-node" style="--sig-w:${magPct.toFixed(0)}%"><div class="node-id">H${r}${c} ${chLbl[c]}</div><div class="node-val">${Number(v).toFixed(4)}</div></div>`;
     });
   });
-  document.getElementById('hGrid').innerHTML = html;
+  document.getElementById('latticeMatrix').innerHTML = mHtml;
 
-  const ems = rf.emitters || [];
-  document.getElementById('emList').innerHTML = ems.slice(0, 6).map(e =>
-    `<div class="em-row"><span>Ch${e.channel} ${(e.ssid === '<hidden>' ? e.bssid.slice(-8) : e.ssid).slice(0, 18)}</span><strong>${e.rssi_dbm} dBm</strong></div>`
-  ).join('');
+  // Real Detected Emitters List
+  document.getElementById('emitterStream').innerHTML = ems.slice(0, 7).map(e => {
+    const name = (e.ssid === '<hidden>' ? e.bssid.slice(-8) : e.ssid).slice(0, 17);
+    return `<div class="emitter-card"><div><span class="ch-badge">Ch ${e.channel}</span> <span style="color:#fff;margin-left:6px">${name}</span></div><div class="rssi-val">${e.rssi_dbm} dBm</div></div>`;
+  }).join('');
 }
 
 function applySdPreset(presetId) {
@@ -625,11 +1346,9 @@ function applySdPreset(presetId) {
   document.getElementById('basicPresetSelect').value = pr.id;
   document.getElementById('advPresetSelect').value = pr.id;
   document.getElementById('sdProfileSelect').value = pr.profile_id;
-  document.getElementById('sSdSteps').value = pr.steps;
-  document.getElementById('sSdCfgC').value = pr.rf_cfg_couple;
-  document.getElementById('sSdWaveStr').value = pr.rf_wave_strength;
-  document.getElementById('cSdRfSeed').checked = !!pr.use_rf_seed;
-  document.getElementById('cSdWaveInit').checked = !!pr.use_rf_wave_init;
+  document.getElementById('slSdSteps').value = pr.steps;
+  document.getElementById('slSdCfgC').value = pr.rf_cfg_couple;
+  setToggle('togSdWave', !!pr.use_rf_wave_init);
   syncSliders();
 }
 
@@ -637,22 +1356,20 @@ async function loadInfo() {
   const res = await fetch('/api/info');
   const data = await res.json();
   const sel = document.getElementById('profileSelect');
-  sel.innerHTML = (data.available_profiles || []).map(p =>
-    `<option value="${p.id}">${p.name}</option>`
-  ).join('');
+  sel.innerHTML = (data.available_profiles || []).map(p => `<option value="${p.id}">${p.name}</option>`).join('');
   if (data.active_profile) sel.value = data.active_profile.id;
 
   const sdSel = document.getElementById('sdProfileSelect');
-  sdSel.innerHTML = (data.sd_profiles || []).map(p =>
-    `<option value="${p.id}">${p.name}</option>`
-  ).join('');
+  sdSel.innerHTML = (data.sd_profiles || []).map(p => `<option value="${p.id}">${p.name}</option>`).join('');
 
   sdPresetsList = data.sd_presets || [];
   const opts = sdPresetsList.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
   document.getElementById('basicPresetSelect').innerHTML = opts;
   document.getElementById('advPresetSelect').innerHTML = opts;
-  sdOnlineFlag = !!data.sd_ready;
-  document.getElementById('sdBadge').textContent = data.sd_ready ? 'VULKAN ONLINE' : 'SD OFFLINE';
+
+  sdOnline = !!data.sd_ready;
+  svdOnline = !!data.svd_ready;
+  document.getElementById('sdBadge').textContent = sdOnline ? 'VULKAN ONLINE' : 'SD OFFLINE';
   if (sdPresetsList.length) applySdPreset(sdPresetsList[0].id);
   renderRF(data.rf, data.vision_ready);
 }
@@ -668,7 +1385,20 @@ async function pollRF() {
 async function calibrateRF() {
   const res = await fetch('/api/calibrate', { method: 'POST' });
   const data = await res.json();
-  if (data.rf) renderRF(data.rf);
+  if (data.rf) {
+    renderRF(data.rf);
+    appendPacket('P0 CALIBRATION', `Calibrated RT5370 room baseline P0 at ${Number(data.rf.primary_baseline_dbm).toFixed(1)} dBm across ${data.rf.num_emitters} live transmitters.`, 'xeno-origin');
+  }
+}
+
+async function snapshotRFToLog() {
+  await pollRF();
+  if (!lastRF) return;
+  appendPacket(
+    'RT5370 RF SNAPSHOT',
+    `Sweep #${lastRF.sweep_seq} | ${lastRF.num_emitters} active 2.4 GHz transmitters | Peak ${Number(lastRF.primary_rssi_dbm).toFixed(1)} dBm | ||ΔH||=${Number(lastRF.perturbation_l2_db).toFixed(2)} dB | H_spec=${Number(lastRF.spectral_entropy_bits).toFixed(3)} bits | ||H||_F=${Number(lastRF.H_band_frobenius).toFixed(4)} | Entropy 0x${lastRF.entropy_hex}`,
+    'xeno-origin'
+  );
 }
 
 async function switchProfile() {
@@ -676,7 +1406,7 @@ async function switchProfile() {
   const id = document.getElementById('profileSelect').value;
   busy = true;
   document.getElementById('sendBtn').disabled = true;
-  document.getElementById('tagline').textContent = `Loading model profile "${id}"...`;
+  document.getElementById('streamState').textContent = 'LOADING MODEL...';
   try {
     const res = await fetch('/api/profile', {
       method: 'POST',
@@ -685,124 +1415,97 @@ async function switchProfile() {
     });
     const data = await res.json();
     if (!res.ok) alert(data.error || 'Switch failed');
-    else renderRF(data.rf, data.vision_ready);
+    else {
+      renderRF(data.rf, data.vision_ready);
+      appendPacket('MODEL SWITCH', `Hot-swapped active GGUF profile to ${data.active_profile.name} (Vision: ${data.vision_ready ? 'ON' : 'OFF'}).`, 'xeno-origin');
+    }
   } finally {
     busy = false;
     document.getElementById('sendBtn').disabled = false;
-    document.getElementById('tagline').textContent = 'Multimodal Local AI · Powered by llama.cpp × RT5370 RF Physics';
+    document.getElementById('streamState').textContent = 'ONLINE';
   }
 }
 
 /* Image Attachment (Button, Drag-Drop, Paste) */
 function renderPendingImages() {
-  const box = document.getElementById('pendingImgs');
-  box.innerHTML = pendingImages.map((url, idx) =>
+  document.getElementById('pendingImgs').innerHTML = pendingImages.map((url, idx) =>
     `<div class="thumb"><img src="${url}" /><button onclick="removePending(${idx})" title="Remove">&times;</button></div>`
   ).join('');
 }
-function removePending(idx) {
-  pendingImages.splice(idx, 1);
-  renderPendingImages();
-}
+function removePending(idx) { pendingImages.splice(idx, 1); renderPendingImages(); }
 function handleFiles(files) {
   Array.from(files || []).forEach(file => {
-    if (!file.type.startsWith('image/')) return;
-    if (pendingImages.length >= 4) return;
+    if (!file.type.startsWith('image/') || pendingImages.length >= 4) return;
     const reader = new FileReader();
-    reader.onload = () => {
-      if (pendingImages.length < 4) {
-        pendingImages.push(reader.result);
-        renderPendingImages();
-      }
-    };
+    reader.onload = () => { if (pendingImages.length < 4) { pendingImages.push(reader.result); renderPendingImages(); } };
     reader.readAsDataURL(file);
   });
   document.getElementById('fileInput').value = '';
 }
-
-const chatCol = document.getElementById('chatCol');
-chatCol.addEventListener('dragover', (e) => { e.preventDefault(); chatCol.classList.add('dragover'); });
-chatCol.addEventListener('dragleave', () => chatCol.classList.remove('dragover'));
-chatCol.addEventListener('drop', (e) => {
-  e.preventDefault();
-  chatCol.classList.remove('dragover');
-  handleFiles(e.dataTransfer.files);
-});
+const centerChamber = document.getElementById('centerChamber');
+centerChamber.addEventListener('dragover', (e) => { e.preventDefault(); centerChamber.classList.add('dragover'); });
+centerChamber.addEventListener('dragleave', () => centerChamber.classList.remove('dragover'));
+centerChamber.addEventListener('drop', (e) => { e.preventDefault(); centerChamber.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
 document.addEventListener('paste', (e) => {
   const items = (e.clipboardData || {}).items || [];
   const files = [];
-  for (const it of items) {
-    if (it.type && it.type.startsWith('image/')) {
-      const f = it.getAsFile();
-      if (f) files.push(f);
-    }
-  }
+  for (const it of items) { if (it.type && it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) files.push(f); } }
   if (files.length) handleFiles(files);
 });
 
-function appendBubble(role, text = '', imgUrls = []) {
-  const feed = document.getElementById('messages');
-  const wrap = document.createElement('div');
-  wrap.className = 'msg-wrap';
-  const div = document.createElement('div');
-  div.className = `msg ${role}`;
-  const lbl = document.createElement('div');
-  lbl.className = 'role-lbl';
-  lbl.textContent = role === 'user' ? 'You' : 'JINXAI RF COMPUTE';
-  div.appendChild(lbl);
+function appendPacket(sender, text, originClass, imgUrls = []) {
+  const container = document.getElementById('terminalLogs');
+  const packet = document.createElement('div');
+  packet.className = `log-packet ${originClass}`;
+  const now = new Date();
+  const timeStr = now.toTimeString().split(' ')[0];
+
+  const hdr = document.createElement('div');
+  hdr.className = 'log-meta-header';
+  hdr.innerHTML = `<span class="origin-tag">${sender}</span><span>${timeStr} // RF0 ${lastRF ? '#' + lastRF.sweep_seq : 'INIT'}</span>`;
+  packet.appendChild(hdr);
 
   if (imgUrls.length) {
-    const imgBar = document.createElement('div');
-    imgBar.className = 'msg-images';
-    imgUrls.forEach(u => {
-      const im = document.createElement('img');
-      im.src = u;
-      imgBar.appendChild(im);
-    });
-    div.appendChild(imgBar);
+    const imgBox = document.createElement('div');
+    imgBox.className = 'packet-images';
+    imgUrls.forEach(u => { const im = document.createElement('img'); im.src = u; imgBox.appendChild(im); });
+    packet.appendChild(imgBox);
   }
 
-  const body = document.createElement('div');
-  body.className = 'body';
-  body.textContent = text;
-  div.appendChild(body);
-  wrap.appendChild(div);
-  feed.appendChild(wrap);
-  feed.scrollTop = feed.scrollHeight;
-  return { div, body };
+  const content = document.createElement('div');
+  content.className = 'packet-content';
+  content.textContent = text;
+  packet.appendChild(content);
+
+  container.appendChild(packet);
+  container.scrollTop = container.scrollHeight;
+  return { packet, content };
 }
 
-function usePrompt(txt) {
-  document.getElementById('promptInput').value = txt;
-  sendMessage();
+function injectMacro(txt) {
+  document.getElementById('userInput').value = txt;
+  sendTransmission();
 }
-
-function useImagine(txt) {
-  runImagine(txt);
-}
-
+function useImagine(txt) { runImagine(txt); }
 function triggerImagineFromInput() {
-  const inp = document.getElementById('promptInput');
-  const text = inp.value.trim();
-  if (!text) {
-    inp.placeholder = 'Enter an image prompt, then click Imagine (or type /imagine ...)';
-    inp.focus();
-    return;
-  }
+  const inp = document.getElementById('userInput');
+  const txt = inp.value.trim();
+  if (!txt) { inp.placeholder = 'Enter visual prompt, then click IMAGINE (or /imagine ...)'; inp.focus(); return; }
   inp.value = '';
-  runImagine(text.replace(/^\/imagine\s+/i, ''));
+  runImagine(txt.replace(/^\/imagine\s+/i, ''));
 }
-
-function sendGeneratedToVision(dataUrl) {
-  if (pendingImages.length < 4) {
-    pendingImages.push(dataUrl);
-    renderPendingImages();
-  }
-  const inp = document.getElementById('promptInput');
-  if (!inp.value.trim()) {
-    inp.value = 'Describe the image we just generated with Stable Diffusion x RT5370 RF Physics.';
-  }
+function sendToVision(dataUrl) {
+  if (pendingImages.length < 4) { pendingImages.push(dataUrl); renderPendingImages(); }
+  const inp = document.getElementById('userInput');
+  if (!inp.value.trim()) inp.value = 'Describe the image we just generated with Stable Diffusion x RT5370 RF Physics.';
   inp.focus();
+}
+function clearChat() {
+  history.length = 0;
+  pendingImages.length = 0;
+  renderPendingImages();
+  document.getElementById('terminalLogs').innerHTML = '';
+  appendPacket('JINXAI RF COMPUTE', 'Synaptic conduit cleared. Ready for next prompt, vision image, or /imagine directive.', 'xeno-origin');
 }
 
 async function runImagine(promptText) {
@@ -810,13 +1513,13 @@ async function runImagine(promptText) {
   busy = true;
   document.getElementById('sendBtn').disabled = true;
   document.getElementById('imagineBtn').disabled = true;
+  document.getElementById('streamState').textContent = 'VULKAN SD RENDER...';
 
-  appendBubble('user', `/imagine ${promptText}`);
-  const bot = appendBubble('assistant', 'Synthesizing image on Stable Diffusion × TP-Link RT5370 RF0 (Vulkan)...');
-  bot.body.classList.add('cursor');
+  appendPacket('HUMAN OPERATOR', `/imagine ${promptText}`, 'user-origin');
+  const bot = appendPacket('VULKAN SD × RT5370', 'Synthesizing image on GTX 1050 Ti Vulkan0 seeded by live RT5370 RF entropy...', 'xeno-origin');
+  bot.content.classList.add('cursor');
 
   try {
-    const sdStepsVal = parseInt(document.getElementById('sSdSteps').value, 10);
     const res = await fetch('/api/imagine', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -824,107 +1527,94 @@ async function runImagine(promptText) {
         prompt: promptText,
         preset_id: activePresetId,
         profile_id: document.getElementById('sdProfileSelect').value || 'sd15-turbo-1step',
-        steps: sdStepsVal > 0 ? sdStepsVal : null,
-        rf_cfg_couple: parseFloat(document.getElementById('sSdCfgC').value),
-        use_rf_seed: document.getElementById('cSdRfSeed').checked,
-        use_rf_wave_init: document.getElementById('cSdWaveInit').checked,
-        rf_wave_strength: parseFloat(document.getElementById('sSdWaveStr').value),
+        steps: parseInt(document.getElementById('slSdSteps').value, 10),
+        rf_cfg_couple: parseFloat(document.getElementById('slSdCfgC').value),
+        use_rf_seed: isToggleOn('togRfRng'),
+        use_rf_wave_init: isToggleOn('togSdWave'),
       }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Stable Diffusion failed');
 
-    bot.body.textContent = '';
-    const imgBar = document.createElement('div');
-    imgBar.className = 'msg-images';
-
-    const outImg = document.createElement('img');
-    outImg.src = data.image_data_url;
-    outImg.style.maxHeight = '340px';
-    outImg.style.maxWidth = '340px';
-    imgBar.appendChild(outImg);
-
+    bot.content.textContent = '';
+    const imgBox = document.createElement('div');
+    imgBox.className = 'packet-images';
+    const im = document.createElement('img');
+    im.src = data.image_data_url;
+    imgBox.appendChild(im);
     if (data.rf_wave_init_url) {
-      const waveImg = document.createElement('img');
-      waveImg.src = data.rf_wave_init_url;
-      waveImg.title = 'Live 2.4 GHz RT5370 RF Wave-Field Init Canvas';
-      waveImg.style.maxHeight = '180px';
-      imgBar.appendChild(waveImg);
+      const wim = document.createElement('img');
+      wim.src = data.rf_wave_init_url;
+      wim.title = 'Live 2.4 GHz RT5370 RF Wave-Field Init Canvas';
+      wim.style.maxHeight = '170px';
+      imgBox.appendChild(wim);
     }
-    bot.div.appendChild(imgBar);
+    bot.packet.appendChild(imgBox);
 
-    const actions = document.createElement('div');
-    actions.style.display = 'flex';
-    actions.style.gap = '8px';
-    actions.style.marginTop = '8px';
-    const visBtn = document.createElement('button');
-    visBtn.className = 'small-btn';
-    visBtn.textContent = 'Analyze with Qwen2-VL Vision';
-    visBtn.onclick = () => sendGeneratedToVision(data.image_data_url);
-    const dlLink = document.createElement('a');
-    dlLink.href = data.image_data_url;
-    dlLink.download = `jinxai_rf_sd_${data.seed}.png`;
-    dlLink.className = 'small-btn';
-    dlLink.style.textDecoration = 'none';
-    dlLink.textContent = 'Download PNG';
-    actions.appendChild(visBtn);
-    actions.appendChild(dlLink);
-    bot.div.appendChild(actions);
+    const acts = document.createElement('div');
+    acts.className = 'packet-actions';
+    const vBtn = document.createElement('button');
+    vBtn.className = 'hud-tag-btn';
+    vBtn.textContent = 'ANALYZE WITH QWEN2-VL';
+    vBtn.onclick = () => sendToVision(data.image_data_url);
+    const dl = document.createElement('a');
+    dl.className = 'hud-tag-btn';
+    dl.href = data.image_data_url;
+    dl.download = `jinxai_rf_sd_${data.seed}.png`;
+    dl.textContent = 'DOWNLOAD PNG';
+    acts.appendChild(vBtn);
+    acts.appendChild(dl);
+    bot.packet.appendChild(acts);
 
-    const meta = document.createElement('div');
-    meta.className = 'adv-meta';
-    meta.textContent =
-      `SD ${data.width}×${data.height} (${data.steps} steps, ${(data.elapsed_ms/1000).toFixed(2)}s) | ` +
-      `RF Seed: ${data.seed} (0x${data.rf_entropy_hex}) | CFG: ${data.base_cfg}→${data.effective_cfg} | ` +
-      `RT5370 #${data.rf_sweep_seq} (${Number(data.rf_peak_dbm).toFixed(1)} dBm, ||ΔH||=${Number(data.rf_perturb_db).toFixed(2)} dB)` +
-      (data.used_rf_wave_init ? ' | RF Wave-Field img2img' : '');
-    bot.div.appendChild(meta);
-
-    const feed = document.getElementById('messages');
-    feed.scrollTop = feed.scrollHeight;
+    const tele = document.createElement('div');
+    tele.className = 'subharmonic-telemetry';
+    tele.innerHTML =
+      `<span>SD: <b>${data.width}&times;${data.height} (${data.steps}s · ${(data.elapsed_ms/1000).toFixed(1)}s)</b></span>` +
+      `<span>RF SEED: <b>${data.seed}</b></span>` +
+      `<span>CFG: <b>${data.base_cfg}&rarr;${data.effective_cfg}</b></span>` +
+      `<span>RT5370: <b>#${data.rf_sweep_seq} (${Number(data.rf_peak_dbm).toFixed(1)} dBm)</b></span>`;
+    bot.packet.appendChild(tele);
+    const logs = document.getElementById('terminalLogs');
+    logs.scrollTop = logs.scrollHeight;
   } catch (err) {
-    bot.body.textContent = `[Stable Diffusion error: ${err.message}]`;
+    bot.content.textContent = `[SD Error: ${err.message}]`;
   } finally {
-    bot.body.classList.remove('cursor');
+    bot.content.classList.remove('cursor');
     busy = false;
     document.getElementById('sendBtn').disabled = false;
     document.getElementById('imagineBtn').disabled = false;
+    document.getElementById('streamState').textContent = 'ONLINE';
   }
 }
 
-function clearChat() {
-  history.length = 0;
-  pendingImages.length = 0;
-  renderPendingImages();
-  document.getElementById('messages').innerHTML = '';
-  appendBubble('assistant', 'Started a fresh conversation. Type a message or attach an image anytime.');
-}
-
-async function sendMessage() {
+async function sendTransmission() {
   if (busy) return;
-  const inp = document.getElementById('promptInput');
-  const text = inp.value.trim();
-  if (/^\/imagine\s+/i.test(text)) {
+  const inp = document.getElementById('userInput');
+  const txt = inp.value.trim();
+  if (/^\/imagine\s+/i.test(txt)) {
     inp.value = '';
-    runImagine(text.replace(/^\/imagine\s+/i, ''));
+    runImagine(txt.replace(/^\/imagine\s+/i, ''));
     return;
   }
   const imgs = pendingImages.slice();
-  if (!text && !imgs.length) return;
+  if (!txt && !imgs.length) return;
 
-  const userText = text || 'Describe this image clearly.';
+  const userText = txt || 'Describe this image clearly.';
   inp.value = '';
   pendingImages.length = 0;
   renderPendingImages();
 
   history.push({ role: 'user', content: userText });
-  appendBubble('user', userText, imgs);
+  appendPacket('HUMAN OPERATOR', userText, 'user-origin', imgs);
 
-  const bot = appendBubble('assistant', '');
-  bot.body.classList.add('cursor');
+  const bot = appendPacket('JINXAI RF COMPUTE', '', 'xeno-origin');
+  bot.content.classList.add('cursor');
   busy = true;
   document.getElementById('sendBtn').disabled = true;
+  document.getElementById('imagineBtn').disabled = true;
+  document.getElementById('streamState').textContent = 'STREAMING TOKENS...';
 
+  const cbOn = isToggleOn('togCbEval');
   let fullReply = '';
   try {
     const res = await fetch('/api/chat', {
@@ -933,21 +1623,21 @@ async function sendMessage() {
       body: JSON.stringify({
         messages: history,
         images: imgs,
-        n_predict: parseInt(document.getElementById('sMaxTok').value, 10),
-        temp: parseFloat(document.getElementById('sTemp').value),
-        rf_alpha: parseFloat(document.getElementById('sAlpha').value),
-        rf_log_beta: parseFloat(document.getElementById('sBeta').value),
-        ent_couple: parseFloat(document.getElementById('sEntC').value),
-        pert_couple: parseFloat(document.getElementById('sPertC').value),
-        use_rf_rng: document.getElementById('cRfRng').checked,
-        inject_rf_context: document.getElementById('cRfCtx').checked,
+        n_predict: parseInt(document.getElementById('slMaxTok').value, 10),
+        temp: parseFloat(document.getElementById('slTemp').value),
+        rf_alpha: cbOn ? parseFloat(document.getElementById('slAlpha').value) : 0.0,
+        rf_log_beta: cbOn ? parseFloat(document.getElementById('slBeta').value) : 0.0,
+        ent_couple: parseFloat(document.getElementById('slEntC').value),
+        pert_couple: parseFloat(document.getElementById('slPertC').value),
+        use_rf_rng: isToggleOn('togRfRng'),
+        inject_rf_context: isToggleOn('togRfCtx'),
       }),
     });
 
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
-    const feed = document.getElementById('messages');
+    const logs = document.getElementById('terminalLogs');
 
     while (true) {
       const { value, done } = await reader.read();
@@ -961,42 +1651,45 @@ async function sendMessage() {
         const ev = JSON.parse(line.slice(5).trim());
         if (ev.type === 'token') {
           fullReply += ev.text;
-          bot.body.textContent = fullReply;
-          feed.scrollTop = feed.scrollHeight;
+          bot.content.textContent = fullReply;
+          logs.scrollTop = logs.scrollHeight;
         } else if (ev.type === 'done') {
           if (ev.rf) renderRF(ev.rf);
-          const meta = document.createElement('div');
-          meta.className = 'adv-meta';
-          const imgNote = ev.n_images ? ` · ${ev.n_images} img (${ev.prompt_ms} ms)` : '';
-          meta.textContent =
-            `${ev.n_gen} tok @ ${ev.tok_s} tok/s${imgNote} | cb_eval: ${ev.hooks_fired} hooks (mean ||Δh||/||h|| = ${ev.mean_rel_delta}) | ` +
-            `RT5370 #${ev.rf?.sweep_seq ?? '?'} (${Number(ev.rf?.primary_rssi_dbm ?? 0).toFixed(1)} dBm, H_spec=${Number(ev.rf?.spectral_entropy_bits ?? 0).toFixed(2)}b)`;
-          bot.div.appendChild(meta);
+          const tele = document.createElement('div');
+          tele.className = 'subharmonic-telemetry';
+          const imgPart = ev.n_images ? `<span>VISION: <b>${ev.n_images} img (${ev.prompt_ms}ms)</b></span>` : '';
+          tele.innerHTML =
+            `<span>SPEED: <b>${ev.n_gen} tok @ ${ev.tok_s} tok/s</b></span>` +
+            imgPart +
+            `<span>cb_eval: <b>${ev.hooks_fired} hooks (||&Delta;h||/||h||=${ev.mean_rel_delta})</b></span>` +
+            `<span>RT5370: <b>#${ev.rf?.sweep_seq ?? '?'} (${Number(ev.rf?.primary_rssi_dbm ?? 0).toFixed(1)} dBm)</b></span>`;
+          bot.packet.appendChild(tele);
         } else if (ev.type === 'error') {
-          bot.body.textContent += `\n[Error: ${ev.message}]`;
+          bot.content.textContent += `\n[Error: ${ev.message}]`;
         }
       }
     }
     if (fullReply) history.push({ role: 'assistant', content: fullReply });
   } catch (err) {
-    bot.body.textContent = `[Connection error: ${err.message}]`;
+    bot.content.textContent = `[Connection Error: ${err.message}]`;
   } finally {
-    bot.body.classList.remove('cursor');
+    bot.content.classList.remove('cursor');
     busy = false;
     document.getElementById('sendBtn').disabled = false;
+    document.getElementById('imagineBtn').disabled = false;
+    document.getElementById('streamState').textContent = 'ONLINE';
   }
 }
 
-document.getElementById('promptInput').addEventListener('keydown', (e) => {
+function handleInputKey(e) {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
-    sendMessage();
+    sendTransmission();
   }
-});
+}
 
-// Default to clean Basic Mode unless user previously selected Advanced
-const savedMode = (() => { try { return localStorage.getItem('jinxai_rf_mode'); } catch (_) { return null; } })();
-setMode(savedMode === 'advanced' ? 'advanced' : 'basic');
+const savedMode = (() => { try { return localStorage.getItem('jinxai_xeno_mode'); } catch (_) { return null; } })();
+setUIMode(savedMode === 'advanced' ? 'advanced' : 'basic');
 syncSliders();
 loadInfo();
 setInterval(pollRF, 3000);
