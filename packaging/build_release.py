@@ -139,6 +139,8 @@ def pack_native_and_runtime_assets(exe_dir: Path) -> None:
     dst_worker_dir = exe_dir / "jinxai_core"
     dst_worker_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(REPO_ROOT / "jinxai_core" / "train_sd15_lora_worker.py", dst_worker_dir / "train_sd15_lora_worker.py")
+    if (REPO_ROOT / "jinxai_core" / "modal_lora_trainer.py").is_file():
+        shutil.copy2(REPO_ROOT / "jinxai_core" / "modal_lora_trainer.py", dst_worker_dir / "modal_lora_trainer.py")
 
     models_dir = exe_dir / "models"
     (models_dir / "checkpoints").mkdir(parents=True, exist_ok=True)

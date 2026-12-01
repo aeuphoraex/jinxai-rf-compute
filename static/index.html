@@ -1796,8 +1796,9 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
               <span class="param-val" id="loraJobState">IDLE</span>
             </div>
             <div class="btn-row">
-              <button class="mini-btn green" id="btnTrainLocalLora" onclick="startLoraTrainingUI('local_sd15_peft')">TRAIN LOCAL SD 1.5</button>
-              <button class="mini-btn pink" onclick="exportCloudPackUI()">EXPORT CLOUD PACK (.ZIP)</button>
+              <button class="mini-btn green" id="btnTrainModalLora" onclick="startLoraTrainingUI('modal_l4_lora')" title="Ephemeral Modal L4 GPU — Training Only ($0 idle)">&#9889; MODAL L4 TRAIN</button>
+              <button class="mini-btn" id="btnTrainLocalLora" onclick="startLoraTrainingUI('local_sd15_peft')">LOCAL SD 1.5</button>
+              <button class="mini-btn pink" onclick="exportCloudPackUI()">CLOUD PACK (.ZIP)</button>
               <button class="mini-btn" id="btnCancelLoraJob" style="display:none" onclick="cancelActiveLoraJobUI()">CANCEL</button>
             </div>
             <div class="lora-prog-track" style="margin-top:6px"><div class="lora-prog-fill" id="loraProgFill"></div></div>

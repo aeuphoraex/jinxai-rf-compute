@@ -220,9 +220,9 @@ class CloudAccelManager:
         Resolves the highest-priority officially ready Cloud GPU / GCloud LLM provider.
         Never silently returns a dead/blank config!
         """
-        # 1. Explicit Google Cloud Run L4 / GCE cGPU custom URL
+        # 1. Explicit Google Cloud Run L4 / GCE cGPU custom URL (Modal is strictly TRAINING ONLY, never inference)
         custom_url = str(self._cfg.get("gcloud_llm_url") or "").strip().rstrip("/")
-        if custom_url:
+        if custom_url and ".modal.run" not in custom_url.lower():
             ep = custom_url if custom_url.endswith("/chat/completions") else f"{custom_url}/v1/chat/completions"
             return {
                 "provider": "gcloud-run-cgpu",
@@ -280,9 +280,9 @@ class CloudAccelManager:
         return None
 
     def resolve_active_cloud_sd(self) -> Optional[Dict]:
-        # 1. Explicit Google Cloud Run L4 / Custom cGPU SD Server URL
+        # 1. Explicit Google Cloud Run L4 / Custom cGPU SD Server URL (Modal is strictly TRAINING ONLY, never inference!)
         custom_sd = str(self._cfg.get("gcloud_sd_url") or "").strip().rstrip("/")
-        if custom_sd:
+        if custom_sd and ".modal.run" not in custom_sd.lower():
             return {"provider": "gcloud-run-cgpu-sd", "base_url": custom_sd, "auth_kind": "api_key_or_gcloud_identity"}
 
         # 2. Official Google Cloud Vertex AI Imagen 3 (auto-wired when gcloud is signed in!)
@@ -327,11 +327,11 @@ class CloudAccelManager:
         """
         target = self.resolve_active_cloud_sd()
         catalog = [
+            {"gpu": "RunPod Public FLUX.1-Schnell (H100/4090)", "sd15": True, "sdxl": True, "flux_fp8": True, "svd_xt": False, "idle_cost": "$0/hr (pay-per-sec)", "active_cost": "~$0.003/img (~2-4s)", "deploy": "Set runpod_sd_endpoint_id = black-forest-labs-flux-1-schnell"},
             {"gpu": "Google Cloud Run NVIDIA L4 (24 GB, SM_89)", "sd15": True, "sdxl": True, "flux_fp8": True, "svd_xt": True, "idle_cost": "$0/hr (scale-to-zero)", "active_cost": "~$0.67/hr", "deploy": "deploy/gcloud_cgpu/deploy_gcloud_l4_sd.bat"},
-            {"gpu": "Modal NVIDIA L4 (24 GB, SM_89)", "sd15": True, "sdxl": True, "flux_fp8": True, "svd_xt": True, "idle_cost": "$0/hr ($30/mo free)", "active_cost": "$0.80/hr", "deploy": "deploy/gcloud_cgpu/modal_sd_l4.py"},
-            {"gpu": "RunPod RTX 4090 / A10G (24 GB)", "sd15": True, "sdxl": True, "flux_fp8": True, "svd_xt": True, "idle_cost": "$0/hr (serverless)", "active_cost": "~$0.34-$0.69/hr", "deploy": "RunPod Hub SD / ComfyUI worker"},
             {"gpu": "Google Cloud Vertex AI Imagen 3", "sd15": True, "sdxl": True, "flux_fp8": False, "svd_xt": False, "idle_cost": "$0/hr", "active_cost": "per-image", "deploy": "Click LOGIN GCLOUD + set GCP Project ID"},
-            {"gpu": "Local GTX 1050 Ti (4 GB Pascal, fp16=0)", "sd15": True, "sdxl": False, "flux_fp8": False, "svd_xt": False, "idle_cost": "$0/hr", "active_cost": "~$0.0002/img", "deploy": "Active now (warm sd-server 9.87s)"},
+            {"gpu": "Local GTX 1050 Ti (4 GB Pascal, fp16=0)", "sd15": True, "sdxl": False, "flux_fp8": False, "svd_xt": False, "idle_cost": "$0/hr", "active_cost": "$0 (warm sd-server ~5-9.8s)", "deploy": "Active now (auto_fallback)"},
+            {"gpu": "Modal NVIDIA L4 (24 GB) — TRAINING ONLY", "sd15": True, "sdxl": True, "flux_fp8": True, "svd_xt": False, "idle_cost": "$0/hr ($30/mo free)", "active_cost": "$0.80/hr (LoRA training only)", "deploy": "Reserved strictly for LoRA Studio training (/lora-studio), never inference"},
         ]
         if not target:
             return {
@@ -339,7 +339,8 @@ class CloudAccelManager:
                 "provider": "none",
                 "verdict": "NO_CLOUD_SD_CONFIGURED",
                 "supports_img2img": False,
-                "recommendation": "Deploy deploy/gcloud_cgpu/deploy_gcloud_l4_sd.bat (NVIDIA L4 24GB) or modal_sd_l4.py ($30/mo free), or click LOGIN GCLOUD for Vertex Imagen 3.",
+                "modal_policy": "TRAINING_ONLY",
+                "recommendation": "Use Local Warm Vulkan (auto_fallback, ~5-9.8s, $0), RunPod FLUX.1-Schnell (~2-4s), or Cloud Run L4. Modal is reserved strictly for LoRA training.",
                 "gpu_catalog": catalog,
             }
 
@@ -354,7 +355,8 @@ class CloudAccelManager:
                 "supports_img2img": prov not in ("gcloud-vertex-imagen3",),
                 "circuit_reason": tripped[1],
                 "cooldown_remaining_s": rem,
-                "recommendation": "Provider returned an error/402. Use Cloud Run L4 (deploy_gcloud_l4_sd.bat), Modal L4 ($30/mo free), or Vertex Imagen 3 (LOGIN GCLOUD).",
+                "modal_policy": "TRAINING_ONLY",
+                "recommendation": "Provider returned an error/402. Use Local Warm Vulkan, RunPod FLUX.1-Schnell, Cloud Run L4, or Vertex Imagen 3 (Modal is training-only).",
                 "gpu_catalog": catalog,
             }
 
@@ -405,7 +407,8 @@ class CloudAccelManager:
             "provider": prov,
             "verdict": "REQUIRES_PAID_OPENROUTER_CREDITS",
             "supports_img2img": True,
-            "recommendation": "OpenRouter image models require paid credits (returns HTTP 402 on $0 key). For real Stable Diffusion (SD 1.5/SDXL/FLUX/SVD-XT), deploy deploy_gcloud_l4_sd.bat (NVIDIA L4 24GB) or modal_sd_l4.py ($30/mo free).",
+            "modal_policy": "TRAINING_ONLY",
+            "recommendation": "For faster image generation, switch to RunPod FLUX.1-Schnell (~2-4s), OpenRouter black-forest-labs/flux.2-klein-4b, or Local Warm Vulkan (auto_fallback, ~5-9.8s, $0). Modal is reserved strictly for LoRA training.",
             "gpu_catalog": catalog,
         }
 
@@ -844,10 +847,12 @@ class CloudAccelManager:
                         return "data:image/png;base64," + base64.b64encode(ir.read()).decode("ascii"), "openrouter-cgpu-image"
             raise RuntimeError(f"OpenRouter Cloud Image returned no image: {str(data)[:260]}")
 
-        # Cloud Run L4 / Modal L4 / cGPU SD server (SDAPI or direct Modal endpoint or OpenAI /v1/images/generations)
+        # Cloud Run L4 / cGPU SD server (SDAPI or OpenAI /v1/images/generations; Modal is strictly TRAINING ONLY)
         sd_base = target["base_url"]
+        if ".modal.run" in sd_base.lower():
+            raise RuntimeError("Modal endpoints are strictly reserved for LoRA training, not inference.")
         if not sd_base.endswith("/images/generations"):
-            ep = sd_base if (".modal.run" in sd_base or sd_base.endswith(("txt2img", "img2img"))) else (f"{sd_base}/sdapi/v1/img2img" if init_b64_raw else f"{sd_base}/sdapi/v1/txt2img")
+            ep = sd_base if sd_base.endswith(("txt2img", "img2img")) else (f"{sd_base}/sdapi/v1/img2img" if init_b64_raw else f"{sd_base}/sdapi/v1/txt2img")
             payload = {
                 "prompt": prompt,
                 "negative_prompt": negative_prompt,

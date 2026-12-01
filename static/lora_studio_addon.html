@@ -291,13 +291,14 @@
         </div>
 
         <div class="row" style="margin-top:6px">
-          <button class="btn green" id="btnStartTrain" onclick="launchTraining()">TRAIN LOCAL SD 1.5 LORA (.safetensors)</button>
+          <button class="btn green" id="btnStartModalTrain" onclick="launchTraining('modal_l4_lora')">&#9889; TRAIN ON MODAL L4 (TRAINING ONLY)</button>
+          <button class="btn" id="btnStartTrain" onclick="launchTraining('local_sd15_peft')">TRAIN LOCAL SD 1.5</button>
           <button class="btn pink" onclick="downloadCloudPack()">EXPORT CLOUD PACK (.ZIP)</button>
           <button class="btn amber" id="btnCancelTrain" style="display:none" onclick="cancelTraining()">CANCEL JOB</button>
         </div>
 
         <div class="note">
-          Local trainer automatically pauses warm <code>sd-server.exe</code>, pre-encodes VAE + CLIP once and frees them (&gt;60% VRAM cut), trains PEFT UNet LoRA, and drops the finished Kohya <code>.safetensors</code> straight into <code>F:\COMFYUI\models\loras</code> for instant zero-restart playback!
+          <strong>Policy: Modal = TRAINING ONLY (never inference, $0 idle).</strong> Clicking <strong>TRAIN ON MODAL L4</strong> uploads only your active library images to an ephemeral NVIDIA L4 (24 GB, <code>bf16</code> + arXiv stack), finishes 150 steps in ~25–45s while keeping your local GPU completely free, and saves the Kohya <code>.safetensors</code> straight into <code>F:\COMFYUI\models\loras</code> for instant local playback!
         </div>
       </div>
 
@@ -789,7 +790,8 @@ async function unlinkImg(imageId) {
 // =========================================================================
 // TAB 2: LOCAL TRAINING + LOSS GRAPH
 // =========================================================================
-async function launchTraining(forceReplace = false) {
+async function launchTraining(backend = 'modal_l4_lora', forceReplace = false) {
+  if (typeof backend === 'boolean') { forceReplace = backend; backend = 'modal_l4_lora'; }
   if (!activeLibId) return;
   lossHistory = [];
   const baseCkpt = document.getElementById('trainBaseCkptSel').value || '';
@@ -799,7 +801,7 @@ async function launchTraining(forceReplace = false) {
     rank: parseInt(document.getElementById('trRankIn').value || '8', 10),
     steps: parseInt(document.getElementById('trStepsIn').value || '150', 10),
     lr: parseFloat(document.getElementById('trLrIn').value || '0.0001'),
-    resolution: parseInt(document.getElementById('trResSel').value || '384', 10),
+    resolution: parseInt(document.getElementById('trResSel').value || '512', 10),
   };
   await fetch(`/api/lora/libraries/${encodeURIComponent(activeLibId)}`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
@@ -807,7 +809,7 @@ async function launchTraining(forceReplace = false) {
   const res = await fetch(`/api/lora/libraries/${encodeURIComponent(activeLibId)}/train`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      backend: 'local_sd15_peft',
+      backend: backend || 'modal_l4_lora',
       ...payload,
       base_checkpoint: baseCkpt,
       min_snr_gamma: document.getElementById('optMinSnr')?.checked ? 5.0 : 0.0,
@@ -823,7 +825,7 @@ async function launchTraining(forceReplace = false) {
     const errTxt = String(d.error || 'Training failed');
     if (!forceReplace && errTxt.toLowerCase().includes('already running')) {
       if (window.confirm(`${errTxt}\n\nCancel the old training job and start this new run?`)) {
-        return launchTraining(true);
+        return launchTraining(backend, true);
       }
     }
     document.getElementById('trainConsole').textContent = `Error: ${errTxt}`;

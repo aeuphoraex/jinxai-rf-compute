@@ -14,6 +14,7 @@ REPO_ROOT = os.path.dirname(SPEC_DIR)
 datas = [
     (os.path.join(REPO_ROOT, "static"), "static"),
     (os.path.join(REPO_ROOT, "jinxai_core", "train_sd15_lora_worker.py"), "jinxai_core"),
+    (os.path.join(REPO_ROOT, "jinxai_core", "modal_lora_trainer.py"), "jinxai_core"),
     (os.path.join(REPO_ROOT, "LICENSE"), "."),
     (os.path.join(REPO_ROOT, "README.md"), "."),
 ]

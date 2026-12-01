@@ -71,8 +71,56 @@ WORKER_SCRIPT = resolve_path(
     ],
     [os.path.join(os.path.dirname(os.path.abspath(__file__)), "train_sd15_lora_worker.py")],
 )
+MODAL_WORKER_SCRIPT = resolve_path(
+    "JINXAI_MODAL_TRAIN_SCRIPT",
+    [
+        os.path.join("jinxai_core", "modal_lora_trainer.py"),
+        os.path.join("vendor", "modal_lora_trainer.py"),
+    ],
+    [os.path.join(os.path.dirname(os.path.abspath(__file__)), "modal_lora_trainer.py")],
+)
 SSD_DIFFUSERS_CACHE_DIR = os.path.join(DATA_DIR, "diffusers_cache")
 os.makedirs(SSD_DIFFUSERS_CACHE_DIR, exist_ok=True)
+
+
+def discover_modal_python() -> Tuple[Optional[str], bool]:
+    """
+    Fast (< 1 ms) check for a local Python with the `modal` SDK installed
+    and active Modal credentials (~/.modal.toml or MODAL_TOKEN_ID).
+    POLICY: Modal is used strictly for GPU LoRA TRAINING ONLY (never inference).
+    """
+    home = os.path.expanduser("~")
+    has_auth = bool(
+        os.path.isfile(os.path.join(home, ".modal.toml"))
+        or (os.environ.get("MODAL_TOKEN_ID", "").strip() and os.environ.get("MODAL_TOKEN_SECRET", "").strip())
+    )
+    candidates: List[str] = []
+    env_py = os.environ.get("JINXAI_TRAIN_PYTHON", "").strip()
+    if env_py:
+        candidates.append(env_py)
+    candidates += [
+        os.path.join(home, "AppData", "Local", "Programs", "Python", "Python311", "python.exe"),
+        os.path.join(home, "AppData", "Local", "Programs", "Python", "Python312", "python.exe"),
+        r"C:\Python311\python.exe",
+        r"C:\Python312\python.exe",
+        os.path.join(REPO_ROOT, ".venv", "Scripts", "python.exe"),
+    ]
+    which_py = shutil.which("python")
+    if which_py:
+        candidates.append(which_py)
+    if not is_frozen():
+        candidates.append(sys.executable)
+
+    seen = set()
+    for py_exe in candidates:
+        ap = os.path.abspath(py_exe)
+        if ap in seen or not os.path.isfile(ap):
+            continue
+        seen.add(ap)
+        py_dir = os.path.dirname(ap)
+        if os.path.isdir(os.path.join(py_dir, "Lib", "site-packages", "modal")):
+            return ap, has_auth
+    return None, has_auth
 
 
 def discover_best_trainer_python() -> Tuple[str, str, Optional[str]]:
@@ -679,6 +727,8 @@ class LoRAStudioManager:
         installed = {p: bool(importlib.util.find_spec(p)) for p in pkgs}
         local_ckpt = DEFAULT_SD15_TRAIN_CKPT if os.path.isfile(DEFAULT_SD15_TRAIN_CKPT) else ""
         tr_py, tr_torch, tr_cuda = discover_best_trainer_python()
+        modal_py, modal_auth = discover_modal_python()
+        modal_ready = bool(modal_py and modal_auth and os.path.isfile(MODAL_WORKER_SCRIPT))
         return {
             "python": sys.executable,
             "trainer_python": tr_py,
@@ -690,12 +740,17 @@ class LoRAStudioManager:
             "local_sd15_checkpoint": local_ckpt,
             "ssd_cache_dir": SSD_DIFFUSERS_CACHE_DIR,
             "lora_output_dir": LORA_OUTPUT_DIR,
-            "modal_cli": bool(shutil.which("modal")),
+            "modal_cli": bool(shutil.which("modal") or modal_py),
+            "modal_python": modal_py or "",
+            "modal_auth_present": modal_auth,
+            "modal_train_ready": modal_ready,
+            "modal_policy": "TRAINING_ONLY",
             "runpod_api_key_set": bool(os.environ.get("RUNPOD_API_KEY", "").strip()),
             "llama_convert_lora_py": os.path.isfile(r"D:\llama.cpp\convert_lora_to_gguf.py"),
             "notes": [
-                f"Auto-selected trainer runtime: {os.path.basename(os.path.dirname(tr_py))}/python.exe (torch {tr_torch}, CUDA={tr_cuda or 'CPU-only'}).",
-                "arXiv acceleration stack active: SSD Diffusers + Latent Cache, Min-SNR-5 (2303.09556), Logit-Normal t (2403.03206), LoRA+ 8x (2402.12354), optional B-LoRA (2403.14572) & 384->512 Curriculum (2304.12526).",
+                f"Modal L4 Cloud Trainer (TRAINING ONLY): {'READY (' + modal_py + ')' if modal_ready else 'needs modal SDK + ~/.modal.toml'} — inference on Modal is disabled.",
+                f"Local CUDA Trainer fallback: {os.path.basename(os.path.dirname(tr_py))}/python.exe (torch {tr_torch}, CUDA={tr_cuda or 'CPU-only'}).",
+                "arXiv acceleration stack active: Min-SNR-5 (2303.09556), Logit-Normal t (2403.03206), LoRA+ 8x (2402.12354), optional B-LoRA (2403.14572).",
             ],
         }
 
@@ -987,16 +1042,44 @@ pause
                 c.commit()
             return self.get_job(job_id) or {"job_id": job_id}
 
-        # Local SD 1.5 PEFT LoRA Trainer subprocess
+        # Modal L4 Cloud GPU Trainer (TRAINING ONLY — zero inference endpoints, $0 idle!)
+        use_modal = backend in ("modal_l4_lora", "modal_l4", "modal")
         slug = _slugify(lib["name"])
         stamp = time.strftime("%m%d_%H%M")
-        out_file = os.path.join(LORA_OUTPUT_DIR, f"{slug}_r{rank}_s{steps}_{stamp}.safetensors")
         dataset_dir = os.path.join(self._lib_dir(library_id), "images")
 
         # Sync active files, quarantine any previously removed/orphaned files, and write exact active_manifest.json
         manifest_path, manifest_items = self._sync_library_active_files(library_id)
         if not manifest_items:
             raise ValueError("No active image files remain in this library after syncing.")
+
+        if use_modal:
+            modal_py, modal_auth = discover_modal_python()
+            if not modal_py:
+                raise RuntimeError("Modal SDK is not installed. Run: pip install modal")
+            if not modal_auth:
+                raise RuntimeError("Modal credentials not found (~/.modal.toml or MODAL_TOKEN_ID). Run: modal setup")
+            if not os.path.isfile(MODAL_WORKER_SCRIPT):
+                raise FileNotFoundError(f"Modal trainer script missing: {MODAL_WORKER_SCRIPT}")
+            out_file = os.path.join(LORA_OUTPUT_DIR, f"{slug}_modal_l4_r{rank}_s{steps}_{stamp}.safetensors")
+            stage_zip = os.path.join(self._lib_dir(library_id), f"_modal_ds_{job_id}.zip")
+            with zipfile.ZipFile(stage_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+                for item in manifest_items:
+                    img_abs = item["path"]
+                    bn = os.path.basename(img_abs)
+                    zf.write(img_abs, bn)
+                    cap = (item.get("caption") or lib["trigger_word"] or "").strip()
+                    zf.writestr(os.path.splitext(bn)[0] + ".txt", cap)
+            job_backend = "modal_l4_lora"
+            init_log = (
+                f"Launching ephemeral Modal NVIDIA L4 (24 GB) trainer [TRAINING ONLY] "
+                f"with {len(manifest_items)} active images (local GPU stays free)..."
+            )
+        else:
+            out_file = os.path.join(LORA_OUTPUT_DIR, f"{slug}_r{rank}_s{steps}_{stamp}.safetensors")
+            stage_zip = ""
+            job_backend = "local_sd15_peft"
+            init_log = "Preparing VRAM and launching local SD 1.5 PEFT LoRA worker..."
 
         with self._lock, self._conn() as c:
             c.execute(
@@ -1005,50 +1088,83 @@ pause
                 (job_id, library_id, backend, status, progress, current_step, total_steps, output_lora_path, log_tail, started_at)
                 VALUES (?, ?, ?, 'starting', 0.0, 0, ?, ?, ?, ?)
                 """,
-                (job_id, library_id, "local_sd15_peft", steps, out_file, "Preparing VRAM and launching local SD 1.5 PEFT LoRA worker...", now),
+                (job_id, library_id, job_backend, steps, out_file, init_log, now),
             )
             c.commit()
+
+        _modal_step_re = re.compile(
+            r"step\s+(\d+)/(\d+)\s*\|\s*loss=([\d.]+)(?:\s*\(ema=([\d.]+)\))?.*?(?:ETA\s+([\d.]+)s)?",
+            re.IGNORECASE,
+        )
 
         def _runner():
             logs: List[str] = []
             try:
-                if before_local_gpu_hook:
-                    logs.append("Releasing warm sd-server.exe VRAM before PyTorch LoRA training...")
+                if use_modal:
+                    cmd = [
+                        modal_py,
+                        "-m",
+                        "modal",
+                        "run",
+                        MODAL_WORKER_SCRIPT,
+                        "--dataset-zip", stage_zip,
+                        "--output-path", out_file,
+                        "--trigger-word", lib["trigger_word"],
+                        "--rank", str(rank),
+                        "--alpha", str(rank),
+                        "--steps", str(steps),
+                        "--lr", str(lr),
+                        "--resolution", str(res),
+                        "--min-snr-gamma", str(min_snr_gamma),
+                        "--loraplus-ratio", str(loraplus_ratio),
+                    ]
+                    if not logit_normal:
+                        cmd.append("--no-logit-normal")
+                    if blora:
+                        cmd.append("--blora")
+                    logs.append(f"Modal L4 Trainer (TRAINING ONLY): {modal_py} -m modal run ({len(manifest_items)} active images)")
                     self._update_job(job_id, log_tail="\n".join(logs[-18:]))
-                    before_local_gpu_hook()
+                else:
+                    if before_local_gpu_hook:
+                        logs.append("Releasing warm sd-server.exe VRAM before PyTorch LoRA training...")
+                        self._update_job(job_id, log_tail="\n".join(logs[-18:]))
+                        before_local_gpu_hook()
 
-                cmd = [
-                    trainer_py,
-                    WORKER_SCRIPT,
-                    "--dataset-dir", dataset_dir,
-                    "--manifest", manifest_path,
-                    "--output-path", out_file,
-                    "--ssd-cache-dir", SSD_DIFFUSERS_CACHE_DIR,
-                    "--trigger-word", lib["trigger_word"],
-                    "--rank", str(rank),
-                    "--alpha", str(rank),
-                    "--steps", str(steps),
-                    "--lr", str(lr),
-                    "--resolution", str(res),
-                    "--device", device,
-                    "--min-snr-gamma", str(min_snr_gamma),
-                    "--loraplus-ratio", str(loraplus_ratio),
-                ]
-                if logit_normal:
-                    cmd.append("--logit-normal")
-                if blora:
-                    cmd.append("--blora")
-                if curriculum:
-                    cmd.append("--curriculum")
-                if chosen_ckpt and os.path.isfile(chosen_ckpt):
-                    cmd += ["--base-checkpoint", chosen_ckpt]
-                logs.append(f"Trainer runtime: {trainer_py} (torch {trainer_torch}, CUDA={trainer_cuda or 'CPU'})")
-                self._update_job(job_id, log_tail="\n".join(logs[-18:]))
+                    cmd = [
+                        trainer_py,
+                        WORKER_SCRIPT,
+                        "--dataset-dir", dataset_dir,
+                        "--manifest", manifest_path,
+                        "--output-path", out_file,
+                        "--ssd-cache-dir", SSD_DIFFUSERS_CACHE_DIR,
+                        "--trigger-word", lib["trigger_word"],
+                        "--rank", str(rank),
+                        "--alpha", str(rank),
+                        "--steps", str(steps),
+                        "--lr", str(lr),
+                        "--resolution", str(res),
+                        "--device", device,
+                        "--min-snr-gamma", str(min_snr_gamma),
+                        "--loraplus-ratio", str(loraplus_ratio),
+                    ]
+                    if logit_normal:
+                        cmd.append("--logit-normal")
+                    if blora:
+                        cmd.append("--blora")
+                    if curriculum:
+                        cmd.append("--curriculum")
+                    if chosen_ckpt and os.path.isfile(chosen_ckpt):
+                        cmd += ["--base-checkpoint", chosen_ckpt]
+                    logs.append(f"Trainer runtime: {trainer_py} (torch {trainer_torch}, CUDA={trainer_cuda or 'CPU'})")
+                    self._update_job(job_id, log_tail="\n".join(logs[-18:]))
 
                 creationflags = 0
                 if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW"):
                     creationflags = subprocess.CREATE_NO_WINDOW
 
+                run_env = os.environ.copy()
+                run_env["PYTHONIOENCODING"] = "utf-8"
+                run_env["PYTHONUTF8"] = "1"
                 proc = subprocess.Popen(
                     cmd,
                     stdout=subprocess.PIPE,
@@ -1057,12 +1173,14 @@ pause
                     encoding="utf-8",
                     errors="replace",
                     bufsize=1,
+                    env=run_env,
                     creationflags=creationflags,
                 )
                 self._active_procs[job_id] = proc
                 self._update_job(job_id, status="running")
 
                 done_ok = False
+                last_loss_val = 0.0
                 assert proc.stdout is not None
                 for raw_line in proc.stdout:
                     line = raw_line.strip()
@@ -1079,6 +1197,7 @@ pause
                                 st = int(ev.get("step", 0))
                                 tot = max(1, int(ev.get("total", steps)))
                                 loss_v = float(ev.get("ema_loss", ev.get("loss", 0.0)))
+                                last_loss_val = loss_v
                                 eta_s = float(ev.get("eta_s", 0.0))
                                 logs.append(
                                     f"step {st}/{tot} | loss={ev.get('loss')} (ema={loss_v}) | {ev.get('sec_per_step')}s/it | ETA {eta_s}s"
@@ -1121,6 +1240,43 @@ pause
                             continue
                         except json.JSONDecodeError:
                             pass
+
+                    # Parse live Modal L4 step progress lines too!
+                    m_st = _modal_step_re.search(line)
+                    if m_st:
+                        st = int(m_st.group(1))
+                        tot = max(1, int(m_st.group(2)))
+                        loss_v = float(m_st.group(4) or m_st.group(3))
+                        last_loss_val = loss_v
+                        eta_s = float(m_st.group(5)) if m_st.group(5) else 0.0
+                        logs.append(line[:240])
+                        self._update_job(
+                            job_id,
+                            current_step=st,
+                            total_steps=tot,
+                            progress=round(min(0.99, st / tot), 4),
+                            loss=loss_v,
+                            eta_s=eta_s,
+                            log_tail="\n".join(logs[-18:]),
+                        )
+                        continue
+
+                    if line.startswith("DONE:") and os.path.isfile(out_file):
+                        done_ok = True
+                        logs.append(line[:240])
+                        self._update_job(
+                            job_id,
+                            status="completed",
+                            progress=1.0,
+                            current_step=steps,
+                            loss=last_loss_val,
+                            eta_s=0.0,
+                            output_lora_path=out_file,
+                            log_tail="\n".join(logs[-18:]),
+                            finished_at=time.time(),
+                        )
+                        continue
+
                     logs.append(line[:240])
                     self._update_job(job_id, log_tail="\n".join(logs[-18:]))
 
