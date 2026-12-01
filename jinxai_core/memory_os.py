@@ -358,10 +358,11 @@ class MemoryOS:
                 "content": direct["content"],
             }]
 
-        # 2. Auto-index workspace on first query if index is empty
+        # 2. Auto-index workspace if index is empty or stale (> 120s old)
         with self._lock, self._conn() as c:
-            cnt = c.execute("SELECT COUNT(*) FROM rag_chunks").fetchone()[0]
-        if cnt == 0:
+            row_meta = c.execute("SELECT COUNT(*), COALESCE(MAX(indexed_at), 0) FROM rag_chunks").fetchone()
+            cnt, last_idx = int(row_meta[0]), float(row_meta[1])
+        if cnt == 0 or (time.time() - last_idx) > 120.0:
             self.index_workspace(REPO_ROOT)
 
         q = re.sub(r"[^a-zA-Z0-9_ ]+", " ", raw_q).strip()

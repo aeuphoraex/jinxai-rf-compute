@@ -1096,6 +1096,15 @@ def api_chat():
                     if ev.get("type") == "token":
                         full_reply.append(ev.get("text", ""))
                     elif ev.get("type") == "done":
+                        _acc = "".join(full_reply)
+                        _has_double_eom = bool(re.search(r"(?:^|\n)---\s*\n---\s*$", _acc))
+                        if not _has_double_eom and _acc.strip():
+                            _seal = "\n\n---\n---"
+                            full_reply.append(_seal)
+                            yield f"data: {json.dumps({'type': 'token', 'text': _seal})}\n\n"
+                        ev["eom_validated"] = _has_double_eom
+                        ev["eom_marker"] = "---\n---"
+                        ev["eom_status"] = "VALIDATED" if _has_double_eom else "AUTO_SEALED"
                         ev["fallback_triggered"] = True
                         ev["fallback_reason"] = fallback_reason
                         done_meta = ev
