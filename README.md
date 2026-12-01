@@ -57,11 +57,12 @@ All measurements below were captured live on Windows 10/11 x64 (`Intel Core i5-4
 | Stable Diffusion Vulkan × RT5370 (`sd-server.exe` + `sd-cli.exe` on GTX 1050 Ti) | Online by default with **5 one-click presets** (`Turbo 1-Step`, `RF Wave Art img2img`, `LCM 4-Step`, `384 Preview`, `High Detail`); persistent warm Vulkan daemon renders repeat `512×512` Turbo in **`9.87 s`** (`141.5 s` first cold HDD boot, CFG doubling guard `1.0 → 1.0`, `sd15-base` hot-swap `cfg 7.0 → 7.78`, `5.04 s` untiled VAE decode) |
 | Closed-Loop `SD → Qwen2-VL Vision` | Generated `512×512` SD image fed straight into `Qwen2-VL` Vision + `cb_eval` (`51.8 s` ViT + `3.68 tok/s`) |
 
-See full roofline optimization analysis, bottleneck audit, Single-EXE / Cloud roadmap, and 13-category `agentlist.top` + AGI Evolution Plan:
+See full roofline optimization analysis, bottleneck audit, Single-EXE / Cloud roadmap, 13-category `agentlist.top` + AGI Evolution Plan, and MLOps/Creator Monetization Playbook:
 - [`docs/TOK_S_OPTIMIZATION_PREDICTIONS.md`](docs/TOK_S_OPTIMIZATION_PREDICTIONS.md)
 - [`docs/SYSTEM_BOTTLENECK_AUDIT.md`](docs/SYSTEM_BOTTLENECK_AUDIT.md)
 - [`docs/SINGLE_EXE_AND_CLOUD_ROADMAP.md`](docs/SINGLE_EXE_AND_CLOUD_ROADMAP.md)
 - [`docs/JINXAI_AGI_AGENT_EVOLUTION_PLAN.md`](docs/JINXAI_AGI_AGENT_EVOLUTION_PLAN.md)
+- [`docs/JINXAI_MONETIZATION_AND_MLOPS_PLAYBOOK.md`](docs/JINXAI_MONETIZATION_AND_MLOPS_PLAYBOOK.md)
 
 ### Honest Hardware Limits (RT5370 1T1R)
 - **What executes in real physics:** (1) Speed-of-light 3D room multipath wave superposition across ambient 2.4 GHz transmitters, (2) hardware analog logarithmic RSSI detection inside the RT5370 RF front-end ($\text{dBm} = 10\log_{10} P$, converting Beer-Lambert attenuation multiplication into analog log addition), and (3) real physical RF thermal/multipath + microsecond AP TSF timing jitter for entropy extraction.
