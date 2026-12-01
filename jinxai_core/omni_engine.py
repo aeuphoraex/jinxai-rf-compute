@@ -268,6 +268,14 @@ class OmniStore:
                 ("P-001", "SQLite SessionEvent + Letta Memory OS keeps 50-turn prompt <= 1800 tok & p95 < 5ms", "v2.0.0", "verify_monolith.py", 0.85, None, None),
                 ("P-002", "Coral 1-Gateway MCP + Smolagents CodeAct cuts multi-step tool turns >= 40%", "v2.1.0", "bench_codeact.py", 0.75, None, None),
                 ("P-003", "GCloud/cGPU automatic fallback recovers 100% of simulated local failure calls with 0 lost messages", "v2.0.0", "verify_monolith.py --test-fallback", 0.90, None, None),
+                ("P-THR-01", "Vulkan llama-rf-pipeline (-ngl 28, Q8_0 KV, FA) boosts Qwen2-VL-2B decode 7.60 -> >=28 tok/s", "v2.1.0", "llama-rf-pipeline -ngl 28 -fa 1 -n 64", 0.80, None, None),
+                ("P-THR-02", "LCP KV-cache prefix reuse in rf-pipeline daemon cuts turn 2-10 TTFT >= 65%", "v2.1.0", "bench_kv_prefix.py --turns 6", 0.88, None, None),
+                ("P-THR-03", "Adaptive 336px Lanczos pre-resize cuts 512x512 Vision TTFT 51.8s -> <=20s", "v2.0.2", "verify_sd.py (prompt_ms)", 0.90, None, None),
+                ("P-THR-04", "SSD staging + async boot pre-warm of sd-server cuts first-click /imagine 141.5s -> <=12s", "v2.0.2", "first POST /api/imagine after 25s boot", 0.92, None, None),
+                ("P-THR-05", "Parallel hybrid LATS (Local RF0 || Cloud GPU) + SSE streaming cuts wall-clock >=42%, TTFT <=2.5s", "v2.1.0", "bench_lats_parallel.py --runs 5", 0.82, None, None),
+                ("P-THR-06", "Parallel ThreadPoolExecutor /api/accel/probe + waitress cuts p95 probe <=1.8s", "v2.0.2", "10x GET /api/accel/probe p95", 0.85, None, None),
+                ("P-THR-07", "6s Cloud connect/TTFB timeout + 60s circuit breaker cuts failover 90s -> <=6s (0ms repeat)", "v2.0.2", "2x /api/imagine against 402 provider", 0.94, None, None),
+                ("P-THR-08", "rAF-coalesced SSE token flushing + hidden-tab pause cuts UI CPU >=50% at 100 tok/s", "v2.0.2", "DevTools 10s trace at 100 tok/s", 0.85, None, None),
             ]
             for pid, claim, hor, tcmd, prob, outc, br in default_preds:
                 c.execute(

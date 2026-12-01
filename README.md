@@ -63,6 +63,7 @@ See full roofline optimization analysis, bottleneck audit, Single-EXE / Cloud ro
 - [`docs/SINGLE_EXE_AND_CLOUD_ROADMAP.md`](docs/SINGLE_EXE_AND_CLOUD_ROADMAP.md)
 - [`docs/JINXAI_AGI_AGENT_EVOLUTION_PLAN.md`](docs/JINXAI_AGI_AGENT_EVOLUTION_PLAN.md)
 - [`docs/JINXAI_MONETIZATION_AND_MLOPS_PLAYBOOK.md`](docs/JINXAI_MONETIZATION_AND_MLOPS_PLAYBOOK.md)
+- [`docs/THROUGHPUT_BOTTLENECK_PREDICTIONS_V2.md`](docs/THROUGHPUT_BOTTLENECK_PREDICTIONS_V2.md)
 
 ### Honest Hardware Limits (RT5370 1T1R)
 - **What executes in real physics:** (1) Speed-of-light 3D room multipath wave superposition across ambient 2.4 GHz transmitters, (2) hardware analog logarithmic RSSI detection inside the RT5370 RF front-end ($\text{dBm} = 10\log_{10} P$, converting Beer-Lambert attenuation multiplication into analog log addition), and (3) real physical RF thermal/multipath + microsecond AP TSF timing jitter for entropy extraction.
