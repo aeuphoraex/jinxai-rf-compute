@@ -33,60 +33,60 @@
 
   var SUB_CHIPS = {
     chat: [
-      { id: 'auto',      label: '\uD83C\uDF10 Auto-Web',          pro: false },
-      { id: 'on',        label: '\uD83C\uDF10 Always Web',        pro: false },
-      { id: 'off',       label: 'Offline Only',                   pro: false },
-      { id: 'deep',      label: 'Deep Web Research',              pro: true, feature: 'pro_deep_web' },
-      { id: 'rag_files', label: '\uD83D\uDCC1 Files / RAG',       pro: false, action: 'rag_list' },
-      { id: 'set_goal',  label: '\uD83C\uDFAF Set Goal',          pro: false, action: 'set_goal' },
-      { id: 'model_2b',  label: '\u26A1 2B Fast',                 pro: false, modelId: 'jinxai-omnirf-2b' },
-      { id: 'model_8b',  label: '\uD83E\uDDE0 8B Smart',          pro: false, modelId: 'jinxai-omnirf-8b' },
-      { id: 'model_cd',  label: '\uD83D\uDCBB Coder 1.5B',        pro: false, modelId: 'jinxai-coder-1.5b' },
-      { id: 'model_rt',  label: '\uD83E\uDDED Router 0.5B',       pro: false, modelId: 'jinxai-router-0.5b' }
+      { id: 'auto',      grp: 'Web',   label: '\uD83C\uDF10 Auto-Web',          tip: 'Automatically searches web on factual/current questions or pasted URLs', pro: false },
+      { id: 'on',        grp: 'Web',   label: 'Always Web',                     tip: 'Always attach live cited web sources before answering', pro: false },
+      { id: 'off',       grp: 'Web',   label: 'Offline',                        tip: 'Answer strictly from local GGUF weights with zero web calls', pro: false },
+      { id: 'deep',      grp: 'Web',   label: 'Deep Research',                  tip: 'Pro: 6-source deep web crawl + full-page excerpts', pro: true, feature: 'pro_deep_web' },
+      { id: 'model_2b',  grp: 'Brain', label: '\u26A1 2B Fast',                 tip: 'Switch to OmniRF-2B (52 tok/s + Vision)', pro: false, modelId: 'jinxai-omnirf-2b' },
+      { id: 'model_8b',  grp: 'Brain', label: '\uD83E\uDDE0 8B Smart',          tip: 'Switch to English-pruned OmniRF-8B flagship', pro: false, modelId: 'jinxai-omnirf-8b' },
+      { id: 'model_cd',  grp: 'Brain', label: '\uD83D\uDCBB Coder 1.5B',        tip: 'Switch to AST & G3 Red-Proof Coder 1.5B', pro: false, modelId: 'jinxai-coder-1.5b' },
+      { id: 'model_rt',  grp: 'Brain', label: '\uD83E\uDDED Router 0.5B',       tip: 'Switch to ultra-fast L0 Router 0.5B', pro: false, modelId: 'jinxai-router-0.5b' },
+      { id: 'rag_files', grp: 'Tools', label: '\uD83D\uDCC1 Files / RAG',       tip: 'Browse local workspace files immediately (/rag list)', pro: false, action: 'rag_list' },
+      { id: 'set_goal',  grp: 'Tools', label: '\uD83C\uDFAF Set Goal',          tip: 'Persist your active goal into 12D Omni-Awareness', pro: false, action: 'set_goal' }
     ],
     image: [
-      { id: 'standard',     label: 'Fast 1-Step Turbo',                  pro: false },
-      { id: 'micro_16k',    label: '\uD83D\uDD2C 16K VLM 2x + Render',   pro: false },
-      { id: 'micro_only',   label: '\uD83D\uDD2C 16K Micro-Detail Only', pro: false }
+      { id: 'standard',   grp: 'Pipeline', label: '1-Step Turbo',                  tip: 'Fast local Vulkan image render via JINXAI-Art-v1', pro: false },
+      { id: 'micro_16k',  grp: 'Pipeline', label: '\uD83D\uDD2C 16K VLM 2x + Render', tip: 'Run 3-pass VLM object-anchored 2x micro-detailing (16K TE) then render', pro: false },
+      { id: 'micro_only', grp: 'Pipeline', label: '16K Micro-Detail Only',         tip: 'Inspect 3-pass 16K object micro-detailing & embedding delta without rendering', pro: false }
     ],
     video: [
-      { id: 'zoom_pan',   label: 'Zoom & Pan (10fps)', pro: false },
-      { id: 'orbit',      label: 'Orbit Drift',        pro: false },
-      { id: 'storyboard', label: 'Storyboard',         pro: false },
-      { id: 'cinema_pro', label: 'Cinema HD 24fps',    pro: true, feature: 'pro_video_cinema' }
+      { id: 'zoom_pan',   grp: 'Camera', label: 'Zoom & Pan (10fps)', tip: 'Smooth cinematic zoom & pan motion clip', pro: false },
+      { id: 'orbit',      grp: 'Camera', label: 'Orbit Drift',        tip: 'Orbital drift camera motion across keyframes', pro: false },
+      { id: 'storyboard', grp: 'Camera', label: 'Storyboard',         tip: 'Multi-beat storyboard transition clip', pro: false },
+      { id: 'cinema_pro', grp: 'Camera', label: 'Cinema HD 24fps',    tip: 'Pro: 512p 24fps 6-keyframe cinema motion', pro: true, feature: 'pro_video_cinema' }
     ],
     audio: [
-      { id: 'speech',     label: 'Voice TTS',          pro: false },
-      { id: 'ambient',    label: 'Ambient Pad',        pro: false },
-      { id: 'beat',       label: 'Synth Beat',         pro: false },
-      { id: 'sfx',        label: 'Sci-Fi SFX',         pro: false },
-      { id: 'master_pro', label: '48kHz Stereo Master', pro: true, feature: 'pro_audio_studio' }
+      { id: 'speech',     grp: 'Synth', label: 'Voice TTS',          tip: 'Speak your prompt into a playable WAV using Windows SAPI', pro: false },
+      { id: 'ambient',    grp: 'Synth', label: 'Ambient Pad',        tip: 'Synthesize a lush harmonic ambient soundscape (WAV)', pro: false },
+      { id: 'beat',       grp: 'Synth', label: 'Synth Beat',         tip: 'Synthesize a 120 BPM arpeggiated beat loop (WAV)', pro: false },
+      { id: 'sfx',        grp: 'Synth', label: 'Sci-Fi SFX',         tip: 'Generate procedural sci-fi sweep & shimmer SFX (WAV)', pro: false },
+      { id: 'master_pro', grp: 'Synth', label: '48kHz Stereo Master', tip: 'Pro: 48kHz stereo mastering & extended duration', pro: true, feature: 'pro_audio_studio' }
     ],
     code: [
-      { id: 'generate',   label: 'Generate & Run',            pro: false },
-      { id: 'review',     label: 'Code Review',               pro: false },
-      { id: 'refactor',   label: 'Refactor',                  pro: false },
-      { id: 'tests',      label: 'Unit Tests',                pro: false },
-      { id: 'self_prog',  label: '\uD83E\uDDEC Self-Program', pro: false },
-      { id: 'rag_idx',    label: '\uD83D\uDD04 Index Files',  pro: false, action: 'rag_index' },
-      { id: 'audit_pro',  label: 'AST Security Audit',        pro: true, feature: 'pro_code_suite' }
+      { id: 'generate',  grp: 'Mode',  label: 'Generate & Run',            tip: 'Write runnable code or execute pasted Python in sandbox', pro: false },
+      { id: 'review',    grp: 'Mode',  label: 'Code Review',               tip: 'Find bugs, edge cases, and concrete fixes', pro: false },
+      { id: 'refactor',  grp: 'Mode',  label: 'Refactor',                  tip: 'Cleanly refactor for readability and speed', pro: false },
+      { id: 'tests',     grp: 'Mode',  label: 'Unit Tests',                tip: 'Generate focused pytest/unittest edge-case suite', pro: false },
+      { id: 'audit_pro', grp: 'Mode',  label: 'AST Security Audit',        tip: 'Pro: Deep AST security & threat-model audit', pro: true, feature: 'pro_code_suite' },
+      { id: 'self_prog', grp: 'Tools', label: '\uD83E\uDDEC Self-Program', tip: 'Forge & py_compile a verified Python skill into jinxai_data/self_skills/', pro: false },
+      { id: 'rag_idx',   grp: 'Tools', label: '\uD83D\uDD04 Index Files',  tip: 'Refresh the SQLite FTS5 cAST index across the workspace', pro: false, action: 'rag_index' }
     ],
     superagent: [
-      { id: 'verified-answer',   label: 'Verified-Answer (4-Persona)', pro: false },
-      { id: 'code-genius-ladder', label: 'Code Genius Ladder (G3)',    pro: false },
-      { id: 'code-auditor',      label: 'AST Code Auditor',            pro: false },
-      { id: 'hyper-council',     label: 'HyperAgent Council',          pro: true, feature: 'pro_superagent_council' }
+      { id: 'verified-answer',    grp: 'Agent', label: 'Verified-Answer (4P)', tip: '4-Persona Split: Planner -> Extractor -> Verifier -> Synthesizer', pro: false },
+      { id: 'code-genius-ladder', grp: 'Agent', label: 'Code Ladder (G3)',     tip: '5-Gate Engineering: Brainstorm -> Blueprint -> G3 Red-Proof -> Develop -> Deploy', pro: false },
+      { id: 'code-auditor',       grp: 'Agent', label: 'AST Auditor',          tip: 'Static Scan -> Threat Model -> Refactor -> Regression Tests', pro: false },
+      { id: 'hyper-council',      grp: 'Agent', label: 'HyperAgent Council',   tip: 'Pro: Multi-SuperAgent depth-2 parallel composition + consensus', pro: true, feature: 'pro_superagent_council' }
     ],
     engineer: [
-      { id: 'standard',   label: 'Continuous Cycles',  pro: false },
-      { id: 'infinite_pro', label: 'Uncapped Pro Swarm', pro: true, feature: 'pro_code_suite' }
+      { id: 'standard',     grp: 'Loop', label: 'Continuous Cycles',  tip: 'AST-aware Complete -> Over-Complete -> Innovate background loop', pro: false },
+      { id: 'infinite_pro', grp: 'Loop', label: 'Uncapped Pro Swarm', tip: 'Pro: Unlimited autonomous engineering cycles', pro: true, feature: 'pro_code_suite' }
     ],
     biobrain: [
-      { id: 'think',     label: 'RF-Sensory Think',        pro: false },
-      { id: 'wake',      label: 'Wake Cycle (15 ticks)',   pro: false },
-      { id: 'sleep',     label: 'Sleep Consolidate GGUF',  pro: false },
-      { id: 'bitwise',   label: '\u26A1 Bitwise GGUF (0-Mul)', pro: false },
-      { id: 'wake_pro',  label: 'Deep Plasticity (60t)',   pro: true, feature: 'pro_bio_brain_deep' }
+      { id: 'think',    grp: 'Cycle', label: 'RF-Sensory Think',       tip: 'Encode prompt + live RF into Bio-Latent Brain sensory manifold', pro: false },
+      { id: 'wake',     grp: 'Cycle', label: 'Wake (15 ticks)',        tip: 'Run 15 online predictive-coding + 3-factor local plasticity ticks', pro: false },
+      { id: 'sleep',    grp: 'Cycle', label: 'Sleep GGUF Skill',       tip: 'Replay hippocampus & distill a permanent ttl=0 GGUF v3 Q4_0 skill', pro: false },
+      { id: 'bitwise',  grp: 'Cycle', label: '\u26A1 Bitwise (0-Mul)', tip: 'Run multiplication-free XNOR-popcount + PoT shift + LSH-SDM step', pro: false },
+      { id: 'wake_pro', grp: 'Cycle', label: 'Deep Plasticity (60t)',  tip: 'Pro: Extended 60-tick plasticity burst', pro: true, feature: 'pro_bio_brain_deep' }
     ]
   };
 
@@ -107,55 +107,72 @@
     if (!list) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
     bar.style.display = 'flex';
     bar.innerHTML = '';
+    var groups = {};
+    var groupOrder = [];
     list.forEach(function (chip) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      var isAct = chip.modelId ? (activeBrainId === chip.modelId) : (subOption[intent] === chip.id);
-      b.className = 'jx-subchip' + (chip.pro ? ' pro' : '') + (isAct ? ' active' : '');
-      b.innerHTML = chip.label + (chip.pro ? ' <span class="jx-pro-tag">' + (isPro() ? 'PRO \u2713' : 'PRO') + '</span>' : '');
-      b.onclick = async function () {
-        if (chip.pro && !isPro()) {
-          if (window.jinxaiPro) window.jinxaiPro.openModal(chip.feature);
-          return;
-        }
-        if (chip.action === 'rag_list') {
-          if (typeof window.searchWorkspaceRag === 'function') window.searchWorkspaceRag('list');
-          return;
-        }
-        if (chip.action === 'rag_index') {
-          if (typeof window.searchWorkspaceRag === 'function') window.searchWorkspaceRag('index');
-          return;
-        }
-        if (chip.action === 'set_goal') {
-          var g = window.prompt('Set active session goal for 12D Omni-Awareness:');
-          if (g && g.trim()) {
-            var gr = await fetch('/api/awareness/goal', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ session_id: (typeof activeSessionId !== 'undefined' ? activeSessionId : 'main'), goal: g.trim() })
-            });
-            var gd = await gr.json();
-            appendPacket('12D OMNI-AWARENESS', 'Active goal updated: ' + (gd.goal || g.trim()), 'xeno-origin');
+      var gName = chip.grp || 'Options';
+      if (!groups[gName]) { groups[gName] = []; groupOrder.push(gName); }
+      groups[gName].push(chip);
+    });
+    groupOrder.forEach(function (gName) {
+      var wrap = document.createElement('div');
+      wrap.className = 'jx-subgrp';
+      var lbl = document.createElement('span');
+      lbl.className = 'jx-sublbl';
+      lbl.textContent = gName;
+      wrap.appendChild(lbl);
+      groups[gName].forEach(function (chip) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        if (chip.tip) b.title = chip.tip;
+        var isAct = chip.modelId ? (activeBrainId === chip.modelId) : (subOption[intent] === chip.id);
+        b.className = 'jx-subchip' + (chip.pro ? ' pro' : '') + (isAct ? ' active' : '');
+        b.innerHTML = chip.label + (chip.pro ? ' <span class="jx-pro-tag">' + (isPro() ? 'PRO \u2713' : 'PRO') + '</span>' : '');
+        b.onclick = async function () {
+          if (chip.pro && !isPro()) {
+            if (window.jinxaiPro) window.jinxaiPro.openModal(chip.feature);
+            return;
           }
-          return;
-        }
-        if (chip.modelId) {
-          var prev = activeBrainId;
-          b.disabled = true; b.textContent = 'Switching\u2026';
-          try {
-            var r = await fetch('/api/profile', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ profile_id: chip.modelId })
-            });
-            if (r.ok) activeBrainId = chip.modelId;
-            else activeBrainId = prev;
-          } catch (_) { activeBrainId = prev; }
+          if (chip.action === 'rag_list') {
+            if (typeof window.searchWorkspaceRag === 'function') window.searchWorkspaceRag('list');
+            return;
+          }
+          if (chip.action === 'rag_index') {
+            if (typeof window.searchWorkspaceRag === 'function') window.searchWorkspaceRag('index');
+            return;
+          }
+          if (chip.action === 'set_goal') {
+            var g = window.prompt('Set active session goal for 12D Omni-Awareness:');
+            if (g && g.trim()) {
+              var gr = await fetch('/api/awareness/goal', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session_id: (typeof activeSessionId !== 'undefined' ? activeSessionId : 'main'), goal: g.trim() })
+              });
+              var gd = await gr.json();
+              appendPacket('12D OMNI-AWARENESS', 'Active goal updated: ' + (gd.goal || g.trim()), 'xeno-origin');
+            }
+            return;
+          }
+          if (chip.modelId) {
+            var prev = activeBrainId;
+            b.disabled = true; b.textContent = 'Switching\u2026';
+            try {
+              var r = await fetch('/api/profile', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ profile_id: chip.modelId })
+              });
+              if (r.ok) activeBrainId = chip.modelId;
+              else activeBrainId = prev;
+            } catch (_) { activeBrainId = prev; }
+            renderSubBar();
+            return;
+          }
+          subOption[intent] = chip.id;
           renderSubBar();
-          return;
-        }
-        subOption[intent] = chip.id;
-        renderSubBar();
-      };
-      bar.appendChild(b);
+        };
+        wrap.appendChild(b);
+      });
+      bar.appendChild(wrap);
     });
   }
 

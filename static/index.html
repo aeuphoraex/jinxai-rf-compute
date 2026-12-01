@@ -1721,16 +1721,25 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
 
           <!-- 1-Click Modality & LLM Mode Pills (BASIC Mode Only — Zero Dropdowns!) -->
           <div class="basic-intent-bar basic-only" id="basicIntentBar">
-            <button class="intent-pill active" id="intPill-chat" onclick="setBasicIntent('chat', true)">&#128172; Chat</button>
-            <button class="intent-pill amber" id="intPill-agentic" onclick="setBasicIntent('agentic', true)">&#129302; Agentic LLM</button>
-            <button class="intent-pill green" id="intPill-code" onclick="setBasicIntent('code', true)">&#128187; Code</button>
-            <button class="intent-pill purple" id="intPill-superagent" onclick="setBasicIntent('superagent', true)">&#9889; SuperAgents</button>
-            <button class="intent-pill amber" id="intPill-engineer" onclick="setBasicIntent('engineer', true)">&#129504; Engineer</button>
-            <button class="intent-pill pink" id="intPill-image" onclick="setBasicIntent('image', true)">&#127912; Image</button>
-            <button class="intent-pill purple" id="intPill-video" onclick="setBasicIntent('video', true)">&#127916; Video</button>
-            <button class="intent-pill green" id="intPill-audio" onclick="setBasicIntent('audio', true)">&#128266; Audio</button>
-            <button class="intent-pill amber" id="intPill-biobrain" onclick="setBasicIntent('biobrain', true)">&#129516; Bio-Brain</button>
-            <button class="intent-pill" onclick="basicHyperPhoto()">&#128065; Vision</button>
+            <div class="jx-intent-grp">
+              <span class="jx-grp-tag">AI &amp; Code</span>
+              <button class="intent-pill active" id="intPill-chat" title="Conversational AI with Auto-Web citations, 12D Awareness &amp; /rag file access" onclick="setBasicIntent('chat', true)">&#128172; Chat</button>
+              <button class="intent-pill amber" id="intPill-agentic" title="Multi-agent swarm that plans, executes, and verifies goals" onclick="setBasicIntent('agentic', true)">&#129302; Agentic</button>
+              <button class="intent-pill green" id="intPill-code" title="Generate, run, review, refactor, test, or self-program code" onclick="setBasicIntent('code', true)">&#128187; Code</button>
+              <button class="intent-pill purple" id="intPill-superagent" title="Run promoted 4-persona Verified-Answer or 5-gate G3 Code Ladder SuperAgents" onclick="setBasicIntent('superagent', true)">&#9889; SuperAgents</button>
+              <button class="intent-pill amber" id="intPill-engineer" title="Continuous AST-aware Complete -> Over-Complete -> Innovate software engineer" onclick="setBasicIntent('engineer', true)">&#129504; Engineer</button>
+            </div>
+            <div class="jx-intent-grp">
+              <span class="jx-grp-tag">Media</span>
+              <button class="intent-pill pink" id="intPill-image" title="Generate images with 1-Step Turbo or 16K VLM 2x Micro-Detailing" onclick="setBasicIntent('image', true)">&#127912; Image</button>
+              <button class="intent-pill purple" id="intPill-video" title="Render smooth animated motion clips with camera presets" onclick="setBasicIntent('video', true)">&#127916; Video</button>
+              <button class="intent-pill green" id="intPill-audio" title="Synthesize Voice TTS, Ambient Pads, Synth Beats, or Sci-Fi SFX (WAV)" onclick="setBasicIntent('audio', true)">&#128266; Audio</button>
+              <button class="intent-pill" title="Attach or paste an image for live Vision analysis" onclick="basicHyperPhoto()">&#128065; Vision</button>
+            </div>
+            <div class="jx-intent-grp">
+              <span class="jx-grp-tag">Neural Lab</span>
+              <button class="intent-pill amber" id="intPill-biobrain" title="Biologically-wired GGUF v3 Q4_0 Brain (Wake/Sleep) &amp; 0-Mul Bitwise Engine" onclick="setBasicIntent('biobrain', true)">&#129516; Bio-Brain</button>
+            </div>
           </div>
 
           <div class="command-input-row">

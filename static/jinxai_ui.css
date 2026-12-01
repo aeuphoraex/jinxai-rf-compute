@@ -86,11 +86,31 @@ body.cfg-on .jx-switch { color: #fff; border-color: var(--jx-line-hi); box-shado
 body.cfg-on .jx-switch .jx-gear { transform: rotate(90deg); }
 .jx-switch.jx-floating { position: fixed; top: 12px; right: 16px; z-index: 10000; }
 
-/* ---------- CONTEXTUAL SUB-OPTIONS BAR (INTENT MODES & PRO UPSELLS) ---------- */
+/* ---------- CONTEXTUAL SUB-OPTIONS BAR (GROUPED SECTIONS & PRO UPSELLS) ---------- */
+.jx-intent-grp {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 7px 3px 9px; border-radius: 999px;
+  background: rgba(10, 18, 34, .58); border: 1px solid rgba(148, 197, 255, .10);
+}
+.jx-grp-tag {
+  font-size: 9.5px; font-weight: 750; letter-spacing: .6px;
+  text-transform: uppercase; color: rgba(148, 163, 184, .75);
+  padding-right: 3px; user-select: none;
+}
 .jx-subbar {
-  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
-  padding: 6px 4px 2px; margin-bottom: 4px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 6px 4px 3px; margin-bottom: 5px;
   animation: jxFade .24s var(--jx-ease);
+}
+.jx-subgrp {
+  display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  padding: 3px 7px 3px 9px; border-radius: 14px;
+  background: rgba(11, 20, 38, .62); border: 1px solid rgba(148, 197, 255, .11);
+}
+.jx-sublbl {
+  font-size: 9.5px; font-weight: 750; letter-spacing: .55px;
+  text-transform: uppercase; color: rgba(56, 224, 255, .75);
+  margin-right: 2px; user-select: none;
 }
 .jx-subchip {
   display: inline-flex; align-items: center; gap: 5px;
