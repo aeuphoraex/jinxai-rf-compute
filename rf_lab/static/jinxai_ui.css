@@ -1,0 +1,145 @@
+/* =====================================================================
+   JINXAI FLUID UI LAYER  (shared by WebUI, LoRA Studio and RF Lab)
+   - "Simple by default": everything tagged .cfg is hidden until the
+     Settings switch is turned on (persisted in localStorage).
+   - Fluid, softer styling layered on top of each page's existing theme.
+   ===================================================================== */
+:root {
+  --jx-r: 18px;
+  --jx-r-sm: 12px;
+  --jx-ease: cubic-bezier(.22, .8, .24, 1);
+  --jx-glass: linear-gradient(180deg, rgba(14, 27, 50, .80), rgba(8, 16, 31, .80));
+  --jx-line: rgba(148, 197, 255, .15);
+  --jx-line-hi: rgba(0, 229, 255, .50);
+  --jx-accent: #00e5ff;
+  --jx-accent2: #a78bfa;
+  --jx-ok: #34d399;
+  --jx-text: #e8eef8;
+  --jx-mute: #93a4bd;
+  --jx-shadow: 0 10px 34px rgba(0, 0, 0, .42);
+}
+
+html { scroll-behavior: smooth; }
+body {
+  font-family: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* ---------- SIMPLE-BY-DEFAULT GATE ---------- */
+body:not(.cfg-on) .cfg { display: none !important; }
+
+/* ---------- SETTINGS SWITCH ---------- */
+.jx-switch {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 10px 5px 12px; border-radius: 999px;
+  background: rgba(8, 19, 36, .78); border: 1px solid var(--jx-line);
+  color: var(--jx-mute); font-size: 12px; font-weight: 600; letter-spacing: .2px;
+  cursor: pointer; user-select: none; position: relative;
+  transition: border-color .25s var(--jx-ease), color .25s var(--jx-ease), box-shadow .25s var(--jx-ease);
+}
+.jx-switch:hover { border-color: var(--jx-line-hi); color: #fff; }
+.jx-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.jx-switch .jx-gear { font-size: 14px; transition: transform .5s var(--jx-ease); }
+.jx-switch .jx-track {
+  width: 34px; height: 19px; border-radius: 999px; position: relative;
+  background: rgba(148, 163, 184, .28); transition: background .25s var(--jx-ease);
+}
+.jx-switch .jx-thumb {
+  position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%;
+  background: #e2e8f0; transition: transform .28s var(--jx-ease), background .25s;
+}
+.jx-switch input:checked ~ .jx-track { background: linear-gradient(90deg, var(--jx-accent), var(--jx-accent2)); }
+.jx-switch input:checked ~ .jx-track .jx-thumb { transform: translateX(15px); background: #fff; }
+body.cfg-on .jx-switch { color: #fff; border-color: var(--jx-line-hi); box-shadow: 0 0 18px rgba(0, 229, 255, .16); }
+body.cfg-on .jx-switch .jx-gear { transform: rotate(90deg); }
+.jx-switch.jx-floating { position: fixed; top: 12px; right: 16px; z-index: 10000; }
+.jx-switch:focus-within { box-shadow: 0 0 0 3px rgba(0, 229, 255, .22); }
+
+/* ---------- CARDS / SURFACES ---------- */
+.card, .holo-card {
+  border-radius: var(--jx-r) !important;
+  border: 1px solid var(--jx-line) !important;
+  background: var(--jx-glass) !important;
+  box-shadow: var(--jx-shadow) !important;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  transition: border-color .3s var(--jx-ease), box-shadow .3s var(--jx-ease), transform .3s var(--jx-ease);
+}
+.card:hover, .holo-card:hover { border-color: rgba(148, 197, 255, .28) !important; }
+.card h2, .card-head h2, .card-hdr h2, .card-title {
+  text-transform: none !important; letter-spacing: .1px !important;
+  font-size: clamp(14px, 1.2vw, 16px) !important; font-weight: 650 !important; color: var(--jx-text);
+}
+.cyber-corner, .corner-notch { display: none !important; }
+
+/* ---------- BUTTONS ---------- */
+.btn, .mini-btn, .nav-tab, .mode-pill, .macro-chip, .hud-tag-btn, .card button, .lens-btn, .transmit-btn {
+  border-radius: 999px !important;
+  transition: transform .18s var(--jx-ease), background .2s, border-color .2s, box-shadow .2s, color .2s;
+  font-family: inherit;
+}
+.btn:hover, .mini-btn:hover, .card button:hover, .transmit-btn:hover { transform: translateY(-1px); }
+.btn:active, .mini-btn:active, .card button:active, .transmit-btn:active { transform: translateY(0) scale(.98); }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: none; box-shadow: 0 0 0 3px rgba(0, 229, 255, .26) !important;
+}
+button:disabled { opacity: .55; cursor: not-allowed; }
+
+/* ---------- INPUTS ---------- */
+input[type="text"], input[type="number"], input[type="password"], select, textarea {
+  border-radius: var(--jx-r-sm) !important;
+  transition: border-color .2s, box-shadow .2s, background .2s;
+}
+input[type="text"]:focus, input[type="number"]:focus, select:focus, textarea:focus {
+  border-color: var(--jx-line-hi) !important;
+}
+
+/* ---------- MOTION ---------- */
+@keyframes jxFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes jxRise { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
+.pane.active { animation: jxFade .38s var(--jx-ease); }
+.log-packet { animation: jxRise .38s var(--jx-ease); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* ---------- FRIENDLY EMPTY / HELP TEXT ---------- */
+.jx-hint {
+  color: var(--jx-mute); font-size: 12.5px; line-height: 1.5; margin: 2px 0 8px;
+}
+
+/* ---------- LORA STUDIO FLUID LAYOUT ---------- */
+.addon-shell { max-width: min(1180px, 96vw) !important; margin-left: auto !important; margin-right: auto !important; }
+.nav-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px 2px; }
+.nav-tabs::-webkit-scrollbar { display: none; }
+.nav-tab { white-space: nowrap; font-size: 13px !important; font-weight: 600 !important; padding: 8px 18px !important; text-transform: none !important; letter-spacing: 0 !important; }
+.nav-tab.active { background: linear-gradient(90deg, rgba(0, 229, 255, .22), rgba(167, 139, 250, .22)) !important; border-color: var(--jx-line-hi) !important; color: #fff !important; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)) !important; gap: 14px; }
+.dropzone {
+  border-radius: var(--jx-r) !important; padding: clamp(22px, 4vw, 40px) 18px !important;
+  transition: background .25s var(--jx-ease), border-color .25s var(--jx-ease), transform .25s var(--jx-ease);
+}
+.dropzone:hover, .dropzone.dragover { transform: translateY(-2px); border-color: var(--jx-line-hi) !important; background: rgba(0, 229, 255, .06) !important; }
+.gallery img { border-radius: 12px; transition: transform .25s var(--jx-ease); }
+.gallery img:hover { transform: scale(1.03); }
+.topbar { gap: 10px; flex-wrap: wrap; }
+.prog-track { border-radius: 999px !important; overflow: hidden; height: 10px; }
+.prog-fill { border-radius: 999px; background: linear-gradient(90deg, var(--jx-accent), var(--jx-accent2)) !important; transition: width .6s var(--jx-ease); }
+
+/* ---------- RF LAB FLUID LAYOUT ---------- */
+.grid { gap: clamp(10px, 1.4vw, 18px); }
+@media (max-width: 900px) { .grid > .card { grid-column: 1 / -1 !important; } }
+.pred-banner { border-radius: var(--jx-r); }
+
+/* ---------- WEBUI FLUID POLISH ---------- */
+.log-packet { border-radius: 18px !important; }
+.command-lens { transition: box-shadow .25s var(--jx-ease), border-color .25s var(--jx-ease); }
+.xeno-header { backdrop-filter: blur(12px); }
+.header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.packet-images img { border-radius: 12px; }
+
+/* Small screens */
+@media (max-width: 640px) {
+  .brand-meta h1 { font-size: 14px !important; }
+  .jx-switch .jx-switch-label { display: none; }
+}

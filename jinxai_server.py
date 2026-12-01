@@ -38,6 +38,7 @@ from jinxai_core.cvec_studio import CVEC_PRESETS, cvec_studio, list_control_vect
 from jinxai_core.guardrails import evaluate_action, list_guardrail_rules
 from jinxai_core.lora_studio import lora_studio
 from jinxai_core.memory_os import memory_os
+from jinxai_core.predictive_engineer import predictive_engineer, scan_project_ast
 from jinxai_core.surgical_forge import inspect_model_header, list_custom_models, surgical_forge
 from jinxai_core.omni_engine import (
     MCP_TOOL_CATALOG,
@@ -675,6 +676,151 @@ def api_imagine():
         return jsonify({"error": str(exc)}), 500
 
 
+@app.route("/api/video", methods=["POST"])
+def api_generate_video():
+    """
+    Generates a real smooth animated motion clip (looping animated WebP/GIF) by rendering
+    coherent keyframes on the active warm Vulkan visual model (JINXAI-Art-v1 / SD 1.5 Turbo)
+    with subtle cinematic camera pan/zoom + cosine cross-dissolve interpolation.
+    """
+    data = request.get_json(force=True, silent=True) or {}
+    prompt = str(data.get("prompt", "")).strip()
+    if not prompt:
+        return jsonify({"error": "prompt is required"}), 400
+    if Image is None:
+        return jsonify({"error": "Pillow (PIL) is required for animated video assembly."}), 500
+
+    keyframes = max(2, min(6, int(data.get("keyframes", 4))))
+    interp_steps = max(3, min(8, int(data.get("interp_steps", 5))))
+    width = max(256, min(512, (int(data.get("width", 384)) // 64) * 64))
+    height = max(256, min(512, (int(data.get("height", 384)) // 64) * 64))
+    fps = max(6, min(15, int(data.get("fps", 10))))
+    motion = str(data.get("motion", "zoom_pan")).strip()
+
+    t0 = time.time()
+    try:
+        import math as _math
+        import numpy as _np
+
+        rf_state = daemon.get_rf_state()
+        profs = available_sd_profiles()
+        prof_id = str(data.get("profile_id") or (profs[0]["id"] if profs else "jinxai-art-v1"))
+
+        # Render coherent keyframes via warm Vulkan batch (uses 4 GB VRAM arbiter cleanly!)
+        res = generate_rf_image(
+            prompt=prompt,
+            rf_state=rf_state,
+            profile_id=prof_id,
+            negative_prompt=str(data.get("negative_prompt", "blurry, distorted, lowres, watermark")),
+            width=width,
+            height=height,
+            steps=1,
+            cfg_scale=1.0,
+            use_rf_seed=True,
+            auto_batch=False,
+            batch_count=keyframes,
+            before_local_vram_hook=daemon.park_for_vram,
+        )
+
+        # Decode returned keyframe data URLs into RGB arrays
+        raw_urls = [v.get("image_data_url") for v in (res.get("images") or res.get("variants") or []) if v.get("image_data_url")]
+        if not raw_urls and res.get("image_data_url"):
+            raw_urls = [res["image_data_url"]]
+        if not raw_urls:
+            return jsonify({"error": "No keyframes generated for video."}), 500
+
+        kf_imgs = []
+        for u in raw_urls:
+            b64 = u.split(",", 1)[1] if "," in u else u
+            im = Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
+            kf_imgs.append(_np.asarray(im, dtype=_np.float32))
+
+        if len(kf_imgs) == 1:
+            kf_imgs.append(kf_imgs[0])
+
+        # Smooth cosine cross-dissolve + gentle cinematic camera zoom/pan across keyframes (seamless loop!)
+        frames_pil = []
+        total_pairs = len(kf_imgs)
+        total_out = total_pairs * interp_steps
+        for idx in range(total_pairs):
+            a = kf_imgs[idx]
+            b = kf_imgs[(idx + 1) % total_pairs]
+            for s in range(interp_steps):
+                t_local = s / float(interp_steps)
+                w_b = 0.5 * (1.0 - _math.cos(_math.pi * t_local))
+                blended = _np.clip((1.0 - w_b) * a + w_b * b, 0, 255).astype(_np.uint8)
+                fr = Image.fromarray(blended, mode="RGB")
+
+                # Subtle smooth Ken-Burns zoom + gentle horizontal drift
+                g_pos = (idx * interp_steps + s) / float(max(1, total_out))
+                zoom = 1.0 + 0.06 * _math.sin(_math.pi * g_pos)
+                if motion != "static" and zoom > 1.001:
+                    cw = int(round(width / zoom))
+                    ch = int(round(height / zoom))
+                    max_dx = max(0, width - cw)
+                    max_dy = max(0, height - ch)
+                    left = int(round(max_dx * 0.5 * (1.0 + _math.sin(2.0 * _math.pi * g_pos))))
+                    top = int(round(max_dy * 0.5))
+                    fr = fr.crop((left, top, left + cw, top + ch)).resize((width, height), Image.Resampling.BICUBIC)
+                frames_pil.append(fr)
+
+        buf = io.BytesIO()
+        dur_ms = int(round(1000.0 / fps))
+        try:
+            frames_pil[0].save(
+                buf,
+                format="WEBP",
+                save_all=True,
+                append_images=frames_pil[1:],
+                duration=dur_ms,
+                loop=0,
+                quality=84,
+                method=4,
+            )
+            mime = "image/webp"
+            fmt = "webp"
+        except Exception:
+            buf = io.BytesIO()
+            frames_pil[0].save(
+                buf,
+                format="GIF",
+                save_all=True,
+                append_images=frames_pil[1:],
+                duration=dur_ms,
+                loop=0,
+                optimize=True,
+            )
+            mime = "image/gif"
+            fmt = "gif"
+
+        vid_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        elapsed_ms = round((time.time() - t0) * 1000.0, 1)
+        session_log.append_event(
+            str(data.get("session_id") or "main"),
+            "sd_video",
+            "assistant",
+            f"Generated {len(frames_pil)}-frame {width}x{height} animated {fmt.upper()} motion clip for: {prompt}",
+            meta={"keyframes": len(kf_imgs), "frames": len(frames_pil), "fps": fps, "elapsed_ms": elapsed_ms},
+            rf_sweep=int(res.get("rf_sweep_seq") or 0),
+        )
+        return jsonify({
+            "ok": True,
+            "video_data_url": f"data:{mime};base64,{vid_b64}",
+            "format": fmt,
+            "keyframes": len(kf_imgs),
+            "frames": len(frames_pil),
+            "fps": fps,
+            "width": width,
+            "height": height,
+            "profile_id": res.get("profile_id", prof_id),
+            "execution_mode": f"vulkan-motion-{fmt}",
+            "elapsed_ms": elapsed_ms,
+            "prompt": prompt,
+        })
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
 @app.route("/api/rf")
 def api_rf():
     return jsonify({
@@ -1071,6 +1217,7 @@ def api_agent_run():
         return jsonify(res)
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
+
 
 
 @app.route("/api/mcp", methods=["POST"])
@@ -1734,6 +1881,52 @@ def api_llm_apply_loras():
         return jsonify({"ok": True, **res})
     except Exception as exc:
         return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/engineer/status", methods=["GET"])
+def api_engineer_status():
+    return jsonify(predictive_engineer.status())
+
+
+@app.route("/api/engineer/start", methods=["POST"])
+def api_engineer_start():
+    d = request.get_json(force=True, silent=True) or {}
+    title = str(d.get("title") or "JINXAI Software Title").strip()
+    project_dir = str(d.get("project_dir") or BASE_DIR).strip()
+    goal = str(d.get("goal") or "Complete, harden, and innovate on this software title.").strip()
+    max_cycles = int(d.get("max_cycles", 0))  # 0 = infinite continuous until stopped
+    cycle_delay_s = float(d.get("cycle_delay_s", 5.0))
+
+    def _llm_call(prompt_txt: str) -> str:
+        daemon.ensure_started()
+        toks = []
+        for ev in daemon.stream_chat(
+            [{"role": "user", "content": prompt_txt}],
+            n_predict=220,
+            temp=0.25,
+            rf_alpha=0.01,
+        ):
+            if ev.get("type") == "token":
+                toks.append(ev.get("text", ""))
+        return "".join(toks).strip()
+
+    try:
+        st = predictive_engineer.start_run(
+            title=title,
+            project_dir=project_dir,
+            goal=goal,
+            llm_fn=_llm_call,
+            max_cycles=max_cycles,
+            cycle_delay_s=cycle_delay_s,
+        )
+        return jsonify({"ok": True, **st})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/engineer/stop", methods=["POST"])
+def api_engineer_stop():
+    return jsonify({"ok": True, **predictive_engineer.stop_run()})
 
 
 @app.route("/api/proprietary/status", methods=["GET"])

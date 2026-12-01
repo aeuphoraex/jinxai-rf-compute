@@ -345,15 +345,60 @@
   }
   .basic-hyper-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
     width: 100%;
-    max-width: 540px;
+    max-width: 680px;
     margin-top: 4px;
   }
-  @media (max-width: 560px) {
+  @media (max-width: 680px) {
+    .basic-hyper-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 460px) {
     .basic-hyper-grid { grid-template-columns: 1fr; }
   }
+  .hyper-tile.purple .hyper-icon { background: rgba(168, 85, 247, 0.16); border-color: rgba(168, 85, 247, 0.36); }
+  .hyper-tile.blue .hyper-icon { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.36); }
+
+  /* Ultra-clean 1-Click Mode Pills right above the BASIC composer (ZERO dropdowns/sliders) */
+  .basic-intent-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .intent-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(226, 232, 240, 0.82);
+    background: rgba(8, 19, 36, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.14s ease;
+  }
+  .intent-pill:hover {
+    border-color: rgba(0, 245, 255, 0.45);
+    color: #fff;
+    background: rgba(12, 28, 52, 0.90);
+  }
+  .intent-pill.active {
+    color: #fff;
+    background: rgba(0, 245, 255, 0.18);
+    border-color: rgba(0, 245, 255, 0.65);
+    box-shadow: 0 0 14px rgba(0, 245, 255, 0.18);
+  }
+  .intent-pill.pink.active { background: rgba(255, 0, 127, 0.22); border-color: rgba(255, 0, 127, 0.72); }
+  .intent-pill.purple.active { background: rgba(168, 85, 247, 0.24); border-color: rgba(168, 85, 247, 0.75); }
+  .intent-pill.amber.active { background: rgba(251, 191, 36, 0.20); border-color: rgba(251, 191, 36, 0.70); color: #fef3c7; }
+  .intent-pill.green.active { background: rgba(0, 255, 136, 0.18); border-color: rgba(0, 255, 136, 0.65); color: #d1fae5; }
   .hyper-tile {
     display: flex;
     align-items: center;
@@ -1271,6 +1316,7 @@
   .cc-bl { bottom: 0; left: 0; border-bottom: 1px solid; border-left: 1px solid; }
   .cc-br { bottom: 0; right: 0; border-bottom: 1px solid; border-right: 1px solid; }
 </style>
+<link rel="stylesheet" href="/static/jinxai_ui.css">
 </head>
 <body class="mode-basic">
 
@@ -1583,37 +1629,52 @@
           <!-- Super-Intuitive 0-Click / 1-Click Hypersolutions Hero (BASIC Mode Only) -->
           <div class="basic-hero basic-only" id="basicHero">
             <div class="basic-hero-title">What would you like to create?</div>
-            <div class="basic-hero-sub">Just type, paste a photo, or tap once below. Everything runs automatically.</div>
+            <div class="basic-hero-sub">Pick a mode below, paste a photo, or just type &mdash; everything configures itself automatically.</div>
             <div class="basic-hyper-grid">
+              <button class="hyper-tile blue" onclick="setBasicIntent('chat', true)">
+                <div class="hyper-icon">&#128172;</div>
+                <div>
+                  <div class="hyper-label">AI Chat</div>
+                  <div class="hyper-hint">Fast JINXAI-OmniRF LLM</div>
+                </div>
+              </button>
+              <button class="hyper-tile amber" onclick="setBasicIntent('agentic', true)">
+                <div class="hyper-icon">&#129302;</div>
+                <div>
+                  <div class="hyper-label">Agentic LLM</div>
+                  <div class="hyper-hint">Multi-agent deep solve &amp; plan</div>
+                </div>
+              </button>
+              <button class="hyper-tile green" onclick="setBasicIntent('code', true)">
+                <div class="hyper-icon">&#128187;</div>
+                <div>
+                  <div class="hyper-label">Code &amp; Run</div>
+                  <div class="hyper-hint">Write or execute live Python</div>
+                </div>
+              </button>
               <button class="hyper-tile pink" onclick="basicHyperImage()">
                 <div class="hyper-icon">&#127912;</div>
                 <div>
                   <div class="hyper-label">Create Image</div>
-                  <div class="hyper-hint">1-click instant art generation</div>
+                  <div class="hyper-hint">1-click JINXAI-Art visual</div>
+                </div>
+              </button>
+              <button class="hyper-tile purple" onclick="basicHyperVideo()">
+                <div class="hyper-icon">&#127916;</div>
+                <div>
+                  <div class="hyper-label">Create Video</div>
+                  <div class="hyper-hint">1-click animated motion clip</div>
                 </div>
               </button>
               <button class="hyper-tile" onclick="basicHyperPhoto()">
                 <div class="hyper-icon">&#128065;</div>
                 <div>
                   <div class="hyper-label">Analyze Photo</div>
-                  <div class="hyper-hint">Pick or paste &mdash; reads automatically</div>
+                  <div class="hyper-hint">Pick or paste &mdash; 0-click vision</div>
                 </div>
               </button>
-              <button class="hyper-tile amber" onclick="basicHyperSolve()">
-                <div class="hyper-icon">&#9889;</div>
-                <div>
-                  <div class="hyper-label">Deep Solve</div>
-                  <div class="hyper-hint">1-click multi-step reasoning</div>
-                </div>
-              </button>
-              <a class="hyper-tile green" href="/lora-studio" target="_blank">
-                <div class="hyper-icon">&#10024;</div>
-                <div>
-                  <div class="hyper-label">Train Style / LoRA</div>
-                  <div class="hyper-hint">1-click custom model studio</div>
-                </div>
-              </a>
             </div>
+            <a class="intent-pill" href="/lora-studio" target="_blank" style="margin-top:2px;border-color:rgba(0,255,136,0.38);color:#bbf7d0">&#10024; Open Custom LoRA &amp; Model Studio &nearr;</a>
           </div>
 
           <div class="log-packet xeno-origin adv-boot-packet">
@@ -1657,6 +1718,17 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
           </div>
 
           <div class="pending-imgs" id="pendingImgs"></div>
+
+          <!-- 1-Click Modality & LLM Mode Pills (BASIC Mode Only — Zero Dropdowns!) -->
+          <div class="basic-intent-bar basic-only" id="basicIntentBar">
+            <button class="intent-pill active" id="intPill-chat" onclick="setBasicIntent('chat', true)">&#128172; Chat</button>
+            <button class="intent-pill amber" id="intPill-agentic" onclick="setBasicIntent('agentic', true)">&#129302; Agentic LLM</button>
+            <button class="intent-pill green" id="intPill-code" onclick="setBasicIntent('code', true)">&#128187; Code</button>
+            <button class="intent-pill amber" id="intPill-engineer" onclick="setBasicIntent('engineer', true)">&#129504; Engineer</button>
+            <button class="intent-pill pink" id="intPill-image" onclick="setBasicIntent('image', true)">&#127912; Image</button>
+            <button class="intent-pill purple" id="intPill-video" onclick="setBasicIntent('video', true)">&#127916; Video</button>
+            <button class="intent-pill" onclick="basicHyperPhoto()">&#128065; Vision</button>
+          </div>
 
           <div class="command-input-row">
             <input type="file" id="fileInput" accept="image/*" multiple style="display:none" onchange="handleFiles(this.files)" />
@@ -3551,5 +3623,7 @@ pollVaultAutoInit();
 setInterval(pollRF, 3000);
 setInterval(pollVaultAutoInit, 4500);
 </script>
+<script src="/static/jinxai_basic.js"></script>
+<script src="/static/jinxai_ui.js"></script>
 </body>
 </html>

@@ -49,11 +49,11 @@ te_image = (
         "numpy>=1.26.0,<2.0.0",
         "huggingface_hub>=0.29.0",
     )
+    .env({"HF_HOME": "/hf_cache", "PYTHONUNBUFFERED": "1"})
     .add_local_file(
         str(pathlib.Path(__file__).resolve().parent / "jinxai_text_encoder.py"),
         remote_path="/root/jinxai_text_encoder.py",
     )
-    .env({"HF_HOME": "/hf_cache", "PYTHONUNBUFFERED": "1"})
 )
 
 
