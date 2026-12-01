@@ -36,6 +36,7 @@ from sd_rf_pipeline import (
 )
 from jinxai_core.cloud_accel import cloud_accel
 from jinxai_core.cvec_studio import CVEC_PRESETS, cvec_studio, list_control_vectors, list_text_gguf_loras
+from jinxai_core.gguf_swapper import gguf_swapper
 from jinxai_core.guardrails import evaluate_action, list_guardrail_rules
 from jinxai_core.lora_studio import lora_studio
 from jinxai_core.memory_os import memory_os
@@ -318,11 +319,15 @@ class JinxAIRFDaemon:
                 self._stop_locked()
 
     def ensure_started(self) -> None:
-        """Automatically releases warm sd-server.exe VRAM and resumes llama-rf-pipeline.exe if parked."""
+        """Automatically swaps out warm sd-server.exe VRAM/RAM and resumes llama-rf-pipeline.exe if parked."""
+        model_tag = os.path.basename(str(self.profile.get("model") or self.profile.get("id") or "llm"))
+        gguf_swapper.acquire("llm", model_tag)
         if self._ready and self._proc and self._proc.poll() is None:
+            gguf_swapper.touch("llm", model_tag)
             return
         stop_warm_sd_server()
         self.start()
+        gguf_swapper.touch("llm", model_tag)
 
     def _cmd_state_locked(self) -> Dict:
         assert self._proc and self._proc.stdin and self._proc.stdout
@@ -541,6 +546,12 @@ class JinxAIRFDaemon:
 
 _DEFAULT_MODEL_PROFILE = next((p for p in MODEL_PROFILES if os.path.exists(p["model"])), MODEL_PROFILES[0])
 daemon = JinxAIRFDaemon(profile=_DEFAULT_MODEL_PROFILE, n_ctx=4096, n_threads=4)
+gguf_swapper.register_hooks(
+    park_llm=daemon.park_for_vram,
+    park_visual=stop_warm_sd_server,
+    is_llm_loaded=lambda: bool(daemon._ready and daemon._proc and daemon._proc.poll() is None),
+    is_visual_loaded=lambda: bool(sd_warm_server_status().get("running", False)),
+)
 
 
 @app.route("/")
@@ -659,7 +670,7 @@ def api_imagine():
             rf_lora_mix=bool(data.get("rf_lora_mix", False)),
             auto_batch=bool(data.get("auto_batch", True)),
             batch_count=int(data["batch_count"]) if data.get("batch_count") not in (None, "", 0, "auto") else None,
-            before_local_vram_hook=daemon.park_for_vram,
+            before_local_vram_hook=lambda: gguf_swapper.acquire("visual", prof_id),
         )
         res["preset_id"] = preset.get("id", "custom") if same_profile else "custom"
         sid = str(data.get("session_id") or "main")
@@ -739,7 +750,7 @@ def api_generate_video():
             use_rf_seed=True,
             auto_batch=False,
             batch_count=keyframes,
-            before_local_vram_hook=daemon.park_for_vram,
+            before_local_vram_hook=lambda: gguf_swapper.acquire("visual", prof_id),
         )
 
         # Decode returned keyframe data URLs into RGB arrays
@@ -1574,7 +1585,7 @@ def openai_images_generations():
             steps=int(d["steps"]) if d.get("steps") is not None else 1,
             auto_batch=(n_imgs == 1 and bool(d.get("auto_batch", False))),
             batch_count=n_imgs if n_imgs > 1 else None,
-            before_local_vram_hook=daemon.park_for_vram,
+            before_local_vram_hook=lambda: gguf_swapper.acquire("visual", prof_id),
         )
         data_items = [
             {"b64_json": v["image_data_url"].split(",", 1)[-1], "revised_prompt": prompt}
@@ -2235,6 +2246,25 @@ def api_awareness_self_program():
         code=str(d.get("code") or ""),
     )
     return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/swap/status", methods=["GET"])
+def api_swap_status():
+    return jsonify(gguf_swapper.status())
+
+
+@app.route("/api/swap/park", methods=["POST"])
+def api_swap_park():
+    return jsonify(gguf_swapper.park_all(reason="manual_api"))
+
+
+@app.route("/api/swap/config", methods=["POST"])
+def api_swap_config():
+    d = request.get_json(force=True, silent=True) or {}
+    return jsonify(gguf_swapper.configure(
+        idle_timeout_s=d.get("idle_timeout_s"),
+        high_ram_pct=d.get("high_ram_pct"),
+    ))
 
 
 @app.route("/api/proprietary/status", methods=["GET"])
