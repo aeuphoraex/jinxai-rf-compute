@@ -40,28 +40,34 @@ os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
 
 # Bypass Windows torch 2.6._dynamo + transformers/models AST-walk import stalls!
+import importlib.machinery as _imach
 import sys as _sys
 import types as _types
 if os.name == "nt":
-    _dyn = _types.ModuleType("torch._dynamo")
-    _dyn.__path__ = []
+    def _mk_stub(name: str, is_pkg: bool = False):
+        m = _types.ModuleType(name)
+        m.__spec__ = _imach.ModuleSpec(name, None, is_package=is_pkg)
+        if is_pkg:
+            m.__path__ = []
+        return m
+
+    _dyn = _mk_stub("torch._dynamo", is_pkg=True)
     _dyn.allow_in_graph = lambda x: x
     _dyn.disable = lambda fn=None, *a, **kw: (fn if fn is not None else (lambda f: f))
     _dyn.is_compiling = lambda: False
     _dyn.mark_dynamic = lambda *a, **kw: None
     _dyn.assume_constant_result = lambda fn: fn
-    _dyn_u = _types.ModuleType("torch._dynamo.utils")
+    _dyn_u = _mk_stub("torch._dynamo.utils")
     _dyn_u.is_compile_supported = lambda *a, **kw: False
-    _dyn_tw = _types.ModuleType("torch._dynamo._trace_wrapped_higher_order_op")
+    _dyn_tw = _mk_stub("torch._dynamo._trace_wrapped_higher_order_op")
     _dyn_tw.TransformGetItemToIndex = object
     _dyn.utils = _dyn_u
     _sys.modules.setdefault("torch._dynamo", _dyn)
     _sys.modules.setdefault("torch._dynamo.utils", _dyn_u)
     _sys.modules.setdefault("torch._dynamo._trace_wrapped_higher_order_op", _dyn_tw)
     # Bypass unused sklearn -> scipy -> _highs_wrapper DLL load inside transformers.generation!
-    _sk = _types.ModuleType("sklearn")
-    _sk.__path__ = []
-    _skm = _types.ModuleType("sklearn.metrics")
+    _sk = _mk_stub("sklearn", is_pkg=True)
+    _skm = _mk_stub("sklearn.metrics")
     _skm.roc_curve = None
     _sk.metrics = _skm
     _sys.modules.setdefault("sklearn", _sk)
