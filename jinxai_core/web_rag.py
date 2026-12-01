@@ -92,11 +92,11 @@ def _cache_set(key: str, payload: Any, ttl_s: int = 3600) -> None:
         pass
 
 
-def _http_get(url: str, timeout: float = 6.0) -> str:
+def _http_get(url: str, timeout: float = 6.0, ua: str = USER_AGENT) -> str:
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": USER_AGENT,
+            "User-Agent": ua,
             "Accept": "text/html,application/json;q=0.9,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.9",
         },
@@ -222,24 +222,66 @@ def _search_ddg_instant(query: str) -> List[Dict[str, str]]:
     return results
 
 
+def _search_ddg_lite(query: str, max_results: int = 5) -> List[Dict[str, str]]:
+    results: List[Dict[str, str]] = []
+    try:
+        url = "https://lite.duckduckgo.com/lite/?q=" + urllib.parse.quote_plus(query)
+        raw = _http_get(url, timeout=6.0)
+        links = re.findall(r'(?is)<a[^>]+class=[\'"]result-link[\'"][^>]+href=[\'"]([^\'"]+)[\'"][^>]*>(.*?)</a>', raw)
+        snips = re.findall(r'(?is)<td[^>]+class=[\'"]result-snippet[\'"][^>]*>(.*?)</td>', raw)
+        for idx, (href, title_h) in enumerate(links[:max_results]):
+            u = html.unescape(href)
+            if "uddg=" in u:
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(u).query)
+                if "uddg" in qs and qs["uddg"]:
+                    u = qs["uddg"][0]
+            if not u.startswith("http"):
+                continue
+            title = _strip_html(title_h)[:120]
+            snippet = _strip_html(snips[idx])[:340] if idx < len(snips) else title
+            if title and snippet:
+                results.append({"title": title, "url": u, "snippet": snippet, "source": "ddg-lite"})
+    except Exception:
+        pass
+    return results
+
+
 def _search_wikipedia(query: str) -> List[Dict[str, str]]:
     results: List[Dict[str, str]] = []
     try:
-        api = "https://en.wikipedia.org/w/api.php?action=opensearch&limit=2&namespace=0&format=json&search=" + urllib.parse.quote_plus(query)
-        arr = json.loads(_http_get(api, timeout=4.5))
-        if isinstance(arr, list) and len(arr) >= 4:
-            titles, descs, urls = arr[1], arr[2], arr[3]
-            for t, d, u in zip(titles, descs, urls):
-                snip = d
-                if not snip:
-                    try:
-                        sum_url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(t.replace(" ", "_"))
-                        sd = json.loads(_http_get(sum_url, timeout=4.0))
-                        snip = str(sd.get("extract") or "")[:380]
-                    except Exception:
-                        pass
-                if t and snip and u:
-                    results.append({"title": f"{t} (Wikipedia)", "url": u, "snippet": snip[:380], "source": "wikipedia"})
+        api = (
+            "https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=3&format=json&srsearch="
+            + urllib.parse.quote_plus(query)
+        )
+        data = json.loads(_http_get(api, timeout=5.0, ua="JINXAI-RF-Compute/2.8 (https://github.com/aeuphoraex/jinxai-rf-compute)"))
+        for item in (data.get("query", {}).get("search") or [])[:3]:
+            t = str(item.get("title") or "").strip()
+            snip = _strip_html(str(item.get("snippet") or ""))
+            if t and snip:
+                u = "https://en.wikipedia.org/wiki/" + urllib.parse.quote(t.replace(" ", "_"))
+                results.append({"title": f"{t} (Wikipedia)", "url": u, "snippet": snip[:380], "source": "wikipedia"})
+    except Exception:
+        pass
+    return results
+
+
+def _search_github(query: str) -> List[Dict[str, str]]:
+    results: List[Dict[str, str]] = []
+    try:
+        api = "https://api.github.com/search/repositories?sort=stars&order=desc&per_page=2&q=" + urllib.parse.quote_plus(query)
+        data = json.loads(_http_get(api, timeout=5.0, ua="JINXAI-RF-Compute/2.8 (https://github.com/aeuphoraex/jinxai-rf-compute)"))
+        for item in (data.get("items") or [])[:2]:
+            name = str(item.get("full_name") or "").strip()
+            desc = str(item.get("description") or "").strip()
+            url = str(item.get("html_url") or "").strip()
+            stars = int(item.get("stargazers_count") or 0)
+            if name and url and desc:
+                results.append({
+                    "title": f"{name} (GitHub · {stars:,}★)",
+                    "url": url,
+                    "snippet": desc[:320],
+                    "source": "github",
+                })
     except Exception:
         pass
     return results
@@ -287,11 +329,15 @@ def web_search(
             raw_items.append(got)
 
     if query:
-        raw_items.extend(_search_ddg_html(query, max_results=max_items + 2))
+        raw_items.extend(_search_ddg_lite(query, max_results=max_items + 2))
         if len(raw_items) < max_items:
-            raw_items.extend(_search_ddg_instant(query))
+            raw_items.extend(_search_ddg_html(query, max_results=max_items + 1))
         if len(raw_items) < max_items:
             raw_items.extend(_search_wikipedia(query))
+        if len(raw_items) < max_items:
+            raw_items.extend(_search_github(query))
+        if len(raw_items) < max_items:
+            raw_items.extend(_search_ddg_instant(query))
 
     ranked = _rerank_results(query or " ".join(urls), raw_items, limit=max_items)
 
