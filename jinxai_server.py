@@ -690,12 +690,24 @@ def api_generate_video():
     if Image is None:
         return jsonify({"error": "Pillow (PIL) is required for animated video assembly."}), 500
 
-    keyframes = max(2, min(6, int(data.get("keyframes", 4))))
-    interp_steps = max(3, min(8, int(data.get("interp_steps", 5))))
-    width = max(256, min(512, (int(data.get("width", 384)) // 64) * 64))
-    height = max(256, min(512, (int(data.get("height", 384)) // 64) * 64))
-    fps = max(6, min(15, int(data.get("fps", 10))))
-    motion = str(data.get("motion", "zoom_pan")).strip()
+    from jinxai_core import pro_tier as _pro_tier
+    _is_pro = _pro_tier.is_pro_enabled()
+    quality = str(data.get("quality", "standard")).strip().lower()
+    if quality == "pro" and not _is_pro:
+        return jsonify({
+            "ok": False,
+            "requires_pro": True,
+            "pro_feature_id": "pro_video_cinema",
+            "error": "Cinema Motion HD (24fps · 512p · 6-keyframe) requires JINXAI Pro Tier.",
+        }), 402
+
+    keyframes = max(2, min(6 if _is_pro else 4, int(data.get("keyframes", 5 if quality == "pro" else 3))))
+    interp_steps = max(3, min(10 if _is_pro else 6, int(data.get("interp_steps", 7 if quality == "pro" else 5))))
+    max_dim = 512 if _is_pro else 384
+    width = max(256, min(max_dim, (int(data.get("width", max_dim if quality == "pro" else 384)) // 64) * 64))
+    height = max(256, min(max_dim, (int(data.get("height", max_dim if quality == "pro" else 384)) // 64) * 64))
+    fps = max(6, min(24 if _is_pro else 12, int(data.get("fps", 24 if quality == "pro" else 10))))
+    motion = str(data.get("style") or data.get("motion") or "zoom_pan").strip()
 
     t0 = time.time()
     try:
@@ -1927,6 +1939,85 @@ def api_engineer_start():
 @app.route("/api/engineer/stop", methods=["POST"])
 def api_engineer_stop():
     return jsonify({"ok": True, **predictive_engineer.stop_run()})
+
+
+@app.route("/api/pro/status", methods=["GET"])
+def api_pro_status():
+    from jinxai_core import pro_tier
+    return jsonify(pro_tier.get_pro_status())
+
+
+@app.route("/api/pro/activate", methods=["POST"])
+def api_pro_activate():
+    from jinxai_core import pro_tier
+    d = request.get_json(force=True, silent=True) or {}
+    action = str(d.get("action") or "trial")
+    license_key = str(d.get("license_key") or "")
+    return jsonify(pro_tier.set_pro_tier(action=action, license_key=license_key))
+
+
+@app.route("/api/audio", methods=["POST"])
+def api_generate_audio():
+    from jinxai_core import audio_studio, pro_tier
+    d = request.get_json(force=True, silent=True) or {}
+    prompt = str(d.get("prompt") or "").strip()
+    mode = str(d.get("mode") or "speech").strip().lower()
+    duration_s = float(d.get("duration_s", 4.0))
+    quality = str(d.get("quality") or "standard").strip().lower()
+    is_pro = pro_tier.is_pro_enabled()
+    if quality == "pro" and not is_pro:
+        return jsonify({
+            "ok": False,
+            "requires_pro": True,
+            "pro_feature_id": "pro_audio_studio",
+            "error": "48kHz Stereo Mastering & 12s Synth requires JINXAI Pro Tier.",
+        }), 402
+    res = audio_studio.generate_audio(
+        prompt=prompt,
+        mode=mode,
+        duration_s=duration_s,
+        is_pro=(is_pro and quality == "pro") or is_pro,
+    )
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/superagents", methods=["GET"])
+def api_superagents_list():
+    from jinxai_core import pro_tier, superagent_hub
+    return jsonify(superagent_hub.list_superagents(is_pro=pro_tier.is_pro_enabled()))
+
+
+@app.route("/api/superagents/run", methods=["POST"])
+def api_superagents_run():
+    from jinxai_core import pro_tier, superagent_hub
+    d = request.get_json(force=True, silent=True) or {}
+    agent_id = str(d.get("agent_id") or "verified-answer").strip()
+    task = str(d.get("task") or d.get("prompt") or "").strip()
+    if not task:
+        return jsonify({"ok": False, "error": "task is required"}), 400
+
+    def _llm(sys_p: str, user_p: str) -> str:
+        daemon.ensure_started()
+        toks = []
+        for ev in daemon.stream_chat(
+            [{"role": "system", "content": sys_p}, {"role": "user", "content": user_p}],
+            n_predict=260,
+            temp=0.25,
+            rf_alpha=0.01,
+        ):
+            if ev.get("type") == "token":
+                toks.append(ev.get("text", ""))
+        return "".join(toks).strip()
+
+    res = superagent_hub.run_superagent(
+        agent_id=agent_id,
+        task=task,
+        llm_call=_llm,
+        is_pro=pro_tier.is_pro_enabled(),
+    )
+    if res.get("requires_pro"):
+        return jsonify(res), 402
+    return jsonify(res), (200 if res.get("ok") else 400)
 
 
 @app.route("/api/proprietary/status", methods=["GET"])

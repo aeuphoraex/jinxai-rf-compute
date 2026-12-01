@@ -1,9 +1,8 @@
 /* =====================================================================
-   JINXAI FLUID UI LAYER — shared behaviour
-   1. Injects the Settings switch (persisted) into every page.
-   2. Tags every config / setup / parameter element as `.cfg` so it is
-      invisible until Settings is switched on ("simple by default").
-   3. Rewrites technical labels into plain language.
+   JINXAI STUDIO UI LAYER — shared behaviour + Pro Tier Upsell Engine
+   1. Injects the Settings switch (persisted) & Pro Tier button into every page.
+   2. Hides all config/setup/param controls (.cfg) until Settings is enabled.
+   3. Backs every Pro Tier upsell with live /api/pro/status & /api/pro/activate.
    ===================================================================== */
 (function () {
   'use strict';
@@ -12,31 +11,31 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var byId = function (id) { return document.getElementById(id); };
 
+  var PRO_STATE = { is_pro: false, tier: 'free', plan_name: 'Starter (Free Local)', catalog: [], price_monthly_usd: 19 };
+  window.jinxaiPro = {
+    isPro: function () { return !!PRO_STATE.is_pro; },
+    state: function () { return PRO_STATE; },
+    openModal: function (highlightId) { openProModal(highlightId); },
+    refresh: refreshProState
+  };
+
   function cfgOn() { try { return localStorage.getItem(KEY) === '1'; } catch (_) { return false; } }
   function setCfgPersist(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (_) {} }
 
   function tag(el) { if (el && el.classList) el.classList.add('cfg'); }
   function tagAll(sel, root) { $$(sel, root).forEach(tag); }
   function tagId(id) { tag(byId(id)); }
-  function tagField(id) {
-    var e = byId(id); if (!e) return;
-    tag(e.closest('.field') || e.closest('label') || e.parentElement);
-  }
+  function tagField(id) { var e = byId(id); if (e) tag(e.closest('.field') || e.closest('label') || e.parentElement); }
   function tagRowOf(id) { var e = byId(id); if (e) tag(e.closest('.row') || e.parentElement); }
-  function tagByText(sel, rx, root) {
-    $$(sel, root).forEach(function (el) { if (rx.test((el.textContent || '').trim())) tag(el); });
-  }
   function relabel(el, text) { if (el) el.textContent = text; }
   function relabelByText(sel, rx, text) {
     $$(sel).forEach(function (el) { if (rx.test((el.textContent || '').trim())) el.textContent = text; });
   }
 
-  /* ---------- PAGE DETECTION ---------- */
   var PAGE = byId('terminalLogs') ? 'webui' : ($('.addon-shell') ? 'studio' : (byId('heatmapCanvas') ? 'rflab' : 'other'));
 
-  /* ---------- WEBUI RULES ---------- */
   function rulesWebui() {
-    tagAll('.synaptic-mode-pills');            // BASIC / ADVANCED / EXPERT pills live behind Settings
+    tagAll('.synaptic-mode-pills');
     tagAll('.rf-lab-link');
     tagAll('.sub-telemetry');
     tagAll('.synapse-stat-strip');
@@ -45,41 +44,25 @@
     tagAll('.adv-boot-packet');
   }
 
-  /* ---------- LORA STUDIO RULES ---------- */
   function rulesStudio() {
-    // Header status chips + advanced tabs
     tagId('pillDoctor'); tagId('pillSurg'); tagId('trainBaseBadge');
     $$('.nav-tab').forEach(function (b) {
-      var oc = b.getAttribute('onclick') || '';
-      if (/tab-surgical|tab-cvec/.test(oc)) tag(b);
+      if (/tab-surgical|tab-cvec/.test(b.getAttribute('onclick') || '')) tag(b);
     });
     tagId('tab-surgical'); tagId('tab-cvec');
-
-    // Library tab: keep drop zone + gallery + auto-describe
     tagField('importDirInput');
     $$('button').forEach(function (b) {
-      var oc = b.getAttribute('onclick') || '';
-      if (/importFolder\(|batchPrependTrigger\(|downloadCloudPack\(|launchTraining\('local_sd15_peft'\)/.test(oc)) tag(b);
+      if (/importFolder\(|batchPrependTrigger\(|downloadCloudPack\(|launchTraining\('local_sd15_peft'\)/.test(b.getAttribute('onclick') || '')) tag(b);
     });
     var dzSpan = $('#dropzone span'); if (dzSpan) tag(dzSpan);
-
-    // Train tab: only style name + one big button remain
     ['trainBaseCkptSel', 'trArchSel', 'trRankIn', 'trStepsIn', 'trLrIn', 'trResSel'].forEach(tagField);
     tagRowOf('optMinSnr');
     tagId('trainConsole');
-
-    // Test tab: keep prompt + LoRA; hide profile / weight / steps
     ['benchProfileSel', 'benchWeightIn', 'benchStepsIn'].forEach(tagField);
-
-    // Explanatory notes are config-level reading (status line stays)
     $$('.note').forEach(function (n) { if (n.id !== 'libActionMsg') tag(n); });
-
-    // Sensible hidden defaults so the simple path produces quality output
     var res = byId('trResSel'); if (res && !res.dataset.jxInit) { res.value = '512'; res.dataset.jxInit = '1'; }
-
-    // Plain-language labels
-    var brand = $('.brand-title'); relabel(brand, 'JINXAI Studio');
-    var back = $('.brand-row a.btn'); relabel(back, '\u2190 Home');
+    relabel($('.brand-title'), 'JINXAI Studio');
+    relabel($('.brand-row a.btn'), '\u2190 Home');
     var tabs = $$('.nav-tab:not(.cfg)');
     if (tabs[0]) tabs[0].textContent = '\uD83D\uDDBC  Images';
     if (tabs[1]) tabs[1].textContent = '\u2728  Train';
@@ -90,23 +73,10 @@
     relabelByText('h2', /^TRAINING CONFIGURATION/, 'Train your style');
     relabelByText('h2', /^LIVE TRAINING TELEMETRY/, 'Progress');
     relabelByText('h2', /^INSTANT A\/B COMPARISON/, 'Try your style');
-    var dzStrong = $('#dropzone strong'); relabel(dzStrong, 'Drop images here \u2014 or click to browse');
+    relabel($('#dropzone strong'), 'Drop images here \u2014 or click to browse');
     relabel(byId('btnAutoCap'), '\u2728 Describe my images automatically');
     relabel(byId('btnStartModalTrain'), '\u2728 Train my style');
     relabel(byId('btnRunAB'), 'Compare with and without my style');
-    var trig = byId('trTrigIn'); if (trig) {
-      var lab = trig.parentElement && trig.parentElement.querySelector('label');
-      if (lab) lab.textContent = 'Style name (a short unique word)';
-    }
-    var bp = byId('benchPromptIn'); if (bp) {
-      var l2 = bp.parentElement && bp.parentElement.querySelector('label');
-      if (l2) l2.textContent = 'What should it draw? (include your style name)';
-    }
-    var bl = byId('benchLoraSel'); if (bl) {
-      var l3 = bl.parentElement && bl.parentElement.querySelector('label');
-      if (l3) l3.textContent = 'Your trained style';
-    }
-    // Keep a hidden-tab from being the active one when Settings is off
     ensureVisibleTab();
   }
 
@@ -119,14 +89,8 @@
     }
   }
 
-  /* ---------- RF LAB RULES ---------- */
   function rulesRfLab() {
-    tagAll('.banner');
-    tagAll('.badges');
-    tagAll('.kpis');
-    tagAll('.card > .muted');
-    tagId('svdCanvas');
-    // Hide physics-bench cards; keep Room State + Teach the Room
+    tagAll('.banner'); tagAll('.badges'); tagAll('.kpis'); tagAll('.card > .muted'); tagId('svdCanvas');
     $$('section.card').forEach(function (c) {
       if (c.querySelector('#multEmitterSelect') || c.querySelector('#matrixGrid') || c.querySelector('table')) tag(c);
     });
@@ -138,30 +102,108 @@
     relabelByText('button', /^Record State$/, 'Record');
     relabelByText('button', /^Train Readout W$/, 'Learn these states');
     relabelByText('button', /^Clear$/, 'Start over');
-    // Widen the remaining cards to a clean two-up layout
     $$('section.card:not(.cfg)').forEach(function (c) {
-      c.classList.remove('span-7', 'span-5', 'span-6');
-      c.classList.add('span-6');
+      c.classList.remove('span-7', 'span-5', 'span-6'); c.classList.add('span-6');
     });
   }
 
-  /* ---------- SETTINGS SWITCH ---------- */
-  function buildSwitch() {
-    if (byId('jxSettings')) return;
-    var lab = document.createElement('label');
-    lab.className = 'jx-switch';
-    lab.id = 'jxSettings';
-    lab.title = 'Show advanced settings, setup and parameters';
-    lab.innerHTML =
-      '<span class="jx-gear">\u2699</span><span class="jx-switch-label">Settings</span>' +
-      '<input type="checkbox" id="jxCfgToggle" aria-label="Show advanced settings">' +
-      '<span class="jx-track"><span class="jx-thumb"></span></span>';
+  async function refreshProState() {
+    try {
+      var r = await fetch('/api/pro/status');
+      if (r.ok) {
+        PRO_STATE = await r.json();
+        updateProButton();
+        document.dispatchEvent(new CustomEvent('jx-pro-change', { detail: PRO_STATE }));
+      }
+    } catch (_) {}
+  }
+
+  function updateProButton() {
+    var btn = byId('jxProBtn');
+    if (!btn) return;
+    btn.classList.toggle('active', !!PRO_STATE.is_pro);
+    btn.innerHTML = PRO_STATE.is_pro ? '\u2726 PRO ACTIVE' : '\u2726 Upgrade to Pro';
+  }
+
+  function openProModal(highlightId) {
+    var existing = byId('jxProModal'); if (existing) existing.remove();
+    var bd = document.createElement('div');
+    bd.className = 'jx-modal-backdrop';
+    bd.id = 'jxProModal';
+    bd.onclick = function (e) { if (e.target === bd) bd.remove(); };
+
+    var itemsHtml = (PRO_STATE.catalog || []).map(function (it) {
+      var hi = (highlightId && it.id === highlightId) ? ' style="border-color:rgba(245,158,11,.7);background:rgba(245,158,11,.08)"' : '';
+      return '<div class="jx-pro-item"' + hi + '><strong>' + it.name +
+        ' <span class="jx-pro-tag">' + (PRO_STATE.is_pro ? 'UNLOCKED' : 'PRO') + '</span></strong>' +
+        '<p>' + it.summary + '</p></div>';
+    }).join('');
+
+    bd.innerHTML =
+      '<div class="jx-modal">' +
+        '<div class="jx-modal-head">' +
+          '<div class="jx-modal-title">\u2726 JINXAI Pro Studio' + (PRO_STATE.is_pro ? ' \u2014 Active' : ' \u2014 $' + (PRO_STATE.price_monthly_usd || 19) + '/mo') + '</div>' +
+          '<button class="jx-modal-close" id="jxProClose" aria-label="Close">\u2715</button>' +
+        '</div>' +
+        '<div style="font-size:12.5px;color:var(--jx-mute);line-height:1.5">' +
+          (PRO_STATE.is_pro
+            ? 'Plan: <b style="color:#a7f3d0">' + PRO_STATE.plan_name + '</b>. All Pro Video, 48kHz Audio, AST Code Security, and HyperAgent Council capabilities are unlocked.'
+            : 'Every Pro upgrade below is locally integrated and unlocks immediately with a 14-day local trial or Pro license key.') +
+        '</div>' +
+        '<div class="jx-pro-grid">' + itemsHtml + '</div>' +
+        '<div class="jx-modal-actions">' +
+          (PRO_STATE.is_pro
+            ? '<button class="jx-btn-ghost" id="jxProDowngrade">Switch back to Free Tier</button>'
+            : '<button class="jx-btn-pro" id="jxProTrial">\u2726 Activate 14-Day Pro Trial (Instant)</button>' +
+              '<input type="text" id="jxProKeyIn" placeholder="Or enter license key..." style="flex:1;min-width:160px;padding:8px 12px;background:rgba(255,255,255,.05);border:1px solid var(--jx-line);color:#fff;font-size:12px">' +
+              '<button class="jx-btn-ghost" id="jxProApplyKey">Activate Key</button>') +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(bd);
+    byId('jxProClose').onclick = function () { bd.remove(); };
+    var tr = byId('jxProTrial');
+    if (tr) tr.onclick = async function () {
+      await fetch('/api/pro/activate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'trial' }) });
+      await refreshProState(); bd.remove();
+    };
+    var ak = byId('jxProApplyKey');
+    if (ak) ak.onclick = async function () {
+      var k = (byId('jxProKeyIn').value || '').trim();
+      if (!k) return;
+      await fetch('/api/pro/activate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'activate', license_key: k }) });
+      await refreshProState(); bd.remove();
+    };
+    var dg = byId('jxProDowngrade');
+    if (dg) dg.onclick = async function () {
+      await fetch('/api/pro/activate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'free' }) });
+      await refreshProState(); bd.remove();
+    };
+  }
+
+  function buildControls() {
     var host = $('.header-actions') || $('.topbar > .row:last-child') || $('.topbar') || $('header .badges') || $('header');
-    if (host) { host.appendChild(lab); }
-    else { lab.classList.add('jx-floating'); document.body.appendChild(lab); }
-    var cb = byId('jxCfgToggle');
-    cb.checked = cfgOn();
-    cb.addEventListener('change', function () { applyCfg(cb.checked, true); });
+    if (!byId('jxProBtn') && host) {
+      var pb = document.createElement('button');
+      pb.id = 'jxProBtn'; pb.type = 'button'; pb.className = 'jx-pro-btn';
+      pb.innerHTML = '\u2726 Upgrade to Pro';
+      pb.onclick = function () { openProModal(); };
+      host.appendChild(pb);
+    }
+    if (!byId('jxSettings')) {
+      var lab = document.createElement('label');
+      lab.className = 'jx-switch'; lab.id = 'jxSettings';
+      lab.title = 'Show advanced settings, setup and parameters';
+      lab.innerHTML =
+        '<span class="jx-gear">\u2699</span><span class="jx-switch-label">Settings</span>' +
+        '<input type="checkbox" id="jxCfgToggle" aria-label="Show advanced settings">' +
+        '<span class="jx-track"><span class="jx-thumb"></span></span>';
+      if (host) host.appendChild(lab);
+      else { lab.classList.add('jx-floating'); document.body.appendChild(lab); }
+      var cb = byId('jxCfgToggle');
+      cb.checked = cfgOn();
+      cb.addEventListener('change', function () { applyCfg(cb.checked, true); });
+    }
   }
 
   function applyCfg(on, persist) {
@@ -181,7 +223,6 @@
     try { document.dispatchEvent(new CustomEvent('jx-cfg-change', { detail: { on: !!on } })); } catch (_) {}
   }
 
-  /* Remember the user's preferred power-mode only while Settings is on */
   function wrapSetUIMode() {
     if (PAGE !== 'webui' || typeof window.setUIMode !== 'function' || window.setUIMode.__jx) return;
     var orig = window.setUIMode;
@@ -198,18 +239,10 @@
     if (PAGE === 'webui') rulesWebui();
     else if (PAGE === 'studio') rulesStudio();
     else if (PAGE === 'rflab') rulesRfLab();
-    buildSwitch();
+    buildControls();
     wrapSetUIMode();
-    document.body.classList.toggle('cfg-on', cfgOn());
-    if (PAGE === 'webui' && !cfgOn() && typeof window.setUIMode === 'function') {
-      try { window.setUIMode('basic'); } catch (_) {}
-    }
-    // Dynamically-built content (galleries, selects) may add config bits later — re-tag cheaply
-    var mo = new MutationObserver(function () {
-      if (PAGE === 'studio') { $$('.note').forEach(function (n) { if (n.id !== 'libActionMsg' && !n.classList.contains('cfg')) tag(n); }); }
-    });
-    mo.observe(document.body, { childList: true, subtree: true });
-    window.JinxUI = { cfgOn: cfgOn, setCfg: function (v) { applyCfg(!!v, true); }, tag: tag };
+    applyCfg(cfgOn(), false);
+    refreshProState();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

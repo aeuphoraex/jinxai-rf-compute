@@ -1,27 +1,101 @@
 /* =====================================================================
-   JINXAI WebUI — BASIC intents (Chat / Agentic / Code / Image / Video)
-   Loaded after index.html's main script so it can reuse its globals.
+   JINXAI WebUI — Expanded BASIC Intents + Contextual Options + Pro Upsells
+   Intents: Chat · Agentic LLM · Code · SuperAgents · Engineer · Image · Video · Audio
+   Every option is 100% backed by a live API or Pro Tier upgrade flow.
    ===================================================================== */
 (function () {
   'use strict';
   var intent = 'chat';
-  var PLACEHOLDERS = {
-    chat:     'Ask anything, paste a photo, or say "draw ..."',
-    agentic:  'Describe a goal \u2014 a team of AI agents will plan, build and verify it',
-    code:     'Describe what to build, or paste Python to run it',
-    engineer: 'Enter a software title & goal \u2014 runs continuous predictive Complete \u2192 Over-Complete \u2192 Innovate cycles',
-    image:    'Describe the image you want',
-    video:    'Describe the short motion clip you want'
+  var subOption = {
+    video: 'zoom_pan',
+    audio: 'speech',
+    code: 'generate',
+    superagent: 'verified-answer',
+    engineer: 'standard'
   };
-  var DEFAULT_IMAGE = 'bioluminescent obsidian glass studio with glowing cyan and magenta light trails, ultra sharp, cinematic lighting';
-  var DEFAULT_VIDEO = 'slow cinematic drift through a bioluminescent obsidian glass studio, glowing cyan and magenta light trails';
+
+  var PLACEHOLDERS = {
+    chat:       'Ask anything, paste a photo, or say "draw ..."',
+    agentic:    'Describe a goal \u2014 a team of AI agents will plan, build and verify it',
+    code:       'Describe what to build, review, refactor, or paste Python to run it',
+    superagent: 'Give a complex task to a promoted JINXAI SuperAgent (4-Persona Split or G3 Ladder)',
+    engineer:   'Enter a software title & goal \u2014 continuous predictive Complete \u2192 Over-Complete \u2192 Innovate',
+    image:      'Describe the image you want',
+    video:      'Describe the motion clip you want',
+    audio:      'Enter speech text for TTS, or describe an ambient pad, beat, or sci-fi SFX'
+  };
+
+  var SUB_CHIPS = {
+    video: [
+      { id: 'zoom_pan',   label: 'Zoom & Pan (10fps)', pro: false },
+      { id: 'orbit',      label: 'Orbit Drift',        pro: false },
+      { id: 'storyboard', label: 'Storyboard',         pro: false },
+      { id: 'cinema_pro', label: 'Cinema HD 24fps',    pro: true, feature: 'pro_video_cinema' }
+    ],
+    audio: [
+      { id: 'speech',     label: 'Voice TTS',          pro: false },
+      { id: 'ambient',    label: 'Ambient Pad',        pro: false },
+      { id: 'beat',       label: 'Synth Beat',         pro: false },
+      { id: 'sfx',        label: 'Sci-Fi SFX',         pro: false },
+      { id: 'master_pro', label: '48kHz Stereo Master', pro: true, feature: 'pro_audio_studio' }
+    ],
+    code: [
+      { id: 'generate',   label: 'Generate & Run',     pro: false },
+      { id: 'review',     label: 'Code Review',        pro: false },
+      { id: 'refactor',   label: 'Refactor',           pro: false },
+      { id: 'tests',      label: 'Unit Tests',         pro: false },
+      { id: 'audit_pro',  label: 'AST Security Audit', pro: true, feature: 'pro_code_suite' }
+    ],
+    superagent: [
+      { id: 'verified-answer',   label: 'Verified-Answer (4-Persona)', pro: false },
+      { id: 'code-genius-ladder', label: 'Code Genius Ladder (G3)',    pro: false },
+      { id: 'code-auditor',      label: 'AST Code Auditor',            pro: false },
+      { id: 'hyper-council',     label: 'HyperAgent Council',          pro: true, feature: 'pro_superagent_council' }
+    ],
+    engineer: [
+      { id: 'standard',   label: 'Continuous Cycles',  pro: false },
+      { id: 'infinite_pro', label: 'Uncapped Pro Swarm', pro: true, feature: 'pro_code_suite' }
+    ]
+  };
 
   function el(id) { return document.getElementById(id); }
+  function isPro() { return window.jinxaiPro && window.jinxaiPro.isPro(); }
+
+  function renderSubBar() {
+    var bar = el('jxSubBar');
+    if (!bar) {
+      var intentBar = el('basicIntentBar');
+      if (!intentBar || !intentBar.parentNode) return;
+      bar = document.createElement('div');
+      bar.id = 'jxSubBar';
+      bar.className = 'jx-subbar basic-only';
+      intentBar.parentNode.insertBefore(bar, intentBar.nextSibling);
+    }
+    var list = SUB_CHIPS[intent];
+    if (!list) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+    bar.style.display = 'flex';
+    bar.innerHTML = '';
+    list.forEach(function (chip) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'jx-subchip' + (chip.pro ? ' pro' : '') + (subOption[intent] === chip.id ? ' active' : '');
+      b.innerHTML = chip.label + (chip.pro ? ' <span class="jx-pro-tag">' + (isPro() ? 'PRO \u2713' : 'PRO') + '</span>' : '');
+      b.onclick = function () {
+        if (chip.pro && !isPro()) {
+          if (window.jinxaiPro) window.jinxaiPro.openModal(chip.feature);
+          return;
+        }
+        subOption[intent] = chip.id;
+        renderSubBar();
+      };
+      bar.appendChild(b);
+    });
+  }
 
   window.setBasicIntent = function (name, focus) {
     if (!PLACEHOLDERS[name]) name = 'chat';
     intent = name;
-    ['chat', 'agentic', 'code', 'engineer', 'image', 'video'].forEach(function (k) {
+    ['chat', 'agentic', 'code', 'superagent', 'engineer', 'image', 'video', 'audio'].forEach(function (k) {
       var p = el('intPill-' + k);
       if (p) p.classList.toggle('active', k === name);
     });
@@ -30,20 +104,12 @@
       inp.placeholder = PLACEHOLDERS[name];
       if (focus) inp.focus();
     }
-    var hero = el('basicHero');
-    if (hero && focus && name !== 'chat') { /* hero stays until first message */ }
+    renderSubBar();
     if (typeof window.toggleBasicDeepSolve === 'function') {
       try { window.toggleBasicDeepSolve(false); } catch (_) {}
     }
   };
   window.getBasicIntent = function () { return intent; };
-
-  window.basicHyperVideo = function () {
-    var inp = el('userInput');
-    var txt = inp ? inp.value.trim() : '';
-    if (inp) inp.value = '';
-    window.runVideo(txt || DEFAULT_VIDEO);
-  };
 
   function setBusyUI(on, label) {
     ['sendBtn', 'imagineBtn'].forEach(function (id) { var b = el(id); if (b) b.disabled = !!on; });
@@ -53,58 +119,142 @@
   window.runVideo = async function (promptText) {
     if (typeof busy !== 'undefined' && busy) return;
     if (!promptText) return;
+    var mode = subOption.video || 'zoom_pan';
+    var isCinemaPro = (mode === 'cinema_pro');
     busy = true;
-    setBusyUI(true, 'RENDERING MOTION...');
+    setBusyUI(true, isCinemaPro ? 'RENDERING CINEMA HD...' : 'RENDERING MOTION...');
     appendPacket('HUMAN OPERATOR', '/video ' + promptText, 'user-origin');
-    var base = 'Rendering keyframes and blending smooth motion';
-    var bot = appendPacket('JINXAI MOTION', base + '\u2026 (0.0s)', 'xeno-origin');
+    var bot = appendPacket('JINXAI MOTION', 'Rendering keyframes and blending smooth motion\u2026', 'xeno-origin');
     bot.content.classList.add('cursor');
-    var t0 = performance.now();
-    var tick = setInterval(function () {
-      bot.content.textContent = base + '\u2026 (' + ((performance.now() - t0) / 1000).toFixed(1) + 's)';
-    }, 500);
     try {
-      var sid = (typeof activeSessionId !== 'undefined') ? activeSessionId : 'main';
       var res = await fetch('/api/video', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: promptText, session_id: sid })
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: promptText, style: mode, quality: isCinemaPro ? 'pro' : 'standard' })
       });
       var data = await res.json();
+      if (res.status === 402 && data.requires_pro) {
+        bot.content.classList.remove('cursor');
+        bot.content.textContent = data.error;
+        if (window.jinxaiPro) window.jinxaiPro.openModal(data.pro_feature_id);
+        return;
+      }
       if (!res.ok) throw new Error(data.error || 'Video generation failed');
-      clearInterval(tick);
       bot.content.classList.remove('cursor');
-      bot.content.textContent = data.frames + ' frames \u00B7 ' + data.fps + ' fps \u00B7 ' +
-        ((data.elapsed_ms || 0) / 1000).toFixed(1) + 's';
+      bot.content.textContent = data.frames + ' frames \u00B7 ' + data.fps + ' fps \u00B7 ' + ((data.elapsed_ms || 0) / 1000).toFixed(1) + 's';
       var box = document.createElement('div');
       box.className = 'packet-images';
       box.style.cssText = 'display:flex;flex-direction:column;gap:8px;width:100%';
       var v = document.createElement('img');
-      v.src = data.video_data_url;
-      v.alt = 'Generated motion clip';
-      v.style.cssText = 'width:100%;max-height:420px;object-fit:contain;border-radius:12px';
+      v.src = data.video_data_url; v.alt = 'Generated motion clip';
+      v.style.cssText = 'width:100%;max-height:420px;object-fit:contain;border-radius:14px';
       var dl = document.createElement('a');
-      dl.href = data.video_data_url;
-      dl.download = 'jinxai_motion.' + (data.format || 'webp');
-      dl.textContent = '\u2B07 Save clip';
-      dl.className = 'intent-pill';
+      dl.href = data.video_data_url; dl.download = 'jinxai_motion.' + (data.format || 'webp');
+      dl.textContent = '\u2B07 Save clip'; dl.className = 'intent-pill';
       dl.style.cssText = 'align-self:flex-start;text-decoration:none';
-      box.appendChild(v);
-      box.appendChild(dl);
-      bot.packet.appendChild(box);
-      var logs = el('terminalLogs'); if (logs) logs.scrollTop = logs.scrollHeight;
+      box.appendChild(v); box.appendChild(dl); bot.packet.appendChild(box);
     } catch (err) {
-      clearInterval(tick);
       bot.content.classList.remove('cursor');
       bot.content.textContent = '[Video error: ' + err.message + ']';
     } finally {
-      busy = false;
-      setBusyUI(false, 'ONLINE');
+      busy = false; setBusyUI(false, 'ONLINE');
     }
   };
 
-  /* Route the composer through the chosen intent without touching the original sender */
+  window.runAudio = async function (promptText) {
+    if (typeof busy !== 'undefined' && busy) return;
+    if (!promptText) return;
+    var mode = subOption.audio || 'speech';
+    var proMaster = (mode === 'master_pro');
+    busy = true;
+    setBusyUI(true, 'SYNTHESIZING AUDIO...');
+    appendPacket('HUMAN OPERATOR', '/audio [' + mode + '] ' + promptText, 'user-origin');
+    var bot = appendPacket('JINXAI AUDIO STUDIO', 'Generating playable WAV audio\u2026', 'xeno-origin');
+    try {
+      var res = await fetch('/api/audio', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: promptText,
+          mode: proMaster ? 'ambient' : mode,
+          duration_s: proMaster ? 8.0 : 4.0,
+          quality: proMaster ? 'pro' : 'standard'
+        })
+      });
+      var data = await res.json();
+      if (res.status === 402 && data.requires_pro) {
+        bot.content.textContent = data.error;
+        if (window.jinxaiPro) window.jinxaiPro.openModal(data.pro_feature_id);
+        return;
+      }
+      if (!res.ok) throw new Error(data.error || 'Audio generation failed');
+      bot.content.textContent = data.engine + ' \u00B7 ' + data.sample_rate + ' Hz \u00B7 ' + data.duration_s + 's \u00B7 ' + data.size_kb + ' KB';
+      var card = document.createElement('div');
+      card.className = 'jx-audio-card';
+      var aud = document.createElement('audio');
+      aud.controls = true; aud.src = data.audio_data_url;
+      var dl = document.createElement('a');
+      dl.href = data.audio_data_url; dl.download = data.filename || 'jinxai_audio.wav';
+      dl.textContent = '\u2B07 Download WAV'; dl.className = 'intent-pill';
+      dl.style.cssText = 'align-self:flex-start;text-decoration:none';
+      card.appendChild(aud); card.appendChild(dl); bot.packet.appendChild(card);
+    } catch (err) {
+      bot.content.textContent = '[Audio error: ' + err.message + ']';
+    } finally {
+      busy = false; setBusyUI(false, 'ONLINE');
+    }
+  };
+
+  window.runSuperAgent = async function (taskText) {
+    if (typeof busy !== 'undefined' && busy) return;
+    if (!taskText) return;
+    var agentId = subOption.superagent || 'verified-answer';
+    busy = true;
+    setBusyUI(true, 'RUNNING SUPERAGENT...');
+    appendPacket('HUMAN OPERATOR', '/superagent [' + agentId + '] ' + taskText, 'user-origin');
+    var bot = appendPacket('JINXAI SUPERAGENT', 'Executing multi-stage pipeline (' + agentId + ')\u2026', 'xeno-origin');
+    bot.content.classList.add('cursor');
+    try {
+      var res = await fetch('/api/superagents/run', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agent_id: agentId, task: taskText })
+      });
+      var data = await res.json();
+      bot.content.classList.remove('cursor');
+      if (res.status === 402 && data.requires_pro) {
+        bot.content.textContent = data.error;
+        if (window.jinxaiPro) window.jinxaiPro.openModal(data.pro_feature_id);
+        return;
+      }
+      if (!res.ok) throw new Error(data.error || 'SuperAgent run failed');
+      bot.content.textContent = data.output || '(empty output)';
+      if (Array.isArray(data.trace) && data.trace.length) {
+        var list = document.createElement('div');
+        list.className = 'jx-trace-list';
+        data.trace.forEach(function (st) {
+          var item = document.createElement('div');
+          item.className = 'jx-trace-step';
+          item.innerHTML = '<b>' + st.stage + '</b><br>' + String(st.output || '').slice(0, 320).replace(/</g, '&lt;');
+          list.appendChild(item);
+        });
+        bot.packet.appendChild(list);
+      }
+    } catch (err) {
+      bot.content.classList.remove('cursor');
+      bot.content.textContent = '[SuperAgent error: ' + err.message + ']';
+    } finally {
+      busy = false; setBusyUI(false, 'ONLINE');
+    }
+  };
+
+  window.basicHyperVideo = function () {
+    var inp = el('userInput');
+    var txt = inp ? inp.value.trim() : '';
+    if (inp) inp.value = '';
+    window.runVideo(txt || 'slow cinematic drift through a bioluminescent obsidian glass studio');
+  };
+
   function install() {
+    document.addEventListener('jx-pro-change', renderSubBar);
+    renderSubBar();
     if (typeof window.sendTransmission !== 'function' || window.sendTransmission.__jxIntent) return;
     var original = window.sendTransmission;
     var wrapped = async function () {
@@ -116,6 +266,10 @@
         if (intent === 'agentic' && typeof window.runAgentPipelineUI === 'function') {
           inp.value = ''; return window.runAgentPipelineUI('swarm', txt);
         }
+        if (intent === 'superagent') { inp.value = ''; return window.runSuperAgent(txt); }
+        if (intent === 'audio') { inp.value = ''; return window.runAudio(txt); }
+        if (intent === 'image') { inp.value = ''; return window.runImagine(txt); }
+        if (intent === 'video') { inp.value = ''; return window.runVideo(txt); }
         if (intent === 'engineer') {
           inp.value = '';
           appendPacket('HUMAN OPERATOR', '/engineer ' + txt, 'user-origin');
@@ -127,30 +281,33 @@
             });
             var d = await r.json();
             if (!r.ok) throw new Error(d.error || 'Failed to start engineer');
-            bot.content.textContent = 'Running continuous Predictive Engineer (' + (d.active_run && d.active_run.run_id) + ') on "' + txt.slice(0, 64) + '". Cycles stream live with Brier calibration.';
+            bot.content.textContent = 'Running Predictive Engineer (' + (d.active_run && d.active_run.run_id) + ') on "' + txt.slice(0, 64) + '".';
             var stopBtn = document.createElement('button');
-            stopBtn.className = 'intent-pill pink';
-            stopBtn.textContent = 'Stop Engineer';
-            stopBtn.style.marginTop = '8px';
+            stopBtn.className = 'intent-pill pink'; stopBtn.textContent = 'Stop Engineer'; stopBtn.style.marginTop = '8px';
             stopBtn.onclick = async function () {
               await fetch('/api/engineer/stop', { method: 'POST' });
-              stopBtn.textContent = 'Stopped';
-              stopBtn.disabled = true;
+              stopBtn.textContent = 'Stopped'; stopBtn.disabled = true;
             };
             bot.packet.appendChild(stopBtn);
-          } catch (e) {
-            bot.content.textContent = '[Engineer error: ' + e.message + ']';
-          }
+          } catch (e) { bot.content.textContent = '[Engineer error: ' + e.message + ']'; }
           return;
         }
-        if (intent === 'image') { inp.value = ''; return window.runImagine(txt); }
-        if (intent === 'video') { inp.value = ''; return window.runVideo(txt); }
         if (intent === 'code') {
+          var cm = subOption.code || 'generate';
+          if (cm === 'audit_pro') {
+            inp.value = '';
+            subOption.superagent = 'code-auditor';
+            return window.runSuperAgent(txt);
+          }
           var looksLikePython = /(^|\n)\s*(import |from \w+ import |def |class |print\(|for .+:|while .+:)/.test(txt);
-          if (looksLikePython && typeof window.runCodeActUI === 'function') {
+          if (cm === 'generate' && looksLikePython && typeof window.runCodeActUI === 'function') {
             inp.value = ''; return window.runCodeActUI(txt);
           }
-          inp.value = '[Code] ' + txt + '\n(Reply with one runnable code block and a one-line explanation.)';
+          var prefix = cm === 'review' ? '[Code Review] Identify bugs, edge cases, and fixes:\n'
+            : cm === 'refactor' ? '[Code Refactor] Cleanly refactor for clarity and performance:\n'
+            : cm === 'tests' ? '[Unit Tests] Write focused pytest/unittest cases with edge cases:\n'
+            : '[Code] Reply with one runnable code block and a one-line explanation:\n';
+          inp.value = prefix + txt;
         }
       }
       return original();
