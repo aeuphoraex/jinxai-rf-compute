@@ -70,10 +70,11 @@
       { id: 'infinite_pro', label: 'Uncapped Pro Swarm', pro: true, feature: 'pro_code_suite' }
     ],
     biobrain: [
-      { id: 'think',     label: 'RF-Sensory Think',       pro: false },
-      { id: 'wake',      label: 'Wake Cycle (15 ticks)',  pro: false },
-      { id: 'sleep',     label: 'Sleep Consolidate GGUF', pro: false },
-      { id: 'wake_pro',  label: 'Deep Plasticity (60t)',  pro: true, feature: 'pro_bio_brain_deep' }
+      { id: 'think',     label: 'RF-Sensory Think',        pro: false },
+      { id: 'wake',      label: 'Wake Cycle (15 ticks)',   pro: false },
+      { id: 'sleep',     label: 'Sleep Consolidate GGUF',  pro: false },
+      { id: 'bitwise',   label: '\u26A1 Bitwise GGUF (0-Mul)', pro: false },
+      { id: 'wake_pro',  label: 'Deep Plasticity (60t)',   pro: true, feature: 'pro_bio_brain_deep' }
     ]
   };
 
@@ -292,6 +293,7 @@
       if (mode === 'wake') { url = '/api/bio-brain/wake'; payload = { steps: 15, use_rf: true }; }
       else if (mode === 'wake_pro') { url = '/api/bio-brain/wake'; payload = { steps: 60, use_rf: true }; }
       else if (mode === 'sleep') { url = '/api/bio-brain/sleep'; payload = { replay_steps: 35 }; }
+      else if (mode === 'bitwise') { url = '/api/bitwise/run'; payload = { prompt: promptText || 'bitwise associative reflection', store_in_sdm: true }; }
       var res = await fetch(url, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -303,7 +305,14 @@
         return;
       }
       if (!res.ok) throw new Error(d.error || 'Bio-Brain call failed');
-      if (d.consolidated_skill) {
+      if (d.float_multiplies_in_kernel === 0 && d.ops) {
+        var m = d.metrics || {};
+        bot.content.textContent = 'BITWISE ASSOCIATIVE GGUF (0 Float Muls) \u00B7 source=' + d.source_gguf +
+          ' \u00B7 XNOR-popcount=' + d.ops.xnor_popcount_words + 'w \u00B7 PoT shifts=' + d.ops.pot_bit_shifts +
+          ' \u00B7 T-MAC LUT=' + d.ops.tmac_lut_lookups + ' \u00B7 LSH bucket #' + d.ops.lsh_bucket_id +
+          ' (K=' + d.ops.sdm_probed_k + ' probed) \u00B7 cosine vs FP32=' + m.cosine_fidelity_vs_fp32 +
+          ' \u00B7 state_rms=' + m.state_rms_q12 + ' \u00B7 ' + m.elapsed_ms + 'ms';
+      } else if (d.consolidated_skill) {
         var sk = d.consolidated_skill;
         bot.content.textContent = 'SLEEP CONSOLIDATION COMPLETE \u00B7 Distilled permanent GGUF v3 Q4_0 skill: ' +
           sk.filename + ' (' + sk.size_bytes + ' bytes, ' + sk.segment_id + ') from ' + sk.replayed_episodes +

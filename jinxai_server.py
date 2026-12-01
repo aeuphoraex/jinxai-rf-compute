@@ -16,6 +16,7 @@ import base64
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import threading
@@ -2150,6 +2151,30 @@ def api_web_search():
     urls = web_rag.URL_RE.findall(query)
     clean_q = web_rag.rewrite_search_query(query)
     return jsonify(web_rag.web_search(clean_q, deep=deep, urls=urls))
+
+
+@app.route("/api/bitwise/status", methods=["GET"])
+def api_bitwise_status():
+    from jinxai_core.bitwise_gguf_engine import get_bitwise_engine
+    return jsonify(get_bitwise_engine().status())
+
+
+@app.route("/api/bitwise/run", methods=["POST"])
+def api_bitwise_run():
+    from jinxai_core.bitwise_gguf_engine import get_bitwise_engine
+    d = request.get_json(force=True, silent=True) or {}
+    prompt = str(d.get("prompt") or "bitwise associative reflection").strip()
+    store_in_sdm = bool(d.get("store_in_sdm", True))
+    decay = int(d.get("state_decay_shift", 2))
+    return jsonify(get_bitwise_engine().step(prompt=prompt, store_in_sdm=store_in_sdm, state_decay_shift=decay))
+
+
+@app.route("/api/bitwise/shader", methods=["GET"])
+def api_bitwise_shader():
+    from jinxai_core.bitwise_gguf_engine import SHADER_PATH
+    if not SHADER_PATH.exists():
+        return jsonify({"ok": False, "error": "Shader not found"}), 404
+    return Response(SHADER_PATH.read_text(encoding="utf-8"), mimetype="text/plain")
 
 
 @app.route("/api/proprietary/status", methods=["GET"])
