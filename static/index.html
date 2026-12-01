@@ -416,6 +416,42 @@
   }
   .basic-solve-badge.active { display: inline-flex; }
 
+  /* Floating Auto-Initialized Model & Live Training Progress Toast */
+  .auto-model-toast {
+    position: fixed;
+    right: 20px;
+    bottom: 22px;
+    z-index: 9999;
+    display: none;
+    align-items: center;
+    gap: 12px;
+    max-width: 440px;
+    padding: 11px 15px;
+    border-radius: 14px;
+    background: rgba(5, 18, 34, 0.96);
+    border: 1px solid rgba(0, 255, 136, 0.52);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65), 0 0 22px rgba(0, 255, 136, 0.14);
+    color: #ecfdf5;
+    font-size: 12.5px;
+    backdrop-filter: blur(12px);
+  }
+  .auto-model-toast.visible { display: flex; }
+  .auto-model-toast .toast-btn {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 245, 255, 0.55);
+    background: rgba(0, 245, 255, 0.16);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .auto-model-toast .toast-btn:hover { background: rgba(0, 245, 255, 0.30); }
+  .auto-model-toast .toast-x {
+    background: none; border: none; color: rgba(203,213,225,0.65); cursor: pointer; font-size: 14px;
+  }
+
   /* EXPERT = former Advanced (full 3-column Tri-Deck Command HUD) */
   body.mode-expert .deck-chamber {
     grid-template-columns: 335px 1fr 375px;
@@ -2835,7 +2871,13 @@ async function pollLoraJobsUI() {
   } else if (!isRunning && loraPollTimer) {
     clearInterval(loraPollTimer);
     loraPollTimer = null;
-    if (latest.status === 'completed') refreshSdLorasUI();
+    if (latest.status === 'completed') {
+      await refreshSdLorasUI();
+      if (latest.output_lora_path) {
+        const bn = String(latest.output_lora_path).split(/[\\/]/).pop();
+        autoSelectLoraByName(bn);
+      }
+    }
   }
 }
 
@@ -3361,11 +3403,153 @@ function handleInputKey(e) {
   }
 }
 
+let _vaultLastFp = null;
+let _vaultLastLoraMtime = 0;
+let _vaultLastVisMtime = 0;
+let _vaultLastLlmMtime = 0;
+let _toastTimer = null;
+let _toastActionFn = null;
+let _baseReadyLabel = 'JINXAI-OmniRF';
+
+function ensureAutoToastEl() {
+  let el = document.getElementById('autoModelToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'autoModelToast';
+    el.className = 'auto-model-toast';
+    el.innerHTML = `<span id="autoToastMsg"></span><button class="toast-btn" id="autoToastAct" style="display:none"></button><button class="toast-x" onclick="hideAutoToast()">&times;</button>`;
+    document.body.appendChild(el);
+    document.getElementById('autoToastAct').onclick = () => {
+      const fn = _toastActionFn;
+      hideAutoToast();
+      if (fn) fn();
+    };
+  }
+  return el;
+}
+
+function showAutoToast(msg, actionLabel = '', actionFn = null, ms = 9000) {
+  const el = ensureAutoToastEl();
+  document.getElementById('autoToastMsg').textContent = msg;
+  const btn = document.getElementById('autoToastAct');
+  _toastActionFn = actionFn;
+  if (actionLabel && actionFn) {
+    btn.textContent = actionLabel;
+    btn.style.display = 'inline-block';
+  } else {
+    btn.style.display = 'none';
+  }
+  el.classList.add('visible');
+  if (_toastTimer) clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(hideAutoToast, ms);
+}
+
+function hideAutoToast() {
+  const el = document.getElementById('autoModelToast');
+  if (el) el.classList.remove('visible');
+}
+
+function autoSelectLoraByName(name) {
+  if (!name) return false;
+  const s1 = document.getElementById('sdLoraSel1');
+  if (!s1) return false;
+  const opt = Array.from(s1.options).find(o => o.value === name || o.textContent.includes(name));
+  if (opt) {
+    s1.value = opt.value;
+    showAutoToast(`Auto-loaded new LoRA: ${name} (Slot 1 ready!)`);
+    return true;
+  }
+  return false;
+}
+
+async function autoActivateProfile(profileId, label) {
+  const sel = document.getElementById('profileSelect');
+  if (sel) sel.value = profileId;
+  showAutoToast(`Activating ${label}...`, '', null, 5000);
+  const res = await fetch('/api/profile', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: profileId }),
+  });
+  const d = await res.json();
+  if (d.ok) {
+    await loadInfo();
+    showAutoToast(`Live model switched to ${d.active_profile?.name || label}!`, '', null, 6000);
+  } else {
+    showAutoToast(`Switch error: ${d.error || 'failed'}`, '', null, 7000);
+  }
+}
+
+async function pollVaultAutoInit() {
+  if (document.hidden) return;
+  try {
+    const res = await fetch('/api/proprietary/status');
+    if (!res.ok) return;
+    const st = await res.json();
+
+    // 1. Live training/forge progress pill visible across BASIC | ADVANCED | EXPERT
+    const brt = document.getElementById('basicReadyText');
+    const jobs = st.active_jobs || [];
+    if (jobs.length && brt) {
+      const j = jobs[0];
+      const pct = Math.round((j.progress || 0) * 100);
+      const lossTxt = j.loss ? ` · L=${Number(j.loss).toFixed(3)}` : '';
+      brt.textContent = `⚡ ${j.kind === 'surgical_forge' ? 'Forging' : 'Training'} ${pct}%${lossTxt}`;
+      if (!loraPollTimer && j.kind === 'lora_train') startLoraJobPoller();
+    } else if (brt) {
+      brt.textContent = st.active_llm_proprietary ? _baseReadyLabel : 'Ready';
+    }
+
+    // 2. Auto-detect any new or updated GGUF / SafeTensors across vault, custom_models, & loras!
+    const fp = st.vault_fingerprint || '';
+    if (_vaultLastFp === null) {
+      _vaultLastFp = fp;
+      _vaultLastLoraMtime = st.latest_lora?.mtime || 0;
+      _vaultLastVisMtime = st.latest_visual?.mtime || 0;
+      _vaultLastLlmMtime = st.latest_llm?.mtime || 0;
+      return;
+    }
+    if (fp && fp !== _vaultLastFp) {
+      _vaultLastFp = fp;
+      await loadInfo();
+      await refreshSdLorasUI();
+
+      // Auto-select brand-new LoRA into Slot 1 for instant use!
+      if (st.latest_lora && st.latest_lora.mtime > _vaultLastLoraMtime) {
+        _vaultLastLoraMtime = st.latest_lora.mtime;
+        autoSelectLoraByName(st.latest_lora.name);
+      }
+      // Auto-select brand-new visual GGUF/SafeTensors into active SD preset/profile!
+      if (st.latest_visual && st.latest_visual.mtime > _vaultLastVisMtime) {
+        _vaultLastVisMtime = st.latest_visual.mtime;
+        const sdSel = document.getElementById('sdProfileSelect');
+        if (sdSel && Array.from(sdSel.options).some(o => o.value === st.latest_visual.id)) {
+          sdSel.value = st.latest_visual.id;
+          if (typeof onSdProfileChange === 'function') onSdProfileChange(st.latest_visual.id);
+        }
+        showAutoToast(`Auto-initialized visual model: ${st.latest_visual.name}`);
+      }
+      // Notify & offer 1-click instant activation for brand-new LLM GGUF (or auto-activate if idle!)
+      if (st.latest_llm && st.latest_llm.mtime > _vaultLastLlmMtime) {
+        _vaultLastLlmMtime = st.latest_llm.mtime;
+        if (st.latest_llm.id !== st.active_llm_id) {
+          showAutoToast(
+            `New GGUF ready: ${st.latest_llm.name}`,
+            'ACTIVATE NOW',
+            () => autoActivateProfile(st.latest_llm.id, st.latest_llm.name),
+            20000
+          );
+        }
+      }
+    }
+  } catch (_) {}
+}
+
 const savedMode = (() => { try { return localStorage.getItem('jinxai_xeno_mode_v3'); } catch (_) { return null; } })();
 setUIMode(savedMode === 'expert' ? 'expert' : (savedMode === 'advanced' ? 'advanced' : 'basic'));
 syncSliders();
 loadInfo();
+pollVaultAutoInit();
 setInterval(pollRF, 3000);
+setInterval(pollVaultAutoInit, 4500);
 </script>
 </body>
 </html>

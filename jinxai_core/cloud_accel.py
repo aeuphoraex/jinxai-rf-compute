@@ -201,11 +201,11 @@ class CloudAccelManager:
         subcmd = "print-identity-token" if token_type == "identity" else "print-access-token"
         try:
             proc = subprocess.run(
-                [self._gcloud_exe, "auth", subcmd],
+                [self._gcloud_exe, "auth", subcmd, "--quiet"],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
-                timeout=12,
+                timeout=25,
             )
             tok = (proc.stdout or "").strip()
             if proc.returncode == 0 and len(tok) > 20:

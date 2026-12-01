@@ -891,7 +891,23 @@ async function pollTrainJobs() {
   if (!running && trainPollTimer) {
     clearInterval(trainPollTimer);
     trainPollTimer = null;
-    if (job.status === 'completed') refreshTestBenchSelectors();
+    if (job.status === 'completed') {
+      await Promise.all([refreshSurgicalModels(), refreshTestBenchSelectors()]);
+      if (job.output_lora_path) {
+        const bn = String(job.output_lora_path).split(/[\\/]/).pop();
+        const benchSel = document.getElementById('benchLoraSel');
+        if (benchSel) {
+          const opt = Array.from(benchSel.options).find(o => o.value.includes(bn) || o.textContent.includes(bn));
+          if (opt) benchSel.value = opt.value;
+        }
+        const bakeSel = document.getElementById('bakeLoraSel');
+        if (bakeSel) {
+          const opt2 = Array.from(bakeSel.options).find(o => o.value.includes(bn) || o.textContent.includes(bn));
+          if (opt2) bakeSel.value = opt2.value;
+        }
+        document.getElementById('trainConsole').textContent += `\n✓ AUTO-INITIALIZED: ${bn} selected in A/B Test Bench & Surgical Forge for instant use!`;
+      }
+    }
   }
 }
 
@@ -996,7 +1012,24 @@ async function pollSurgJobs() {
   if (j.status !== 'running' && surgPollTimer) {
     clearInterval(surgPollTimer);
     surgPollTimer = null;
-    if (j.status === 'completed') { refreshSurgicalModels(); refreshTestBenchSelectors(); }
+    if (j.status === 'completed') {
+      await Promise.all([refreshSurgicalModels(), refreshTestBenchSelectors()]);
+      const targetOut = j.output_gguf || j.output_safetensors || '';
+      if (targetOut) {
+        const bn = String(targetOut).split(/[\\/]/).pop();
+        const bp = document.getElementById('benchProfileSel');
+        if (bp) {
+          const opt = Array.from(bp.options).find(o => o.value.includes(bn) || o.textContent.includes(bn));
+          if (opt) bp.value = opt.value;
+        }
+        const im = document.getElementById('inspectModelSel');
+        if (im) {
+          const opt2 = Array.from(im.options).find(o => o.value.includes(bn) || o.textContent.includes(bn));
+          if (opt2) im.value = opt2.value;
+        }
+        document.getElementById('surgConsole').textContent += `\n✓ AUTO-INITIALIZED: ${bn} loaded in A/B Test Bench & Inspector for instant use!`;
+      }
+    }
   }
 }
 
@@ -1166,7 +1199,25 @@ async function clearLiveTextLora() {
   document.getElementById('cvecApplyLog').textContent = d.ok ? 'Text LoRAs unloaded.' : d.error;
 }
 
+let _addonVaultFp = null;
+async function pollAddonVaultSync() {
+  if (document.hidden) return;
+  try {
+    const res = await fetch('/api/proprietary/status');
+    if (!res.ok) return;
+    const st = await res.json();
+    const fp = st.vault_fingerprint || '';
+    if (_addonVaultFp === null) { _addonVaultFp = fp; return; }
+    if (fp && fp !== _addonVaultFp) {
+      _addonVaultFp = fp;
+      await Promise.all([refreshSurgicalModels(), refreshTestBenchSelectors()]);
+    }
+  } catch (_) {}
+}
+
 bootstrapAddon();
+pollAddonVaultSync();
+setInterval(pollAddonVaultSync, 5000);
 </script>
 </body>
 </html>

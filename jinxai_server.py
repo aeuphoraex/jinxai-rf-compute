@@ -77,6 +77,16 @@ _PROPRIETARY_OMNIRF_GGUF = resolve_model_path(
     ],
     os.path.join(data_dir(), "proprietary_models", "JINXAI-OmniRF-2B-Q4_K_M.gguf"),
 )
+_PROPRIETARY_OMNIRF_8B_GGUF = resolve_model_path(
+    "JINXAI_OMNIRF_8B_MODEL",
+    [
+        os.path.join("jinxai_data", "proprietary_models", "JINXAI-OmniRF-8B-Q3_K_M.gguf"),
+        os.path.join("jinxai_data", "proprietary_models", "JINXAI-OmniRF-8B-Q4_K_M.gguf"),
+        os.path.join("models", "JINXAI-OmniRF-8B-Q3_K_M.gguf"),
+        os.path.join("models", "JINXAI-OmniRF-8B-Q4_K_M.gguf"),
+    ],
+    os.path.join(data_dir(), "proprietary_models", "JINXAI-OmniRF-8B-Q3_K_M.gguf"),
+)
 _MMPROJ_2B = resolve_model_path(
     "JINXAI_RF_MMPROJ",
     [
@@ -89,10 +99,18 @@ _MMPROJ_2B = resolve_model_path(
 MODEL_PROFILES = [
     {
         "id": "jinxai-omnirf-2b",
-        "name": "JINXAI-OmniRF 2B v1 [Proprietary GGUF · Vision + RF0]",
+        "name": "JINXAI-OmniRF 2B v1 [Proprietary GGUF · 52 tok/s · Vision + RF0]",
         "model": _PROPRIETARY_OMNIRF_GGUF,
         "mmproj": _MMPROJ_2B,
         "ngl": int(os.environ.get("JINXAI_NGL_2B", "29")),
+        "proprietary": True,
+    },
+    {
+        "id": "jinxai-omnirf-8b",
+        "name": "JINXAI-OmniRF 8B v1 [Proprietary English-Pruned · Qwen+DeepSeek · RF0]",
+        "model": _PROPRIETARY_OMNIRF_8B_GGUF,
+        "mmproj": "",
+        "ngl": int(os.environ.get("JINXAI_NGL_8B", "22")),
         "proprietary": True,
     },
     {
@@ -526,12 +544,47 @@ def lora_studio_addon_page():
     return send_from_directory(STATIC_DIR, "lora_studio_addon.html")
 
 
+def discover_llm_profiles() -> List[Dict]:
+    """Dynamically discovers all built-in + newly landed proprietary LLM GGUFs with zero restart."""
+    profs: List[Dict] = []
+    seen_paths = set()
+    for p in MODEL_PROFILES:
+        if os.path.isfile(p["model"]):
+            profs.append(p)
+            seen_paths.add(os.path.abspath(p["model"]).lower())
+    prop_dir = os.path.join(data_dir(), "proprietary_models")
+    if os.path.isdir(prop_dir):
+        for fname in sorted(os.listdir(prop_dir), key=lambda f: os.path.getmtime(os.path.join(prop_dir, f)), reverse=True):
+            low = fname.lower()
+            if not low.endswith(".gguf"):
+                continue
+            if any(skip in low for skip in ("-art-", "sd15", "mmproj", "cvec")):
+                continue
+            fp = os.path.join(prop_dir, fname)
+            if not os.path.isfile(fp) or os.path.getsize(fp) < 200 * 1024 * 1024:
+                continue
+            ap = os.path.abspath(fp).lower()
+            if ap in seen_paths:
+                continue
+            seen_paths.add(ap)
+            is_8b = "8b" in low or "7b" in low
+            profs.append({
+                "id": f"prop:{fname}",
+                "name": f"PROPRIETARY: {fname} [Auto-Discovered GGUF · RF0]",
+                "model": fp,
+                "mmproj": _MMPROJ_2B if ("2b" in low and os.path.isfile(_MMPROJ_2B)) else "",
+                "ngl": int(os.environ.get("JINXAI_NGL_8B", "22")) if is_8b else int(os.environ.get("JINXAI_NGL_2B", "29")),
+                "proprietary": True,
+            })
+    return profs
+
+
 @app.route("/api/info")
 def api_info():
-    avail = [p for p in MODEL_PROFILES if os.path.exists(p["model"])]
+    avail = discover_llm_profiles()
     return jsonify({
         "brand": "JINXAI RF COMPUTE",
-        "version": "2.2.0",
+        "version": "2.4.2",
         "active_profile": daemon.profile,
         "vision_ready": daemon._vision_ready,
         "sd_ready": sd_backend_ready(),
@@ -642,7 +695,9 @@ def api_calibrate():
 def api_switch_profile():
     data = request.get_json(force=True, silent=True) or {}
     pid = str(data.get("id", "")).strip()
-    match = next((p for p in MODEL_PROFILES if p["id"] == pid), None)
+    match = next((p for p in discover_llm_profiles() if p["id"] == pid), None) or next(
+        (p for p in MODEL_PROFILES if p["id"] == pid), None
+    )
     if not match or not os.path.exists(match["model"]):
         return jsonify({"error": f"Model profile '{pid}' not available on disk"}), 400
     try:
@@ -1683,15 +1738,25 @@ def api_llm_apply_loras():
 
 @app.route("/api/proprietary/status", methods=["GET"])
 def api_proprietary_status():
-    """Reports Rule-G5 verified status of JINXAI's private closed-weight GGUF vault."""
+    """
+    Reports Rule-G5 verified status of JINXAI's private closed-weight GGUF & Text Encoder vault,
+    plus a live vault fingerprint, newest artifacts, and active training/forge job progress
+    so the UI can auto-initialize new GGUF/SafeTensors models with zero reload!
+    """
+    import hashlib as _hl
+
     prop_dir = os.path.join(data_dir(), "proprietary_models")
     models = []
     for label, role, fname in [
-        ("JINXAI-OmniRF-2B-v1", "Multimodal Brain (LLM + Vision + Tools + RF0)", "JINXAI-OmniRF-2B-Q4_K_M.gguf"),
+        ("JINXAI-OmniRF-2B-v1", "Fast Multimodal Brain (LLM + Vision + Tools + RF0)", "JINXAI-OmniRF-2B-Q4_K_M.gguf"),
+        ("JINXAI-OmniRF-8B-v1 (Compact)", "Flagship English-Pruned 8B Brain (Qwen+DeepSeek Distilled · Q3_K_M)", "JINXAI-OmniRF-8B-Q3_K_M.gguf"),
+        ("JINXAI-OmniRF-8B-v1 (Cloud)", "Flagship English-Pruned 8B Brain (Qwen+DeepSeek Distilled · Q4_K_M)", "JINXAI-OmniRF-8B-Q4_K_M.gguf"),
         ("JINXAI-Art-v1", "Paired Visual Diffusion GGUF (1-Step Turbo Vulkan)", "JINXAI-Art-v1-Q8_0.gguf"),
+        ("JINXAI-TE-v1", "Cross-Modal Perceiver + SwiGLU + RF-Prefix Text Encoder", "JINXAI-TE-v1.safetensors"),
     ]:
         fp = os.path.join(prop_dir, fname)
         info = inspect_model_header(fp) if os.path.isfile(fp) else {"ok": False, "g5_valid": False}
+        is_gguf = fname.endswith(".gguf")
         models.append({
             "name": label,
             "role": role,
@@ -1699,16 +1764,104 @@ def api_proprietary_status():
             "exists": os.path.isfile(fp),
             "size_mb": info.get("size_mb", 0.0),
             "tensor_count": info.get("tensor_count", 0),
-            "gguf_version": info.get("version", 0),
-            "g5_valid": bool(info.get("g5_valid", False)),
+            "gguf_version": info.get("version", 0) if is_gguf else None,
+            "g5_valid": bool(info.get("g5_valid", False)) if is_gguf else bool(info.get("ok", False)),
+            "mtime": round(os.path.getmtime(fp), 1) if os.path.isfile(fp) else 0,
             "closed_weights": True,
         })
+
+    # Compute fast live fingerprint across proprietary_models, custom_models, SD_LORA_DIR, control_vectors
+    fp_items = []
+    latest_lora = None
+    latest_visual = None
+    latest_llm = None
+
+    for l_item in list_available_sd_loras():
+        lp = l_item.get("path", "")
+        if lp and os.path.isfile(lp):
+            st = os.stat(lp)
+            fp_items.append(f"lora:{l_item['name']}:{st.st_size}:{int(st.st_mtime)}")
+            if latest_lora is None or st.st_mtime > latest_lora["mtime"]:
+                latest_lora = {"name": l_item["name"], "mtime": st.st_mtime, "size_mb": round(st.st_size / 1048576, 2)}
+
+    for sd_p in available_sd_profiles():
+        sp = sd_p.get("model", "")
+        if sp and os.path.isfile(sp):
+            st = os.stat(sp)
+            fp_items.append(f"sd:{sd_p['id']}:{st.st_size}:{int(st.st_mtime)}")
+            if sd_p.get("proprietary") or sd_p["id"].startswith("custom:"):
+                if latest_visual is None or st.st_mtime > latest_visual["mtime"]:
+                    latest_visual = {"id": sd_p["id"], "name": sd_p["name"], "mtime": st.st_mtime}
+
+    for llm_p in discover_llm_profiles():
+        mp = llm_p.get("model", "")
+        if mp and os.path.isfile(mp):
+            st = os.stat(mp)
+            fp_items.append(f"llm:{llm_p['id']}:{st.st_size}:{int(st.st_mtime)}")
+            if llm_p.get("proprietary"):
+                if latest_llm is None or st.st_mtime > latest_llm["mtime"]:
+                    latest_llm = {"id": llm_p["id"], "name": llm_p["name"], "mtime": st.st_mtime}
+
+    for m in models:
+        if m["exists"]:
+            fp_items.append(f"vault:{m['filename']}:{m['size_mb']}:{int(m['mtime'])}")
+
+    vault_fp = _hl.sha1("|".join(sorted(fp_items)).encode("utf-8")).hexdigest()[:16]
+
+    # Active training / forge / cvec jobs for live header progress across ALL UI modes
+    active_jobs = []
+    for j in lora_studio.list_jobs(limit=5):
+        if j.get("status") in ("running", "starting"):
+            active_jobs.append({
+                "kind": "lora_train",
+                "job_id": j.get("job_id"),
+                "backend": j.get("backend"),
+                "progress": float(j.get("progress") or 0.0),
+                "step": int(j.get("current_step") or 0),
+                "total": int(j.get("total_steps") or 0),
+                "loss": j.get("loss"),
+                "status": j.get("status"),
+            })
+    for fj in surgical_forge.list_jobs(limit=5):
+        if fj.get("status") in ("running", "starting"):
+            active_jobs.append({
+                "kind": "surgical_forge",
+                "job_id": fj.get("job_id"),
+                "backend": fj.get("op"),
+                "progress": float(fj.get("progress") or 0.0),
+                "status": fj.get("status"),
+            })
+    for cj in cvec_studio.list_jobs(limit=5):
+        if cj.get("status") in ("running", "starting"):
+            active_jobs.append({
+                "kind": "cvec_train",
+                "job_id": cj.get("job_id"),
+                "backend": "cvec",
+                "progress": float(cj.get("progress") or 0.0),
+                "status": cj.get("status"),
+            })
+
+    te_report_path = os.path.join(prop_dir, "JINXAI-TE-v1-report.json")
+    te_report = {}
+    if os.path.isfile(te_report_path):
+        try:
+            with open(te_report_path, "r", encoding="utf-8") as f:
+                te_report = json.load(f)
+        except Exception:
+            pass
+
     return jsonify({
         "vault_dir": prop_dir,
+        "vault_fingerprint": vault_fp,
         "modal_policy": "TRAINING_ONLY",
         "active_llm_id": daemon.profile.get("id"),
         "active_llm_proprietary": bool(daemon.profile.get("proprietary", False)),
         "models": models,
+        "latest_lora": latest_lora,
+        "latest_visual": latest_visual,
+        "latest_llm": latest_llm,
+        "active_jobs": active_jobs,
+        "text_encoder_report": te_report,
     })
 
 

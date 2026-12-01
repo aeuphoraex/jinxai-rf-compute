@@ -517,22 +517,74 @@ def resolve_lora_stack(
 
 
 def available_sd_presets() -> List[Dict]:
-    avail_ids = {p["id"] for p in available_sd_profiles()}
-    return [pr for pr in SD_PRESETS if pr["profile_id"] in avail_ids]
+    profs = available_sd_profiles()
+    avail_ids = {p["id"] for p in profs}
+    presets = [pr for pr in SD_PRESETS if pr["profile_id"] in avail_ids]
+    seen_pids = {pr["profile_id"] for pr in presets}
+    # Auto-expose instant presets for any freshly forged/proprietary visual GGUF or SafeTensors!
+    for p in profs:
+        if p["id"] not in seen_pids and (p["id"].startswith("custom:") or p["id"].startswith("prop:") or p.get("proprietary")):
+            presets.append({
+                "id": f"auto:{p['id']}",
+                "label": f"{p['name'][:44]} (Auto-Loaded)",
+                "profile_id": p["id"],
+                "width": 512,
+                "height": 512,
+                "steps": int(p.get("default_steps", 8)),
+                "cfg_scale": float(p.get("default_cfg", 5.5)),
+                "rf_cfg_couple": 0.0,
+                "use_rf_seed": True,
+                "use_rf_wave_init": False,
+                "rf_wave_strength": 0.80,
+            })
+            seen_pids.add(p["id"])
+    return presets
 
 
 def available_sd_profiles() -> List[Dict]:
     base = [p for p in SD_PROFILES if os.path.exists(p["model"])]
-    # Dynamically include any custom/forged .safetensors or .gguf checkpoints in jinxai_data/custom_models
-    custom_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jinxai_data", "custom_models")
+    seen_paths = {os.path.abspath(p["model"]).lower() for p in base}
+    d_dir = data_dir()
+
+    # 1. Dynamically discover any new proprietary visual GGUF / SafeTensors (>200 MB, non-LLM/TE)
+    prop_dir = os.path.join(d_dir, "proprietary_models")
+    if os.path.isdir(prop_dir):
+        for fname in sorted(os.listdir(prop_dir), key=lambda f: os.path.getmtime(os.path.join(prop_dir, f)), reverse=True):
+            low = fname.lower()
+            if not (low.endswith(".safetensors") or low.endswith(".gguf")):
+                continue
+            if any(skip in low for skip in ("omnirf", "qwen", "llama", "-te-", "lora", "cvec")):
+                continue
+            full = os.path.join(prop_dir, fname)
+            if not os.path.isfile(full) or os.path.getsize(full) < 200 * 1024 * 1024:
+                continue
+            if os.path.abspath(full).lower() in seen_paths:
+                continue
+            seen_paths.add(os.path.abspath(full).lower())
+            is_turbo = ("art" in low) or ("turbo" in low)
+            base.insert(0, {
+                "id": f"prop:{fname}",
+                "name": f"PROPRIETARY: {fname} ({'1-Step Turbo' if is_turbo else 'Custom Visual'})",
+                "model": full,
+                "default_steps": 1 if is_turbo else 8,
+                "default_cfg": 1.0 if is_turbo else 5.5,
+                "sampling_method": "euler_a",
+                "proprietary": True,
+            })
+
+    # 2. Dynamically include any custom/forged .safetensors or .gguf checkpoints in jinxai_data/custom_models
+    custom_dir = os.path.join(d_dir, "custom_models")
     if os.path.isdir(custom_dir):
-        for fname in sorted(os.listdir(custom_dir)):
+        for fname in sorted(os.listdir(custom_dir), key=lambda f: os.path.getmtime(os.path.join(custom_dir, f)), reverse=True):
             low = fname.lower()
             if not (low.endswith(".safetensors") or low.endswith(".gguf")):
                 continue
             full = os.path.join(custom_dir, fname)
             if not os.path.isfile(full) or os.path.getsize(full) < 10 * 1024 * 1024:
                 continue
+            if os.path.abspath(full).lower() in seen_paths:
+                continue
+            seen_paths.add(os.path.abspath(full).lower())
             tag = "GGUF · LoRA-Ready" if low.endswith(".gguf") else "Custom FP16"
             base.append({
                 "id": f"custom:{fname}",
