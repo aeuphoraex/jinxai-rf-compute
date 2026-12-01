@@ -605,12 +605,19 @@ def api_chat():
         session_log.record_span("chat.blocked", "guardrails", "local-guardrail", 0.1, status="blocked", meta=verdict.to_dict(), session_id=session_id)
         return jsonify({"error": f"[Guardrail BLOCKED: {verdict.rule_id}] {verdict.reason}"}), 403
 
-    # Head/Tail-Preserving Context Compression + Memory OS Context Injection
+    # Head/Tail-Preserving Context Compression + Prompt-Cache-Pinned Memory Split
     messages, was_compressed = memory_os.compress_messages(raw_messages, max_chars=3600)
     sys_prompt = str(data.get("system_prompt", "")).strip()
     if inject_memory:
-        mem_block = memory_os.build_memory_context_block(last_user_txt)
-        sys_prompt = (sys_prompt + "\n\n" + mem_block).strip() if sys_prompt else mem_block
+        static_mem = memory_os.build_static_core_block()
+        sys_prompt = (sys_prompt + "\n\n" + static_mem).strip() if sys_prompt else static_mem
+        turn_recall = memory_os.build_turn_recall_block(last_user_txt)
+        if turn_recall and messages:
+            messages = [dict(m) for m in messages]
+            for m in reversed(messages):
+                if m.get("role") == "user":
+                    m["content"] = f"{turn_recall}\n\n{m.get('content', '')}"
+                    break
 
     rf_snapshot = daemon.get_rf_state()
     session_log.append_event(
@@ -927,6 +934,209 @@ def api_predictions():
 def api_predictions_score():
     d = request.get_json(force=True, silent=True) or {}
     return jsonify(omni_store.score_prediction(str(d.get("pred_id", "")), int(d.get("outcome", 1))))
+
+
+# ---------------------------------------------------------------------------
+# Drop-In OpenAI-Compatible /v1/* API + Official A2A Agent Card (/.well-known/agent.json)
+# Allows Cursor, Cline, Continue, Open WebUI, Python openai SDK, and A2A swarms to
+# consume JINXAI's 55+ tok/s Vulkan0+RF0 engine and 9.87s warm Vulkan SD natively!
+# ---------------------------------------------------------------------------
+@app.route("/.well-known/agent.json", methods=["GET"])
+def a2a_agent_card():
+    return jsonify({
+        "name": "JINXAI RF COMPUTE",
+        "version": "2.1.1",
+        "description": "Local-first Vulkan0 + TP-Link RT5370 RF0 Vision-Language, Warm Vulkan Stable Diffusion, and Monolithic Agent OS with GCloud/cGPU automatic fallback.",
+        "url": request.host_url.rstrip("/"),
+        "capabilities": {
+            "streaming": True,
+            "multimodal_vision": daemon._vision_ready,
+            "image_generation": sd_backend_ready(),
+            "rf_physics_backend": True,
+            "cloud_gpu_fallback": True,
+        },
+        "endpoints": {
+            "openai_models": "/v1/models",
+            "openai_chat": "/v1/chat/completions",
+            "openai_images": "/v1/images/generations",
+            "mcp_jsonrpc": "/api/mcp",
+            "agent_swarm": "/api/agent/run",
+            "rf_telemetry": "/api/rf",
+        },
+        "skills": [t["name"] for t in MCP_TOOL_CATALOG],
+    })
+
+
+@app.route("/v1/models", methods=["GET"])
+def openai_list_models():
+    import time as _t
+    now = int(_t.time())
+    models = [
+        {"id": daemon.profile["id"], "object": "model", "created": now, "owned_by": "jinxai-rf-compute"},
+        {"id": "jinxai-rf-auto", "object": "model", "created": now, "owned_by": "jinxai-rf-compute"},
+    ]
+    for p in available_sd_profiles():
+        models.append({"id": p["id"], "object": "model", "created": now, "owned_by": "jinxai-vulkan-sd"})
+    return jsonify({"object": "list", "data": models})
+
+
+@app.route("/v1/chat/completions", methods=["POST"])
+def openai_chat_completions():
+    import time as _t
+    d = request.get_json(force=True, silent=True) or {}
+    oai_msgs = d.get("messages") or []
+    if not oai_msgs:
+        return jsonify({"error": {"message": "messages is required", "type": "invalid_request_error"}}), 400
+
+    # Parse OpenAI messages (supports both plain text and multimodal content arrays with image_url)
+    sys_parts: List[str] = []
+    flat_msgs: List[Dict] = []
+    img_urls: List[str] = []
+    for m in oai_msgs:
+        role = str(m.get("role") or "user")
+        content = m.get("content", "")
+        if isinstance(content, list):
+            txts = []
+            for part in content:
+                if isinstance(part, dict):
+                    if part.get("type") == "text":
+                        txts.append(str(part.get("text") or ""))
+                    elif part.get("type") == "image_url":
+                        u = (part.get("image_url") or {}).get("url") or ""
+                        if u:
+                            img_urls.append(u)
+            text_val = "\n".join(txts).strip()
+        else:
+            text_val = str(content)
+        if role == "system":
+            if text_val:
+                sys_parts.append(text_val)
+        else:
+            flat_msgs.append({"role": role, "content": text_val})
+
+    n_predict = int(d.get("max_tokens") or d.get("max_completion_tokens") or 256)
+    temp = float(d.get("temperature", 0.7))
+    stream = bool(d.get("stream", False))
+    model_id = str(d.get("model") or daemon.profile["id"])
+    cid = f"chatcmpl-{uuid.uuid4().hex[:12]}"
+    created = int(_t.time())
+    sys_prompt = "\n".join(sys_parts).strip()
+
+    def _run_gen():
+        if cloud_accel.mode == "gcloud_cgpu_first" and cloud_accel.has_cloud_llm():
+            try:
+                yield from cloud_accel.stream_cloud_chat(
+                    messages=flat_msgs,
+                    image_data_urls=img_urls,
+                    rf_state=daemon.get_rf_state(),
+                    n_predict=n_predict,
+                    temp=temp,
+                    inject_rf_context=True,
+                    system_prompt=sys_prompt,
+                )
+                return
+            except Exception:
+                pass
+        yield from daemon.stream_chat(
+            messages=flat_msgs,
+            image_data_urls=img_urls,
+            n_predict=n_predict,
+            temp=temp,
+            inject_rf_context=True,
+            system_prompt=sys_prompt,
+        )
+
+    if stream:
+        def sse_gen():
+            for ev in _run_gen():
+                if ev.get("type") == "token":
+                    chunk = {
+                        "id": cid,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": model_id,
+                        "choices": [{"index": 0, "delta": {"content": ev["text"]}, "finish_reason": None}],
+                    }
+                    yield f"data: {json.dumps(chunk)}\n\n"
+                elif ev.get("type") == "done":
+                    final_chunk = {
+                        "id": cid,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": model_id,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                    }
+                    yield f"data: {json.dumps(final_chunk)}\n\n"
+                    yield "data: [DONE]\n\n"
+        return Response(stream_with_context(sse_gen()), mimetype="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+    toks: List[str] = []
+    done_ev: Dict = {}
+    for ev in _run_gen():
+        if ev.get("type") == "token":
+            toks.append(ev.get("text", ""))
+        elif ev.get("type") == "done":
+            done_ev = ev
+        elif ev.get("type") == "error":
+            return jsonify({"error": {"message": ev.get("message"), "type": "server_error"}}), 500
+
+    return jsonify({
+        "id": cid,
+        "object": "chat.completion",
+        "created": created,
+        "model": model_id,
+        "choices": [{
+            "index": 0,
+            "message": {"role": "assistant", "content": "".join(toks)},
+            "finish_reason": "stop",
+        }],
+        "usage": {
+            "prompt_tokens": int(done_ev.get("n_prompt") or 0),
+            "completion_tokens": int(done_ev.get("n_gen") or 0),
+            "total_tokens": int(done_ev.get("n_prompt") or 0) + int(done_ev.get("n_gen") or 0),
+        },
+        "jinxai_telemetry": {
+            "tok_s": done_ev.get("tok_s"),
+            "kv_reused": done_ev.get("kv_reused", 0),
+            "hooks_fired": done_ev.get("hooks_fired", 0),
+        },
+    })
+
+
+@app.route("/v1/images/generations", methods=["POST"])
+def openai_images_generations():
+    import time as _t
+    d = request.get_json(force=True, silent=True) or {}
+    prompt = str(d.get("prompt", "")).strip()
+    if not prompt:
+        return jsonify({"error": {"message": "prompt is required", "type": "invalid_request_error"}}), 400
+    size_str = str(d.get("size", "512x512"))
+    try:
+        w_s, h_s = size_str.lower().split("x", 1)
+        w, h = int(w_s), int(h_s)
+    except Exception:
+        w, h = 512, 512
+    try:
+        res = generate_rf_image(
+            prompt=prompt,
+            rf_state=daemon.get_rf_state(),
+            profile_id=str(d.get("model") or "sd15-turbo-1step"),
+            width=w,
+            height=h,
+            steps=int(d["steps"]) if d.get("steps") is not None else 1,
+        )
+        raw_b64 = res["image_data_url"].split(",", 1)[-1]
+        return jsonify({
+            "created": int(_t.time()),
+            "data": [{"b64_json": raw_b64, "revised_prompt": prompt}],
+            "jinxai_telemetry": {
+                "execution_mode": res.get("execution_mode"),
+                "elapsed_ms": res.get("elapsed_ms"),
+                "rf_seed": res.get("seed"),
+            },
+        })
+    except Exception as exc:
+        return jsonify({"error": {"message": str(exc), "type": "server_error"}}), 500
 
 
 def main():

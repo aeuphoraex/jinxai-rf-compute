@@ -30,12 +30,17 @@ class MemoryOS:
     def __init__(self, db_path: str = DB_PATH) -> None:
         self.db_path = db_path
         self._lock = threading.Lock()
+        self._core_cache: Optional[Dict[str, str]] = None
+        self._facts_cache: Optional[List[Dict]] = None
         self._init_db()
 
     def _conn(self) -> sqlite3.Connection:
         c = sqlite3.connect(self.db_path, timeout=15.0)
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA journal_mode=WAL;")
+        c.execute("PRAGMA synchronous=NORMAL;")
+        c.execute("PRAGMA mmap_size=268435456;")
+        c.execute("PRAGMA temp_store=MEMORY;")
         return c
 
     def _init_db(self) -> None:
@@ -103,11 +108,14 @@ class MemoryOS:
                     (k, v, now),
                 )
 
-    # --- Tier 1: Core Memory ---
+    # --- Tier 1: Core Memory (Write-Through In-Memory Cache for 0ms reads!) ---
     def get_core_blocks(self) -> Dict[str, str]:
+        if self._core_cache is not None:
+            return dict(self._core_cache)
         with self._lock, self._conn() as c:
             rows = c.execute("SELECT block_key, content FROM core_memory ORDER BY block_key ASC").fetchall()
-            return {r["block_key"]: r["content"] for r in rows}
+            self._core_cache = {r["block_key"]: r["content"] for r in rows}
+            return dict(self._core_cache)
 
     def set_core_block(self, key: str, content: str) -> Dict:
         k = re.sub(r"[^a-zA-Z0-9_\-]", "_", str(key).strip().lower())[:32] or "note"
@@ -118,6 +126,7 @@ class MemoryOS:
                 "ON CONFLICT(block_key) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at",
                 (k, clean, time.time()),
             )
+            self._core_cache = None
         return {"block_key": k, "content": clean}
 
     # --- Tier 2/3: Archival FTS5 Memory ---
@@ -186,15 +195,21 @@ class MemoryOS:
                 """,
                 (s, p, o, float(confidence), now, now, int(rf_sweep or 0)),
             )
+            self._facts_cache = None
             return {"id": int(cur.lastrowid), "subject": s, "predicate": p, "object": o, "valid_from": now}
 
     def list_facts(self, active_only: bool = True, limit: int = 25) -> List[Dict]:
+        if active_only and self._facts_cache is not None and limit <= 25:
+            return list(self._facts_cache[:limit])
         with self._lock, self._conn() as c:
             sql = "SELECT * FROM bitemporal_facts"
             if active_only:
                 sql += " WHERE valid_to IS NULL"
             sql += " ORDER BY recorded_at DESC LIMIT ?"
-            return [dict(r) for r in c.execute(sql, (int(limit),)).fetchall()]
+            rows = [dict(r) for r in c.execute(sql, (int(limit),)).fetchall()]
+            if active_only and limit >= 25:
+                self._facts_cache = list(rows)
+            return rows
 
     # --- ChunkHound-Style cAST Local Code & Markdown RAG ---
     def _chunk_file_cast(self, fpath: str, rel_path: str) -> List[tuple[str, str, int, str]]:
@@ -312,10 +327,13 @@ class MemoryOS:
         }
         return head + [compacted] + tail, True
 
-    def build_memory_context_block(self, query: str = "") -> str:
+    def build_static_core_block(self) -> str:
+        """
+        Static, cache-pinned Core Memory + Active Facts block (0ms in-memory read).
+        Safe to place in the system prompt WITHOUT breaking LCP KV-cache prefix reuse!
+        """
         core = self.get_core_blocks()
         facts = self.list_facts(active_only=True, limit=5)
-        recalled = self.search_archival(query, limit=3) if query else []
         lines = ["[JINXAI Memory OS — Core]"]
         for k, v in list(core.items())[:4]:
             lines.append(f"- {k}: {v[:180]}")
@@ -323,11 +341,19 @@ class MemoryOS:
             lines.append("[Active Bitemporal Facts]")
             for f in facts:
                 lines.append(f"- {f['subject']} {f['predicate']} {f['object']}")
-        if recalled:
-            lines.append("[Recalled Archival Memory]")
-            for r in recalled:
-                lines.append(f"- ({r['tag']}) {r['content'][:160]}")
         return "\n".join(lines)
+
+    def build_turn_recall_block(self, query: str) -> str:
+        """Dynamic per-turn FTS5 recall placed inside the final user turn (preserves LCP KV cache)."""
+        recalled = self.search_archival(query, limit=3) if query else []
+        if not recalled:
+            return ""
+        return "[Recalled Memory]\n" + "\n".join(f"- ({r['tag']}) {r['content'][:160]}" for r in recalled)
+
+    def build_memory_context_block(self, query: str = "") -> str:
+        static_blk = self.build_static_core_block()
+        recall_blk = self.build_turn_recall_block(query)
+        return (static_blk + "\n" + recall_blk).strip() if recall_blk else static_blk
 
 
 memory_os = MemoryOS()

@@ -1,0 +1,18 @@
+# Strict Docker build context exclusions (prevents leaking .git, SQLite WAL/SHM, caches, or test images)
+.git/
+.gitignore
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+jinxai_data/
+*.db
+*.db-wal
+*.db-shm
+_stitch_import/
+test_sd_*.png
+*.log
+*.tmp
+docs/
+rf_lab/
+cpp/
