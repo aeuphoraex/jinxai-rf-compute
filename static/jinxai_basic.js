@@ -56,7 +56,8 @@
     image: [
       { id: 'standard',   grp: 'Pipeline', label: '1-Step Turbo',                  tip: 'Fast local Vulkan image render via JINXAI-Art-v1', pro: false },
       { id: 'micro_16k',  grp: 'Pipeline', label: '\uD83D\uDD2C 16K VLM 2x + Render', tip: 'Run 3-pass VLM object-anchored 2x micro-detailing (16K TE) then render', pro: false },
-      { id: 'micro_only', grp: 'Pipeline', label: '16K Micro-Detail Only',         tip: 'Inspect 3-pass 16K object micro-detailing & embedding delta without rendering', pro: false }
+      { id: 'micro_only', grp: 'Pipeline', label: '16K Micro-Detail Only',         tip: 'Inspect 3-pass 16K object micro-detailing & embedding delta without rendering', pro: false },
+      { id: 'micro_4p',   grp: 'Pipeline', label: '16K 4-Pass (16x)',              tip: 'Pro: 4-pass 16x VLM hyper-micro-detailing up to 16,384 tokens + render', pro: true, feature: 'pro_16k_vlm_4pass' }
     ],
     video: [
       { id: 'zoom_pan',   grp: 'Camera', label: 'Zoom & Pan (10fps)', tip: 'Smooth cinematic zoom & pan motion clip', pro: false },
@@ -78,6 +79,7 @@
       { id: 'tests',     grp: 'Mode',  label: 'Unit Tests',                tip: 'Generate focused pytest/unittest edge-case suite', pro: false },
       { id: 'audit_pro', grp: 'Mode',  label: 'AST Security Audit',        tip: 'Pro: Deep AST security & threat-model audit', pro: true, feature: 'pro_code_suite' },
       { id: 'self_prog', grp: 'Tools', label: '\uD83E\uDDEC Self-Program', tip: 'Forge & py_compile a verified Python skill into jinxai_data/self_skills/', pro: false },
+      { id: 'evolve_pro', grp: 'Tools', label: 'Auto-Evolve Tool',         tip: 'Pro: Chain G3 Code Genius Ladder + verified Self-Program Forge', pro: true, feature: 'pro_self_evolving_agent' },
       { id: 'rag_idx',   grp: 'Tools', label: '\uD83D\uDD04 Index Files',  tip: 'Refresh the SQLite FTS5 cAST index across the workspace', pro: false, action: 'rag_index' }
     ],
     superagent: [
@@ -95,7 +97,8 @@
       { id: 'wake',     grp: 'Cycle', label: 'Wake (15 ticks)',        tip: 'Run 15 online predictive-coding + 3-factor local plasticity ticks', pro: false },
       { id: 'sleep',    grp: 'Cycle', label: 'Sleep GGUF Skill',       tip: 'Replay hippocampus & distill a permanent ttl=0 GGUF v3 Q4_0 skill', pro: false },
       { id: 'bitwise',  grp: 'Cycle', label: '\u26A1 Bitwise (0-Mul)', tip: 'Run multiplication-free XNOR-popcount + PoT shift + LSH-SDM step', pro: false },
-      { id: 'wake_pro', grp: 'Cycle', label: 'Deep Plasticity (60t)',  tip: 'Pro: Extended 60-tick plasticity burst', pro: true, feature: 'pro_bio_brain_deep' }
+      { id: 'wake_pro', grp: 'Cycle', label: 'Deep Plasticity (60t)',  tip: 'Pro: Extended 60-tick plasticity burst', pro: true, feature: 'pro_bio_brain_deep' },
+      { id: 'sleep_pro', grp: 'Cycle', label: 'Overnight Sleep (5x)',  tip: 'Pro: Automated multi-cycle hippocampal GGUF skill distillation', pro: true, feature: 'pro_sleep_distill_auto' }
     ]
   };
 
@@ -364,6 +367,7 @@
       if (mode === 'wake') { url = '/api/bio-brain/wake'; payload = { steps: 15, use_rf: true }; }
       else if (mode === 'wake_pro') { url = '/api/bio-brain/wake'; payload = { steps: 60, use_rf: true }; }
       else if (mode === 'sleep') { url = '/api/bio-brain/sleep'; payload = { replay_steps: 35 }; }
+      else if (mode === 'sleep_pro') { url = '/api/bio-brain/sleep'; payload = { replay_steps: 120 }; }
       else if (mode === 'bitwise') { url = '/api/bitwise/run'; payload = { prompt: promptText || 'bitwise associative reflection', store_in_sdm: true }; }
       var res = await fetch(url, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -444,14 +448,15 @@
         if (intent === 'audio') { inp.value = ''; return window.runAudio(txt); }
         if (intent === 'image') {
           inp.value = '';
-          if (subOption.image === 'micro_16k' || subOption.image === 'micro_only') {
-            var renderAfter = (subOption.image === 'micro_16k');
+          if (subOption.image === 'micro_16k' || subOption.image === 'micro_only' || subOption.image === 'micro_4p') {
+            var renderAfter = (subOption.image !== 'micro_only');
+            var passCount = (subOption.image === 'micro_4p') ? 4 : 3;
             appendPacket('HUMAN OPERATOR', '/te-16k-micro ' + txt, 'user-origin');
-            var tb = appendPacket('JINXAI TE-v2-16K VLM MICRO-DETAILER', 'Running iterative 2x object-anchored micro-detailing passes (16K encoder)\u2026', 'xeno-origin');
+            var tb = appendPacket('JINXAI TE-v2-16K VLM MICRO-DETAILER', 'Running ' + passCount + ' iterative 2x object-anchored micro-detailing passes (16K encoder)\u2026', 'xeno-origin');
             try {
               var tr = await fetch('/api/te/detail', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ prompt: txt, passes: 3, use_vlm: true })
+                body: JSON.stringify({ prompt: txt, passes: passCount, use_vlm: true })
               });
               var td = await tr.json();
               if (!tr.ok) throw new Error(td.error || 'TE-16K error');
@@ -506,6 +511,11 @@
               ? 'Forged & verified self-skill: ' + sd.skill_name + '.py (' + sd.bytes + ' B, functions=' + JSON.stringify(sd.functions) + ')'
               : '[Self-Program refused: ' + sd.error + ']';
             return;
+          }
+          if (cm === 'evolve_pro') {
+            inp.value = '';
+            subOption.superagent = 'code-genius-ladder';
+            return window.runSuperAgent('Design, test with G3 Red-Proof, and output a self-programmable Python skill for: ' + txt);
           }
           if (cm === 'audit_pro') {
             inp.value = '';
