@@ -272,6 +272,13 @@ class WarmSDServerManager:
         self.stop()
         return False
 
+    def is_warm_for(self, model_path: str, vae_tiling: bool = False) -> bool:
+        return (
+            self.is_running()
+            and self._loaded_model == model_path
+            and self._vae_tiling == vae_tiling
+        )
+
     def generate(
         self,
         prompt: str,
@@ -285,10 +292,12 @@ class WarmSDServerManager:
         init_b64_raw: Optional[str] = None,
         denoising_strength: float = 0.80,
         lora_entries: Optional[List[Dict]] = None,
+        batch_size: int = 1,
         timeout_s: float = 300.0,
-    ) -> str:
+    ) -> List[str]:
         is_img2img = bool(init_b64_raw)
         endpoint = "/sdapi/v1/img2img" if is_img2img else "/sdapi/v1/txt2img"
+        bsz = max(1, min(4, int(batch_size)))
         payload: Dict = {
             "prompt": prompt,
             "negative_prompt": negative_prompt,
@@ -298,7 +307,7 @@ class WarmSDServerManager:
             "cfg_scale": cfg_scale,
             "seed": seed,
             "sampler_name": sampler_name,
-            "batch_size": 1,
+            "batch_size": bsz,
         }
         if lora_entries:
             payload["lora"] = lora_entries
@@ -319,10 +328,12 @@ class WarmSDServerManager:
         images = parsed.get("images") or []
         if not images:
             raise RuntimeError(f"sd-server returned no images: {raw[:300]}")
-        b64_img = images[0]
-        if not b64_img.startswith("data:image/"):
-            b64_img = "data:image/png;base64," + b64_img
-        return b64_img
+        out: List[str] = []
+        for b64_img in images:
+            if not b64_img.startswith("data:image/"):
+                b64_img = "data:image/png;base64," + b64_img
+            out.append(b64_img)
+        return out
 
 
 _warm_sd = WarmSDServerManager()
@@ -566,6 +577,8 @@ def generate_rf_image(
     rf_wave_strength: float = 0.80,
     loras: Optional[List[Dict]] = None,
     rf_lora_mix: bool = False,
+    auto_batch: bool = True,
+    batch_count: Optional[int] = None,
 ) -> Dict:
     """
     Runs native stable-diffusion.cpp on Vulkan GTX 1050 Ti (persistent warm sd-server.exe
@@ -648,48 +661,87 @@ def generate_rf_image(
 
     with _SD_EXEC_LOCK:
         t0 = time.perf_counter()
+        was_warm = _warm_sd.is_warm_for(profile["model"], vae_tiling=needs_vae_tiling)
+        # VRAM-safe auto-batch planner for 4 GB GTX 1050 Ti:
+        #   - Cold boot: render 1 image first for minimal TTFI while warming VRAM.
+        #   - Warm server + auto_batch: automatically emit 2 fast variants at 512px (4 at <=384px)
+        #     amortizing CLIP + LoRA application + boosting Vulkan GPU occupancy!
+        if batch_count is not None and int(batch_count) >= 1:
+            target_variants = max(1, min(4, int(batch_count)))
+            auto_batched = False
+        elif auto_batch and was_warm:
+            target_variants = 4 if max(width, height) <= 384 else 2
+            auto_batched = True
+        else:
+            target_variants = 1
+            auto_batched = False
+
+        safe_vram_chunk = 4 if max(width, height) <= 384 else 2
+        variants_out: List[Dict] = []
 
         # Tier-1 First Mode: GCloud / cGPU primary when operator selects gcloud_cgpu_first
         if cloud_accel is not None and cloud_accel.mode == "gcloud_cgpu_first" and cloud_accel.has_cloud_sd():
             try:
-                img_b64, execution_mode = cloud_accel.generate_cloud_sd_image(
-                    prompt=prompt,
-                    negative_prompt=negative_prompt,
-                    width=width,
-                    height=height,
-                    steps=n_steps,
-                    cfg_scale=eff_cfg,
-                    seed=final_seed,
-                    sampler_name=profile["sampling_method"],
-                    init_b64_raw=init_b64_raw,
-                    denoising_strength=strength,
-                )
-            except Exception as c_exc:
-                cloud_error = str(c_exc)[:220]
-                img_b64 = None
-
-        # Primary local path: Warm persistent Vulkan sd-server.exe (0s checkpoint reload on repeat calls!)
-        if img_b64 is None and _warm_sd.is_available():
-            try:
-                if _warm_sd.ensure_loaded(profile["model"], vae_tiling=needs_vae_tiling):
-                    img_b64 = _warm_sd.generate(
+                cloud_n = max(1, min(4, int(batch_count))) if batch_count else (2 if auto_batch else 1)
+                for vi in range(cloud_n):
+                    v_seed = (final_seed + vi * 7919) & 0x7FFFFFFF
+                    c_img, execution_mode = cloud_accel.generate_cloud_sd_image(
                         prompt=prompt,
                         negative_prompt=negative_prompt,
                         width=width,
                         height=height,
                         steps=n_steps,
                         cfg_scale=eff_cfg,
-                        seed=final_seed,
+                        seed=v_seed,
                         sampler_name=profile["sampling_method"],
                         init_b64_raw=init_b64_raw,
                         denoising_strength=strength,
-                        lora_entries=resolved_loras,
-                        timeout_s=float(dynamic_timeout),
                     )
-                    execution_mode = "warm-sd-server"
+                    variants_out.append({"index": vi, "seed": v_seed, "image_data_url": c_img})
+                img_b64 = variants_out[0]["image_data_url"]
+            except Exception as c_exc:
+                cloud_error = str(c_exc)[:220]
+                variants_out = []
+                img_b64 = None
+
+        # Primary local path: Warm persistent Vulkan sd-server.exe with VRAM-safe chunked batching!
+        if img_b64 is None and _warm_sd.is_available():
+            try:
+                if _warm_sd.ensure_loaded(profile["model"], vae_tiling=needs_vae_tiling):
+                    rem = target_variants
+                    chunk_idx = 0
+                    while rem > 0:
+                        chunk_bsz = min(rem, safe_vram_chunk)
+                        chunk_seed = (final_seed + chunk_idx * 104729) & 0x7FFFFFFF
+                        batch_imgs = _warm_sd.generate(
+                            prompt=prompt,
+                            negative_prompt=negative_prompt,
+                            width=width,
+                            height=height,
+                            steps=n_steps,
+                            cfg_scale=eff_cfg,
+                            seed=chunk_seed,
+                            sampler_name=profile["sampling_method"],
+                            init_b64_raw=init_b64_raw,
+                            denoising_strength=strength,
+                            lora_entries=resolved_loras,
+                            batch_size=chunk_bsz,
+                            timeout_s=float(dynamic_timeout * max(1, chunk_bsz)),
+                        )
+                        for bi, b_url in enumerate(batch_imgs):
+                            variants_out.append({
+                                "index": len(variants_out),
+                                "seed": (chunk_seed + bi) & 0x7FFFFFFF,
+                                "image_data_url": b_url,
+                            })
+                        rem -= len(batch_imgs)
+                        chunk_idx += 1
+                    img_b64 = variants_out[0]["image_data_url"]
+                    execution_mode = "warm-sd-server-batch" if len(variants_out) > 1 else "warm-sd-server"
             except Exception:
                 # Gracefully stop any stuck server before falling back to sd-cli
                 _warm_sd.stop()
+                variants_out = []
                 img_b64 = None
 
         # Local fallback path: direct Vulkan sd-cli.exe subprocess with step-aware dynamic timeout
@@ -775,8 +827,16 @@ def generate_rf_image(
             except OSError:
                 pass
 
+    if not variants_out and img_b64:
+        variants_out = [{"index": 0, "seed": final_seed, "image_data_url": img_b64}]
+
     return {
         "image_data_url": img_b64,
+        "images": variants_out,
+        "batch_count": len(variants_out),
+        "auto_batched": auto_batched,
+        "was_warm": was_warm,
+        "ms_per_image": round(elapsed_ms / max(1, len(variants_out)), 1),
         "rf_wave_init_url": init_b64,
         "execution_mode": execution_mode,
         "cloud_error": cloud_error,

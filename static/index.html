@@ -1372,6 +1372,12 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
               <option value="gcloud_cgpu_first">Accel: GCloud/cGPU First</option>
               <option value="local_only">Accel: Local Only</option>
             </select>
+            <select class="macro-select" id="sdBatchSelect" title="Warm Auto-Batch Variant Mode" style="border-color:rgba(0,255,136,0.55) !important;color:#bbf7d0 !important">
+              <option value="auto" selected>Batch: Auto Warm (2&times;/4&times;)</option>
+              <option value="1">Batch: 1&times; Single</option>
+              <option value="2">Batch: 2&times; Variants</option>
+              <option value="4">Batch: 4&times; Variants</option>
+            </select>
             <span class="macro-chip" onclick="useImagine('bioluminescent alien physics laboratory visualizing glowing cyan 2.4 GHz radio waves, hyperdetailed')">&plus; RF Art</span>
             <span class="macro-chip" style="border-color:rgba(0,255,136,0.55);color:#bbf7d0" onclick="openLoraLab()">&starf; LoRA Sidebar</span>
             <a class="macro-chip" href="/lora-studio" target="_blank" style="text-decoration:none;border-color:rgba(0,245,255,0.75);color:#ffffff;background:rgba(0,245,255,0.18)">&#9881; TRAINING ADDON</a>
@@ -2678,6 +2684,7 @@ async function runImagine(promptText) {
   }, 500);
 
   try {
+    const batchMode = document.getElementById('sdBatchSelect')?.value || 'auto';
     const res = await fetch('/api/imagine', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2691,6 +2698,8 @@ async function runImagine(promptText) {
         use_rf_wave_init: isToggleOn('togSdWave'),
         loras: getSelectedLorasPayload(),
         rf_lora_mix: isToggleOn('togRfLoraMix'),
+        auto_batch: batchMode === 'auto',
+        batch_count: batchMode === 'auto' ? null : parseInt(batchMode, 10),
       }),
     });
     const data = await res.json();
@@ -2698,44 +2707,75 @@ async function runImagine(promptText) {
     clearInterval(tickTimer);
 
     bot.content.textContent = '';
+    const variants = (Array.isArray(data.images) && data.images.length)
+      ? data.images
+      : [{ index: 0, seed: data.seed, image_data_url: data.image_data_url }];
+
     const imgBox = document.createElement('div');
     imgBox.className = 'packet-images';
-    const im = document.createElement('img');
-    im.src = data.image_data_url;
-    imgBox.appendChild(im);
+    imgBox.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;width:100%';
+
+    variants.forEach((v, idx) => {
+      const card = document.createElement('div');
+      card.style.cssText = 'display:flex;flex-direction:column;gap:6px;background:rgba(2,12,28,0.85);border:1px solid rgba(0,245,255,0.28);border-radius:10px;padding:7px;min-width:0';
+      const im = document.createElement('img');
+      im.src = v.image_data_url;
+      im.style.cssText = 'width:100%;max-height:360px;object-fit:contain;border-radius:7px';
+      card.appendChild(im);
+
+      const vActs = document.createElement('div');
+      vActs.className = 'packet-actions';
+      vActs.style.marginTop = '0';
+
+      const vTag = document.createElement('span');
+      vTag.style.cssText = 'font-family:var(--font-mono);font-size:9.5px;color:#7dd3fc;align-self:center';
+      vTag.textContent = variants.length > 1 ? `V${idx + 1} · #${v.seed}` : `#${v.seed}`;
+
+      const vBtn = document.createElement('button');
+      vBtn.className = 'hud-tag-btn';
+      vBtn.textContent = 'QWEN2-VL';
+      vBtn.onclick = () => sendToVision(v.image_data_url);
+
+      const saveLibBtn = document.createElement('button');
+      saveLibBtn.className = 'hud-tag-btn';
+      saveLibBtn.style.borderColor = 'rgba(0,255,136,0.55)';
+      saveLibBtn.style.color = '#bbf7d0';
+      saveLibBtn.textContent = '★ LORA LIB';
+      saveLibBtn.onclick = () => saveGeneratedToLoraLib(v.image_data_url, promptText, v.seed, saveLibBtn);
+
+      const dl = document.createElement('a');
+      dl.className = 'hud-tag-btn';
+      dl.href = v.image_data_url;
+      dl.download = `jinxai_rf_sd_${v.seed}.png`;
+      dl.textContent = 'PNG';
+
+      vActs.appendChild(vTag);
+      vActs.appendChild(vBtn);
+      vActs.appendChild(saveLibBtn);
+      vActs.appendChild(dl);
+      card.appendChild(vActs);
+      imgBox.appendChild(card);
+    });
+
     if (data.rf_wave_init_url) {
+      const wcard = document.createElement('div');
+      wcard.style.cssText = 'display:flex;flex-direction:column;gap:5px;background:rgba(2,12,28,0.85);border:1px solid rgba(255,0,127,0.35);border-radius:10px;padding:7px;min-width:0';
       const wim = document.createElement('img');
       wim.src = data.rf_wave_init_url;
       wim.title = 'Live 2.4 GHz RT5370 RF Wave-Field Init Canvas';
-      wim.style.maxHeight = '170px';
-      imgBox.appendChild(wim);
+      wim.style.cssText = 'width:100%;max-height:220px;object-fit:contain;border-radius:7px';
+      const wlbl = document.createElement('span');
+      wlbl.style.cssText = 'font-family:var(--font-mono);font-size:9.5px;color:#fbcfe8;text-align:center';
+      wlbl.textContent = '2.4GHz RF WAVE-FIELD INIT';
+      wcard.appendChild(wim);
+      wcard.appendChild(wlbl);
+      imgBox.appendChild(wcard);
     }
     bot.packet.appendChild(imgBox);
 
-    const acts = document.createElement('div');
-    acts.className = 'packet-actions';
-    const vBtn = document.createElement('button');
-    vBtn.className = 'hud-tag-btn';
-    vBtn.textContent = 'ANALYZE WITH QWEN2-VL';
-    vBtn.onclick = () => sendToVision(data.image_data_url);
-    const saveLibBtn = document.createElement('button');
-    saveLibBtn.className = 'hud-tag-btn';
-    saveLibBtn.style.borderColor = 'rgba(0,255,136,0.55)';
-    saveLibBtn.style.color = '#bbf7d0';
-    saveLibBtn.textContent = '★ SAVE TO LORA LIB';
-    saveLibBtn.onclick = () => saveGeneratedToLoraLib(data.image_data_url, promptText, data.seed, saveLibBtn);
-    const dl = document.createElement('a');
-    dl.className = 'hud-tag-btn';
-    dl.href = data.image_data_url;
-    dl.download = `jinxai_rf_sd_${data.seed}.png`;
-    dl.textContent = 'DOWNLOAD PNG';
-    acts.appendChild(vBtn);
-    acts.appendChild(saveLibBtn);
-    acts.appendChild(dl);
-    bot.packet.appendChild(acts);
-
     const modeMap = {
       'warm-sd-server': 'WARM VULKAN0',
+      'warm-sd-server-batch': 'WARM VULKAN0 BATCH',
       'sd-cli': 'VULKAN0 CLI',
       'gcloud-vertex-imagen3': 'GCLOUD VERTEX IMAGEN3',
       'gcloud-run-cgpu-sdapi': 'GCLOUD RUN cGPU',
@@ -2744,6 +2784,9 @@ async function runImagine(promptText) {
       'openrouter-cgpu-image': 'CLOUD GPU (GEMINI IMAGE)',
     };
     const modeBadge = modeMap[data.execution_mode] || (data.execution_mode || 'VULKAN0').toUpperCase();
+    const batchBadge = variants.length > 1
+      ? `<span>BATCH: <b style="color:var(--biolum-emerald)">${variants.length}&times; (${(data.ms_per_image/1000).toFixed(1)}s/img${data.auto_batched ? ' · AUTO-WARM' : ''})</b></span>`
+      : '';
     const fallbackNote = data.cloud_error ? `<span>FALLBACK: <b style="color:var(--amber-flux)">${data.cloud_error.slice(0, 80)}</b></span>` : '';
     const loraNote = (data.applied_loras && data.applied_loras.length)
       ? `<span>LORA: <b style="color:var(--biolum-emerald)">${data.applied_loras.map(l => `${l.path.replace('.safetensors','')}@${l.multiplier}${l.is_high_noise ? '[HI]' : ''}`).join(' + ')}${data.rf_lora_mix ? ' [RF-MIX]' : ''}</b></span>`
@@ -2752,6 +2795,7 @@ async function runImagine(promptText) {
     tele.className = 'subharmonic-telemetry';
     tele.innerHTML =
       `<span>SD: <b>${data.width}&times;${data.height} (${data.steps}s · ${(data.elapsed_ms/1000).toFixed(1)}s · ${modeBadge})</b></span>` +
+      batchBadge +
       `<span>RF SEED: <b>${data.seed}</b></span>` +
       `<span>CFG: <b>${data.base_cfg}&rarr;${data.effective_cfg}</b></span>` +
       `<span>RT5370: <b>#${data.rf_sweep_seq} (${Number(data.rf_peak_dbm).toFixed(1)} dBm)</b></span>` +

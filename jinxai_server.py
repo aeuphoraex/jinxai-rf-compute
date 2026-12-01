@@ -469,6 +469,8 @@ def api_imagine():
             rf_wave_strength=float(data.get("rf_wave_strength", preset.get("rf_wave_strength", 0.80))),
             loras=data.get("loras") if isinstance(data.get("loras"), list) else None,
             rf_lora_mix=bool(data.get("rf_lora_mix", False)),
+            auto_batch=bool(data.get("auto_batch", True)),
+            batch_count=int(data["batch_count"]) if data.get("batch_count") not in (None, "", 0, "auto") else None,
         )
         res["preset_id"] = preset.get("id", "custom") if same_profile else "custom"
         sid = str(data.get("session_id") or "main")
@@ -1130,6 +1132,7 @@ def openai_images_generations():
     except Exception:
         w, h = 512, 512
     try:
+        n_imgs = max(1, min(4, int(d.get("n", 1))))
         res = generate_rf_image(
             prompt=prompt,
             rf_state=daemon.get_rf_state(),
@@ -1137,14 +1140,21 @@ def openai_images_generations():
             width=w,
             height=h,
             steps=int(d["steps"]) if d.get("steps") is not None else 1,
+            auto_batch=(n_imgs == 1 and bool(d.get("auto_batch", False))),
+            batch_count=n_imgs if n_imgs > 1 else None,
         )
-        raw_b64 = res["image_data_url"].split(",", 1)[-1]
+        data_items = [
+            {"b64_json": v["image_data_url"].split(",", 1)[-1], "revised_prompt": prompt}
+            for v in (res.get("images") or [{"image_data_url": res["image_data_url"]}])
+        ]
         return jsonify({
             "created": int(_t.time()),
-            "data": [{"b64_json": raw_b64, "revised_prompt": prompt}],
+            "data": data_items,
             "jinxai_telemetry": {
                 "execution_mode": res.get("execution_mode"),
                 "elapsed_ms": res.get("elapsed_ms"),
+                "ms_per_image": res.get("ms_per_image"),
+                "batch_count": res.get("batch_count", len(data_items)),
                 "rf_seed": res.get("seed"),
             },
         })
@@ -1336,7 +1346,14 @@ def api_lora_auto_caption(lib_id: str):
 def api_lora_train(lib_id: str):
     d = request.get_json(force=True, silent=True) or {}
     backend = str(d.get("backend", "local_sd15_peft")).strip()
-    overrides = {k: d[k] for k in ("rank", "steps", "lr", "resolution", "device", "base_checkpoint") if k in d and d[k] is not None}
+    overrides = {
+        k: d[k]
+        for k in (
+            "rank", "steps", "lr", "resolution", "device", "base_checkpoint",
+            "min_snr_gamma", "logit_normal", "loraplus_ratio", "blora", "curriculum",
+        )
+        if k in d and d[k] is not None
+    }
     try:
         job = lora_studio.start_training_job(
             library_id=lib_id,

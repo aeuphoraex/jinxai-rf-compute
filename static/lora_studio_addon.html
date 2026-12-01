@@ -281,6 +281,14 @@
           </div>
         </div>
 
+        <div class="row" style="margin-top:4px;gap:10px 14px;font-family:var(--mono);font-size:11px;color:#bae6fd">
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="optMinSnr" checked/> Min-SNR-5 (2303.09556 · 3.4&times;)</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="optLogitNorm" checked/> Logit-Normal t (2403.03206)</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="optLoraPlus" checked/> LoRA+ 8&times; (2402.12354 · 2&times;)</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="optCurric" checked/> 384&rarr;512 Curriculum (2304.12526)</label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="optBLora"/> B-LoRA Style Blocks (2403.14572)</label>
+        </div>
+
         <div class="row" style="margin-top:6px">
           <button class="btn green" id="btnStartTrain" onclick="launchTraining()">TRAIN LOCAL SD 1.5 LORA (.safetensors)</button>
           <button class="btn pink" onclick="downloadCloudPack()">EXPORT CLOUD PACK (.ZIP)</button>
@@ -520,8 +528,10 @@ async function bootstrapAddon() {
   const libs = (await libsRes.json()).libraries || [];
 
   const pDoc = document.getElementById('pillDoctor');
-  pDoc.textContent = doc.local_sd15_ready ? 'LOCAL PEFT READY' : 'CLOUD PACK ONLY';
-  pDoc.className = 'pill ' + (doc.local_sd15_ready ? 'ok' : 'warn');
+  pDoc.textContent = doc.trainer_cuda_ready
+    ? `CUDA ${doc.trainer_cuda} READY (torch ${doc.trainer_torch})`
+    : (doc.local_sd15_ready ? 'LOCAL PEFT (CPU)' : 'CLOUD PACK ONLY');
+  pDoc.className = 'pill ' + (doc.trainer_cuda_ready ? 'ok' : 'warn');
 
   const pSurg = document.getElementById('pillSurg');
   pSurg.textContent = (surg.lora_baker_ready && surg.sd_cli_convert_ready) ? 'JS-GGUF + GGUF CONVERT READY' : 'SURGICAL PARTIAL';
@@ -702,7 +712,16 @@ async function launchTraining() {
   });
   const res = await fetch(`/api/lora/libraries/${encodeURIComponent(activeLibId)}/train`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ backend: 'local_sd15_peft', ...payload, base_checkpoint: baseCkpt }),
+    body: JSON.stringify({
+      backend: 'local_sd15_peft',
+      ...payload,
+      base_checkpoint: baseCkpt,
+      min_snr_gamma: document.getElementById('optMinSnr')?.checked ? 5.0 : 0.0,
+      logit_normal: !!document.getElementById('optLogitNorm')?.checked,
+      loraplus_ratio: document.getElementById('optLoraPlus')?.checked ? 8.0 : 1.0,
+      curriculum: !!document.getElementById('optCurric')?.checked,
+      blora: !!document.getElementById('optBLora')?.checked,
+    }),
   });
   const d = await res.json();
   if (!res.ok) {

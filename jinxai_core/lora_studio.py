@@ -59,6 +59,72 @@ DEFAULT_SD15_TRAIN_CKPT = os.environ.get(
     r"F:\COMFYUI\models\checkpoints\v1-5-pruned-emaonly-fp16.safetensors",
 )
 WORKER_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "train_sd15_lora_worker.py")
+SSD_DIFFUSERS_CACHE_DIR = os.path.join(DATA_DIR, "diffusers_cache")
+os.makedirs(SSD_DIFFUSERS_CACHE_DIR, exist_ok=True)
+
+
+def discover_best_trainer_python() -> Tuple[str, str, Optional[str]]:
+    """
+    Fast (< 1 ms) pure-filesystem scan to prefer a local CUDA-enabled Python
+    (e.g., Python 3.11 torch 2.6.0+cu124) over a CPU-only interpreter (e.g., Py3.15 +cpu).
+    Returns: (python_executable, torch_version, cuda_version_or_None)
+    """
+    home = os.path.expanduser("~")
+    candidates: List[str] = []
+    env_py = os.environ.get("JINXAI_TRAIN_PYTHON", "").strip()
+    if env_py:
+        candidates.append(env_py)
+    candidates += [
+        os.path.join(home, "AppData", "Local", "Programs", "Python", "Python311", "python.exe"),
+        os.path.join(home, "AppData", "Local", "Programs", "Python", "Python312", "python.exe"),
+        r"C:\Python311\python.exe",
+        r"C:\Python312\python.exe",
+        os.path.join(REPO_ROOT, ".venv", "Scripts", "python.exe"),
+        sys.executable,
+    ]
+
+    best_cpu: Optional[Tuple[str, str, Optional[str]]] = None
+    seen = set()
+    for py_exe in candidates:
+        ap = os.path.abspath(py_exe)
+        if ap in seen or not os.path.isfile(ap):
+            continue
+        seen.add(ap)
+        py_dir = os.path.dirname(ap)
+        sp_dirs = [
+            os.path.join(py_dir, "Lib", "site-packages"),
+            os.path.join(os.path.dirname(py_dir), "Lib", "site-packages"),
+        ]
+        # Also inspect user site-packages for current sys.executable
+        if ap.lower() == os.path.abspath(sys.executable).lower():
+            ver_tag = f"Python{sys.version_info.major}{sys.version_info.minor}"
+            sp_dirs.append(os.path.join(home, "AppData", "Roaming", "Python", ver_tag, "site-packages"))
+
+        for sp in sp_dirs:
+            vfile = os.path.join(sp, "torch", "version.py")
+            if not os.path.isfile(vfile):
+                continue
+            # Ensure diffusers + peft + safetensors + PIL exist in same site-packages or sibling
+            req_ok = all(
+                any(os.path.isdir(os.path.join(d, pkg)) for d in sp_dirs)
+                for pkg in ("diffusers", "peft", "safetensors", "PIL")
+            )
+            if not req_ok:
+                continue
+            try:
+                txt = Path(vfile).read_text(encoding="utf-8", errors="replace")
+                m_ver = re.search(r"__version__\s*=\s*['\"]([^'\"]+)['\"]", txt)
+                m_cu = re.search(r"cuda(?:\s*:\s*[^=]+)?\s*=\s*['\"]([^'\"]+)['\"]", txt)
+                t_ver = m_ver.group(1) if m_ver else "unknown"
+                cu_ver = m_cu.group(1) if m_cu else None
+                if cu_ver:
+                    return (ap, t_ver, cu_ver)
+                if best_cpu is None:
+                    best_cpu = (ap, t_ver, None)
+            except OSError:
+                continue
+
+    return best_cpu or (sys.executable, "unknown", None)
 
 
 def _slugify(name: str) -> str:
@@ -520,18 +586,24 @@ class LoRAStudioManager:
         pkgs = ["torch", "diffusers", "peft", "accelerate", "transformers", "safetensors", "PIL"]
         installed = {p: bool(importlib.util.find_spec(p)) for p in pkgs}
         local_ckpt = DEFAULT_SD15_TRAIN_CKPT if os.path.isfile(DEFAULT_SD15_TRAIN_CKPT) else ""
+        tr_py, tr_torch, tr_cuda = discover_best_trainer_python()
         return {
             "python": sys.executable,
+            "trainer_python": tr_py,
+            "trainer_torch": tr_torch,
+            "trainer_cuda": tr_cuda,
+            "trainer_cuda_ready": bool(tr_cuda),
             "packages": installed,
-            "local_sd15_ready": all(installed[p] for p in ("torch", "diffusers", "peft", "safetensors", "PIL")),
+            "local_sd15_ready": bool(tr_cuda) or all(installed[p] for p in ("torch", "diffusers", "peft", "safetensors", "PIL")),
             "local_sd15_checkpoint": local_ckpt,
+            "ssd_cache_dir": SSD_DIFFUSERS_CACHE_DIR,
             "lora_output_dir": LORA_OUTPUT_DIR,
             "modal_cli": bool(shutil.which("modal")),
             "runpod_api_key_set": bool(os.environ.get("RUNPOD_API_KEY", "").strip()),
             "llama_convert_lora_py": os.path.isfile(r"D:\llama.cpp\convert_lora_to_gguf.py"),
             "notes": [
-                "Local SD 1.5 LoRA training pre-encodes VAE+CLIP once and frees them before UNet training (fits 4 GB GTX 1050 Ti at 384px rank 4-8).",
-                "For SDXL, FLUX, or high-step production LoRAs, export the 1-click Cloud Pack (Modal L4 $30/mo free tier or RunPod Spot 4090 ~$0.15/run).",
+                f"Auto-selected trainer runtime: {os.path.basename(os.path.dirname(tr_py))}/python.exe (torch {tr_torch}, CUDA={tr_cuda or 'CPU-only'}).",
+                "arXiv acceleration stack active: SSD Diffusers + Latent Cache, Min-SNR-5 (2303.09556), Logit-Normal t (2403.03206), LoRA+ 8x (2402.12354), optional B-LoRA (2403.14572) & 384->512 Curriculum (2304.12526).",
             ],
         }
 
@@ -765,6 +837,12 @@ pause
         if custom_ckpt and not os.path.isfile(custom_ckpt):
             raise FileNotFoundError(f"Selected custom base checkpoint not found: {custom_ckpt}")
         chosen_ckpt = custom_ckpt or (DEFAULT_SD15_TRAIN_CKPT if os.path.isfile(DEFAULT_SD15_TRAIN_CKPT) else "")
+        min_snr_gamma = float(ov.get("min_snr_gamma", 5.0))
+        logit_normal = bool(ov.get("logit_normal", True))
+        loraplus_ratio = float(ov.get("loraplus_ratio", 8.0))
+        blora = bool(ov.get("blora", False))
+        curriculum = bool(ov.get("curriculum", True))
+        trainer_py, trainer_torch, trainer_cuda = discover_best_trainer_python()
 
         # Prevent two concurrent local GPU training jobs from colliding on 4 GB VRAM
         for jid, pr in list(self._active_procs.items()):
@@ -825,10 +903,11 @@ pause
                     before_local_gpu_hook()
 
                 cmd = [
-                    sys.executable,
+                    trainer_py,
                     WORKER_SCRIPT,
                     "--dataset-dir", dataset_dir,
                     "--output-path", out_file,
+                    "--ssd-cache-dir", SSD_DIFFUSERS_CACHE_DIR,
                     "--trigger-word", lib["trigger_word"],
                     "--rank", str(rank),
                     "--alpha", str(rank),
@@ -836,9 +915,19 @@ pause
                     "--lr", str(lr),
                     "--resolution", str(res),
                     "--device", device,
+                    "--min-snr-gamma", str(min_snr_gamma),
+                    "--loraplus-ratio", str(loraplus_ratio),
                 ]
+                if logit_normal:
+                    cmd.append("--logit-normal")
+                if blora:
+                    cmd.append("--blora")
+                if curriculum:
+                    cmd.append("--curriculum")
                 if chosen_ckpt and os.path.isfile(chosen_ckpt):
                     cmd += ["--base-checkpoint", chosen_ckpt]
+                logs.append(f"Trainer runtime: {trainer_py} (torch {trainer_torch}, CUDA={trainer_cuda or 'CPU'})")
+                self._update_job(job_id, log_tail="\n".join(logs[-18:]))
 
                 creationflags = 0
                 if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW"):
