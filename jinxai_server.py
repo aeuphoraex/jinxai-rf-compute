@@ -640,11 +640,13 @@ def api_chat():
         fallback = _stream_local if primary is _stream_cloud else (_stream_cloud if mode != "local_only" else None)
 
         used_fallback = False
+        fallback_reason = ""
         try:
             got_any_token = False
             for ev in primary():
                 if ev.get("type") == "error" and not got_any_token and fallback is not None:
                     used_fallback = True
+                    fallback_reason = str(ev.get("message") or "primary returned error")[:160]
                     break
                 if ev.get("type") == "token":
                     got_any_token = True
@@ -655,6 +657,7 @@ def api_chat():
         except Exception as primary_exc:
             if fallback is not None and not full_reply:
                 used_fallback = True
+                fallback_reason = str(primary_exc)[:160]
             else:
                 yield f"data: {json.dumps({'type': 'error', 'message': str(primary_exc)})}\n\n"
                 return
@@ -666,6 +669,7 @@ def api_chat():
                         full_reply.append(ev.get("text", ""))
                     elif ev.get("type") == "done":
                         ev["fallback_triggered"] = True
+                        ev["fallback_reason"] = fallback_reason
                         done_meta = ev
                     yield f"data: {json.dumps(ev)}\n\n"
             except Exception as fb_exc:
@@ -709,6 +713,11 @@ def api_accel_config():
 @app.route("/api/accel/probe")
 def api_accel_probe():
     return jsonify(cloud_accel.probe_all(local_llm_ok=bool(daemon._ready), local_sd_ok=sd_backend_ready()))
+
+
+@app.route("/api/accel/gcloud-login", methods=["POST"])
+def api_accel_gcloud_login():
+    return jsonify(cloud_accel.launch_gcloud_login_window())
 
 
 @app.route("/api/memory", methods=["GET"])

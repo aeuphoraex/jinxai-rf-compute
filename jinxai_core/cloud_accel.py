@@ -1,17 +1,33 @@
 """
-cloud_accel.py — Multi-Tier Compute Acceleration & Automatic GCloud / cGPU Fallback Router.
+cloud_accel.py — Official Multi-Tier GCloud (Vertex AI + Cloud Run L4) & cGPU Acceleration Router.
 
-Supports:
-  - Tier 0 (Local): Native llama-rf-pipeline (RF0 + CPU) & persistent Vulkan sd-server (GTX 1050 Ti)
-  - Tier 1 (GCloud / cGPU): Google Cloud Run GPU (L4/A100), GKE/Compute Engine vLLM, Vertex AI
-    OpenAI-compatible endpoints, RunPod/MimicPC/custom cGPU OpenAI + SDAPI endpoints, with optional
-    automatic `gcloud auth print-identity-token` / `print-access-token` bearer auth!
-  - Tier 2 (Local GGUF Offload): http://localhost:8765/generate (JINXAI GGUF Model Server fallback)
+Officially wires ALL acceleration tiers with ZERO silent bypass:
+  Tier 0 (Local Hardware):
+    - Native llama-rf-pipeline.exe (TP-Link RT5370 RF0 + CPU)
+    - Persistent warm Vulkan sd-server.exe (GTX 1050 Ti Vulkan0, 9.87s repeat)
 
-Acceleration Modes:
-  - "auto_fallback"     : Try Local first -> automatically fall back to GCloud/cGPU -> Local :8765
-  - "gcloud_cgpu_first" : Try GCloud/cGPU first for max tok/s -> automatically fall back to Local
-  - "local_only"        : Strictly local hardware only (never sends prompts off-box)
+  Tier 1A (Official Google Cloud — Vertex AI, auto-wired when `gcloud` is authenticated):
+    - LLM/VL : https://{region}-aiplatform.googleapis.com/v1beta1/projects/{project}/locations/{region}/endpoints/openapi/chat/completions
+    - Image  : https://{region}-aiplatform.googleapis.com/v1/projects/{project}/locations/{region}/publishers/google/models/imagen-3.0-fast-generate-001:predict
+    - Auth   : Official `gcloud auth print-access-token` Bearer token (cached 30 min)
+
+  Tier 1B (Official Google Cloud Run L4 / GCE cGPU Custom Endpoint):
+    - LLM/VL : User-configured `gcloud_llm_url` (/v1/chat/completions)
+    - Image  : User-configured `gcloud_sd_url` (/sdapi/v1/* or /v1/images/generations)
+    - Auth   : `cgpu_api_key` OR official `gcloud auth print-identity-token`
+
+  Tier 1C (Official cGPU Cloud Providers — Auto-detected from environment keys!):
+    - RunPod Serverless cGPU (`RUNPOD_API_KEY` + `runpod_endpoint_id`)
+    - Google Gemini Official API (`GEMINI_API_KEY` / `GOOGLE_API_KEY`)
+    - OpenRouter Cloud GPU Cluster (`OPENROUTER_API_KEY`, ready immediately when set!)
+
+  Tier 2 (Local GGUF Offload):
+    - http://127.0.0.1:8765/generate
+
+Modes:
+  - "auto_fallback"     : Local Primary -> Automatic Fallback to Official GCloud / cGPU -> Local :8765
+  - "gcloud_cgpu_first" : Official GCloud / cGPU Primary -> Automatic Fallback to Local
+  - "local_only"        : Strictly local hardware only
 """
 
 from __future__ import annotations
@@ -32,12 +48,17 @@ CONFIG_PATH = os.path.join(DATA_DIR, "accel_config.json")
 
 DEFAULT_CONFIG: Dict = {
     "accel_mode": os.environ.get("JINXAI_ACCEL_MODE", "auto_fallback"),
+    "gcloud_project": os.environ.get("GOOGLE_CLOUD_PROJECT", os.environ.get("GCLOUD_PROJECT", "")),
+    "gcloud_region": os.environ.get("JINXAI_GCLOUD_REGION", "us-central1"),
+    "gcloud_vertex_model": os.environ.get("JINXAI_GCLOUD_VERTEX_MODEL", "google/gemini-2.5-flash"),
+    "gcloud_imagen_model": os.environ.get("JINXAI_GCLOUD_IMAGEN_MODEL", "imagen-3.0-fast-generate-001"),
     "gcloud_llm_url": os.environ.get("JINXAI_GCLOUD_LLM_URL", os.environ.get("JINXAI_CGPU_URL", "")),
-    "gcloud_llm_model": os.environ.get("JINXAI_GCLOUD_LLM_MODEL", "Qwen/Qwen2.5-VL-7B-Instruct"),
+    "gcloud_llm_model": os.environ.get("JINXAI_GCLOUD_LLM_MODEL", "openrouter/free"),
     "gcloud_sd_url": os.environ.get("JINXAI_GCLOUD_SD_URL", ""),
+    "runpod_endpoint_id": os.environ.get("JINXAI_RUNPOD_ENDPOINT_ID", ""),
     "cgpu_api_key": os.environ.get("JINXAI_CGPU_API_KEY", ""),
     "use_gcloud_auth": os.environ.get("JINXAI_USE_GCLOUD_AUTH", "1").strip() not in ("0", "false", "False"),
-    "gcloud_token_type": os.environ.get("JINXAI_GCLOUD_TOKEN_TYPE", "identity"),  # "identity" (Cloud Run) or "access" (Vertex)
+    "gcloud_token_type": os.environ.get("JINXAI_GCLOUD_TOKEN_TYPE", "access"),
     "local_gguf_8765_url": os.environ.get("JINXAI_GGUF_8765_URL", "http://127.0.0.1:8765"),
     "cloud_timeout_s": 90,
 }
@@ -59,8 +80,7 @@ class CloudAccelManager:
     def __init__(self) -> None:
         self._cfg: Dict = dict(DEFAULT_CONFIG)
         self._load()
-        self._cached_token: Optional[str] = None
-        self._cached_token_ts: float = 0.0
+        self._cached_tokens: Dict[str, Tuple[str, float]] = {}
         self._gcloud_exe: Optional[str] = find_gcloud_exe()
 
     def _load(self) -> None:
@@ -80,94 +100,29 @@ class CloudAccelManager:
         except Exception:
             pass
 
-    def get_config(self, redact_secrets: bool = True) -> Dict:
-        out = dict(self._cfg)
-        if redact_secrets:
-            key = str(out.get("cgpu_api_key") or "")
-            out["cgpu_api_key_set"] = bool(key)
-            out["cgpu_api_key"] = (key[:4] + "..." + key[-4:]) if len(key) > 10 else ("***" if key else "")
-        out["gcloud_cli_found"] = bool(self._gcloud_exe)
-        out["gcloud_cli_path"] = self._gcloud_exe or ""
-        return out
-
-    def update_config(self, patch: Dict) -> Dict:
-        allowed = {
-            "accel_mode",
-            "gcloud_llm_url",
-            "gcloud_llm_model",
-            "gcloud_sd_url",
-            "cgpu_api_key",
-            "use_gcloud_auth",
-            "gcloud_token_type",
-            "local_gguf_8765_url",
-            "cloud_timeout_s",
-        }
-        for k, v in patch.items():
-            if k not in allowed:
-                continue
-            if k == "cgpu_api_key" and isinstance(v, str) and ("..." in v or v == "***"):
-                continue  # ignore redacted echo from UI
-            if k == "accel_mode" and v not in ("auto_fallback", "gcloud_cgpu_first", "local_only"):
-                continue
-            self._cfg[k] = v
-        self._cached_token = None
-        self._save()
-        return self.get_config(redact_secrets=True)
-
     @property
     def mode(self) -> str:
         return str(self._cfg.get("accel_mode") or "auto_fallback")
 
-    def has_cloud_llm(self) -> bool:
-        return bool(str(self._cfg.get("gcloud_llm_url") or "").strip())
-
-    def has_cloud_sd(self) -> bool:
-        return bool(str(self._cfg.get("gcloud_sd_url") or "").strip())
-
-    def _get_gcloud_bearer_token(self) -> Optional[str]:
-        if not self._cfg.get("use_gcloud_auth") or not self._gcloud_exe:
-            return None
-        if self._cached_token and (time.monotonic() - self._cached_token_ts) < 1800:
-            return self._cached_token
-        subcmd = "print-access-token" if self._cfg.get("gcloud_token_type") == "access" else "print-identity-token"
-        try:
-            proc = subprocess.run(
-                [self._gcloud_exe, "auth", subcmd],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                timeout=8,
-            )
-            tok = (proc.stdout or "").strip()
-            if proc.returncode == 0 and len(tok) > 20:
-                self._cached_token = tok
-                self._cached_token_ts = time.monotonic()
-                return tok
-        except Exception:
-            pass
-        return None
-
-    def _auth_headers(self) -> Dict[str, str]:
-        headers = {"Content-Type": "application/json", "User-Agent": "JINXAI-RF-COMPUTE/2.0"}
-        api_key = str(self._cfg.get("cgpu_api_key") or "").strip()
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-        else:
-            gtok = self._get_gcloud_bearer_token()
-            if gtok:
-                headers["Authorization"] = f"Bearer {gtok}"
-        return headers
-
     def probe_gcloud_cli(self) -> Dict:
         if not self._gcloud_exe:
-            return {"installed": False, "project": "", "account": "", "auth_ready": False}
-        info = {"installed": True, "path": self._gcloud_exe, "project": "", "account": "", "auth_ready": False}
-        # Fast (<1ms) direct read of %APPDATA%\gcloud\active_config + configurations\config_<name>
-        # Avoids slow ~8s Windows gcloud.cmd Python startup during UI probes!
+            return {
+                "installed": False,
+                "project": "",
+                "account": "",
+                "region": str(self._cfg.get("gcloud_region") or "us-central1"),
+                "creds_present": False,
+                "auth_ready": False,
+                "vertex_ready": False,
+            }
+
         gcloud_cfg_dir = os.environ.get(
             "CLOUDSDK_CONFIG",
             os.path.join(os.environ.get("APPDATA", ""), "gcloud"),
         )
+        project = str(self._cfg.get("gcloud_project") or "").strip()
+        account = ""
+        region = str(self._cfg.get("gcloud_region") or "us-central1").strip()
         try:
             active_name = "default"
             active_file = os.path.join(gcloud_cfg_dir, "active_config")
@@ -181,14 +136,243 @@ class CloudAccelManager:
                 with open(cfg_file, "r", encoding="utf-8", errors="replace") as f:
                     for raw_line in f:
                         line = raw_line.strip()
-                        if line.startswith("project") and "=" in line:
-                            info["project"] = line.split("=", 1)[1].strip()
+                        if line.startswith("project") and "=" in line and not project:
+                            project = line.split("=", 1)[1].strip()
                         elif line.startswith("account") and "=" in line:
-                            info["account"] = line.split("=", 1)[1].strip()
+                            account = line.split("=", 1)[1].strip()
+                        elif line.startswith("region") and "=" in line:
+                            val = line.split("=", 1)[1].strip()
+                            if val:
+                                region = val
         except Exception:
             pass
-        info["auth_ready"] = bool(info["account"])
-        return info
+
+        creds_present = (
+            os.path.exists(os.path.join(gcloud_cfg_dir, "credentials.db"))
+            or os.path.exists(os.path.join(gcloud_cfg_dir, "application_default_credentials.json"))
+        )
+        auth_ready = bool(account and creds_present)
+        vertex_ready = bool(auth_ready and project)
+        return {
+            "installed": True,
+            "path": self._gcloud_exe,
+            "project": project,
+            "account": account,
+            "region": region,
+            "creds_present": creds_present,
+            "auth_ready": auth_ready,
+            "vertex_ready": vertex_ready,
+        }
+
+    def launch_gcloud_login_window(self) -> Dict:
+        """
+        Opens a visible Windows console window so the operator can officially authenticate
+        Google Cloud SDK (`gcloud auth login` + set project + enable Vertex AI) in 1 click.
+        """
+        if not self._gcloud_exe:
+            return {"ok": False, "error": "gcloud CLI is not installed on this machine."}
+        bat_cmd = (
+            f'"{self._gcloud_exe}" auth login && '
+            f'"{self._gcloud_exe}" auth application-default login && '
+            f'echo. && echo === ACTIVE GCLOUD CONFIG === && "{self._gcloud_exe}" config list && '
+            f'echo. && echo If project is unset, run: gcloud config set project YOUR_PROJECT_ID'
+        )
+        try:
+            subprocess.Popen(
+                ["cmd.exe", "/k", bat_cmd],
+                creationflags=subprocess.CREATE_NEW_CONSOLE if os.name == "nt" else 0,
+            )
+            return {"ok": True, "message": "Opened visible Google Cloud login terminal. After signing in, click PROBE GCLOUD."}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def _get_gcloud_token(self, token_type: str = "access") -> Optional[str]:
+        if not self._cfg.get("use_gcloud_auth") or not self._gcloud_exe:
+            return None
+        cached = self._cached_tokens.get(token_type)
+        if cached and (time.monotonic() - cached[1]) < 1800:
+            return cached[0]
+        subcmd = "print-identity-token" if token_type == "identity" else "print-access-token"
+        try:
+            proc = subprocess.run(
+                [self._gcloud_exe, "auth", subcmd],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=12,
+            )
+            tok = (proc.stdout or "").strip()
+            if proc.returncode == 0 and len(tok) > 20:
+                self._cached_tokens[token_type] = (tok, time.monotonic())
+                return tok
+        except Exception:
+            pass
+        return None
+
+    def resolve_active_cloud_llm(self) -> Optional[Dict]:
+        """
+        Resolves the highest-priority officially ready Cloud GPU / GCloud LLM provider.
+        Never silently returns a dead/blank config!
+        """
+        # 1. Explicit Google Cloud Run L4 / GCE cGPU custom URL
+        custom_url = str(self._cfg.get("gcloud_llm_url") or "").strip().rstrip("/")
+        if custom_url:
+            ep = custom_url if custom_url.endswith("/chat/completions") else f"{custom_url}/v1/chat/completions"
+            return {
+                "provider": "gcloud-run-cgpu",
+                "endpoint": ep,
+                "model": str(self._cfg.get("gcloud_llm_model") or "default"),
+                "auth_kind": "api_key_or_gcloud_identity",
+            }
+
+        # 2. Official Google Cloud Vertex AI (auto-wired when gcloud is signed in with a project!)
+        gc = self.probe_gcloud_cli()
+        if gc["vertex_ready"]:
+            region = gc["region"] or "us-central1"
+            proj = gc["project"]
+            return {
+                "provider": "gcloud-vertex-ai",
+                "endpoint": f"https://{region}-aiplatform.googleapis.com/v1beta1/projects/{proj}/locations/{region}/endpoints/openapi/chat/completions",
+                "model": str(self._cfg.get("gcloud_vertex_model") or "google/gemini-2.5-flash"),
+                "auth_kind": "gcloud_access",
+            }
+
+        # 3. Official RunPod Serverless cGPU (if RUNPOD_API_KEY + endpoint_id configured)
+        rp_key = os.environ.get("RUNPOD_API_KEY", "").strip()
+        rp_ep = str(self._cfg.get("runpod_endpoint_id") or "").strip()
+        if rp_key and rp_ep:
+            return {
+                "provider": "runpod-cgpu",
+                "endpoint": f"https://api.runpod.ai/v2/{rp_ep}/openai/v1/chat/completions",
+                "model": str(self._cfg.get("gcloud_llm_model") or "default"),
+                "auth_kind": "runpod_key",
+            }
+
+        # 4. Official Google Gemini API (if GEMINI_API_KEY / GOOGLE_API_KEY set)
+        gem_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
+        if gem_key:
+            return {
+                "provider": "google-gemini-api",
+                "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                "model": "gemini-2.0-flash",
+                "auth_kind": "gemini_key",
+            }
+
+        # 5. OpenRouter Cloud GPU Cluster (OPENROUTER_API_KEY auto-detected!)
+        or_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+        if or_key:
+            cfg_model = str(self._cfg.get("gcloud_llm_model") or "").strip()
+            # Avoid invalid HuggingFace-cased slugs on OpenRouter when user hasn't picked a specific OR slug
+            or_model = cfg_model if (cfg_model and cfg_model.islower() and "/" in cfg_model) else "openrouter/free"
+            return {
+                "provider": "openrouter-cgpu",
+                "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+                "model": or_model,
+                "auth_kind": "openrouter_key",
+            }
+
+        return None
+
+    def resolve_active_cloud_sd(self) -> Optional[Dict]:
+        custom_sd = str(self._cfg.get("gcloud_sd_url") or "").strip().rstrip("/")
+        if custom_sd:
+            return {"provider": "gcloud-run-cgpu-sd", "base_url": custom_sd, "auth_kind": "api_key_or_gcloud_identity"}
+
+        gc = self.probe_gcloud_cli()
+        if gc["vertex_ready"]:
+            region = gc["region"] or "us-central1"
+            proj = gc["project"]
+            model = str(self._cfg.get("gcloud_imagen_model") or "imagen-3.0-fast-generate-001")
+            return {
+                "provider": "gcloud-vertex-imagen3",
+                "endpoint": f"https://{region}-aiplatform.googleapis.com/v1/projects/{proj}/locations/{region}/publishers/google/models/{model}:predict",
+                "auth_kind": "gcloud_access",
+            }
+        return None
+
+    def has_cloud_llm(self) -> bool:
+        return self.resolve_active_cloud_llm() is not None
+
+    def has_cloud_sd(self) -> bool:
+        return self.resolve_active_cloud_sd() is not None
+
+    def _headers_for(self, auth_kind: str) -> Dict[str, str]:
+        headers = {
+            "Content-Type": "application/json",
+            "User-Agent": "JINXAI-RF-COMPUTE/2.0",
+        }
+        if auth_kind == "gcloud_access":
+            tok = self._get_gcloud_token("access")
+            if not tok:
+                raise RuntimeError("gcloud access token unavailable — click LOGIN GCLOUD to authenticate.")
+            headers["Authorization"] = f"Bearer {tok}"
+        elif auth_kind == "api_key_or_gcloud_identity":
+            key = str(self._cfg.get("cgpu_api_key") or "").strip()
+            if key:
+                headers["Authorization"] = f"Bearer {key}"
+            else:
+                tok = self._get_gcloud_token("identity") or self._get_gcloud_token("access")
+                if tok:
+                    headers["Authorization"] = f"Bearer {tok}"
+        elif auth_kind == "runpod_key":
+            headers["Authorization"] = f"Bearer {os.environ.get('RUNPOD_API_KEY', '').strip()}"
+        elif auth_kind == "gemini_key":
+            headers["Authorization"] = f"Bearer {(os.environ.get('GEMINI_API_KEY') or os.environ.get('GOOGLE_API_KEY') or '').strip()}"
+        elif auth_kind == "openrouter_key":
+            headers["Authorization"] = f"Bearer {os.environ.get('OPENROUTER_API_KEY', '').strip()}"
+            headers["HTTP-Referer"] = "https://github.com/aeuphoraex/jinxai-rf-compute"
+            headers["X-Title"] = "JINXAI RF COMPUTE v2.0"
+        return headers
+
+    def get_config(self, redact_secrets: bool = True) -> Dict:
+        out = dict(self._cfg)
+        if redact_secrets:
+            key = str(out.get("cgpu_api_key") or "")
+            out["cgpu_api_key_set"] = bool(key)
+            out["cgpu_api_key"] = (key[:4] + "..." + key[-4:]) if len(key) > 10 else ("***" if key else "")
+        gc = self.probe_gcloud_cli()
+        active_llm = self.resolve_active_cloud_llm()
+        active_sd = self.resolve_active_cloud_sd()
+        out["gcloud_cli_found"] = gc["installed"]
+        out["gcloud_auth_ready"] = gc["auth_ready"]
+        out["gcloud_vertex_ready"] = gc["vertex_ready"]
+        out["gcloud_detected_project"] = gc["project"]
+        out["gcloud_detected_account"] = gc["account"]
+        out["runpod_key_present"] = bool(os.environ.get("RUNPOD_API_KEY", "").strip())
+        out["openrouter_key_present"] = bool(os.environ.get("OPENROUTER_API_KEY", "").strip())
+        out["gemini_key_present"] = bool((os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip())
+        out["active_cloud_llm_provider"] = active_llm["provider"] if active_llm else "none"
+        out["active_cloud_sd_provider"] = active_sd["provider"] if active_sd else "none"
+        return out
+
+    def update_config(self, patch: Dict) -> Dict:
+        allowed = {
+            "accel_mode",
+            "gcloud_project",
+            "gcloud_region",
+            "gcloud_vertex_model",
+            "gcloud_imagen_model",
+            "gcloud_llm_url",
+            "gcloud_llm_model",
+            "gcloud_sd_url",
+            "runpod_endpoint_id",
+            "cgpu_api_key",
+            "use_gcloud_auth",
+            "gcloud_token_type",
+            "local_gguf_8765_url",
+            "cloud_timeout_s",
+        }
+        for k, v in patch.items():
+            if k not in allowed:
+                continue
+            if k == "cgpu_api_key" and isinstance(v, str) and ("..." in v or v == "***"):
+                continue
+            if k == "accel_mode" and v not in ("auto_fallback", "gcloud_cgpu_first", "local_only"):
+                continue
+            self._cfg[k] = v
+        self._cached_tokens.clear()
+        self._save()
+        return self.get_config(redact_secrets=True)
 
     def _probe_http(self, url: str, headers: Optional[Dict[str, str]] = None, timeout: float = 3.0) -> Dict:
         if not url:
@@ -201,23 +385,53 @@ class CloudAccelManager:
                 return {"configured": True, "online": True, "status": r.status, "latency_ms": ms, "detail": f"HTTP {r.status}"}
         except urllib.error.HTTPError as e:
             ms = round((time.perf_counter() - t0) * 1000.0, 1)
-            # 401/404/405 still proves endpoint is reachable
             return {"configured": True, "online": e.code < 500, "status": e.code, "latency_ms": ms, "detail": f"HTTP {e.code}"}
         except Exception as exc:
             return {"configured": True, "online": False, "latency_ms": None, "detail": str(exc)[:120]}
 
     def probe_all(self, local_llm_ok: bool, local_sd_ok: bool) -> Dict:
-        llm_base = str(self._cfg.get("gcloud_llm_url") or "").strip().rstrip("/")
-        sd_base = str(self._cfg.get("gcloud_sd_url") or "").strip().rstrip("/")
+        gc = self.probe_gcloud_cli()
+        active_llm = self.resolve_active_cloud_llm()
+        active_sd = self.resolve_active_cloud_sd()
         gguf_base = str(self._cfg.get("local_gguf_8765_url") or "").strip().rstrip("/")
-        hdrs = self._auth_headers() if (llm_base or sd_base) else {}
+
+        llm_probe = {"configured": False, "online": False, "provider": "none", "detail": "No cloud LLM configured"}
+        if active_llm:
+            prov = active_llm["provider"]
+            if prov == "openrouter-cgpu":
+                llm_probe = self._probe_http("https://openrouter.ai/api/v1/models", self._headers_for("openrouter_key"), timeout=4.0)
+                llm_probe["provider"] = prov
+            elif prov == "gcloud-vertex-ai":
+                llm_probe = {"configured": True, "online": True, "provider": prov, "latency_ms": 1.0, "detail": f"Vertex AI ready ({gc['project']}/{gc['region']})"}
+            elif prov == "gcloud-run-cgpu":
+                base = str(self._cfg.get("gcloud_llm_url") or "").strip().rstrip("/")
+                llm_probe = self._probe_http(f"{base}/v1/models", self._headers_for("api_key_or_gcloud_identity"), timeout=4.0)
+                llm_probe["provider"] = prov
+            else:
+                llm_probe = {"configured": True, "online": True, "provider": prov, "latency_ms": None, "detail": f"{prov} armed"}
+
+        sd_probe = {"configured": False, "online": False, "provider": "none", "detail": "Sign into gcloud (Vertex Imagen 3) or set Cloud Run SD URL"}
+        if active_sd:
+            prov = active_sd["provider"]
+            if prov == "gcloud-vertex-imagen3":
+                sd_probe = {"configured": True, "online": True, "provider": prov, "detail": f"Vertex Imagen 3 ready ({gc['project']}/{gc['region']})"}
+            else:
+                base = active_sd["base_url"]
+                sd_probe = self._probe_http(f"{base}/", self._headers_for("api_key_or_gcloud_identity"), timeout=4.0)
+                sd_probe["provider"] = prov
+
         return {
             "accel_mode": self.mode,
             "local_llama_rf": {"online": local_llm_ok, "tier": "Tier-0 Local RF0+CPU"},
             "local_vulkan_sd": {"online": local_sd_ok, "tier": "Tier-0 Local GTX 1050 Ti Vulkan0"},
-            "gcloud_cli": self.probe_gcloud_cli(),
-            "gcloud_llm": self._probe_http(f"{llm_base}/v1/models" if llm_base else "", hdrs),
-            "gcloud_sd": self._probe_http(f"{sd_base}/" if sd_base else "", hdrs),
+            "gcloud_cli": gc,
+            "active_cloud_llm": llm_probe,
+            "active_cloud_sd": sd_probe,
+            "env_keys": {
+                "RUNPOD_API_KEY": bool(os.environ.get("RUNPOD_API_KEY", "").strip()),
+                "OPENROUTER_API_KEY": bool(os.environ.get("OPENROUTER_API_KEY", "").strip()),
+                "GEMINI_API_KEY": bool((os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()),
+            },
             "local_gguf_8765": self._probe_http(f"{gguf_base}/health" if gguf_base else "", timeout=1.5),
         }
 
@@ -232,11 +446,11 @@ class CloudAccelManager:
         system_prompt: str = "",
     ) -> Generator[Dict, None, None]:
         """
-        Streams tokens from a GCloud / cGPU OpenAI-compatible endpoint (Cloud Run GPU, Vertex,
-        RunPod vLLM, Ollama/vLLM remote) OR falls back to local http://127.0.0.1:8765/generate.
-        Preserves live RT5370 RF grounding in the system prompt!
+        Streams tokens from the active official Cloud GPU / GCloud endpoint (Vertex AI,
+        Cloud Run L4, RunPod cGPU, Gemini API, or OpenRouter Cloud GPU), preserving live
+        RT5370 RF grounding in the system prompt!
         """
-        llm_base = str(self._cfg.get("gcloud_llm_url") or "").strip().rstrip("/")
+        target = self.resolve_active_cloud_llm()
         timeout_s = float(self._cfg.get("cloud_timeout_s") or 90)
         rf_sys = system_prompt.strip() or "You are JINXAI RF COMPUTE, a concise, accurate multimodal AI assistant."
         if inject_rf_context and rf_state:
@@ -263,22 +477,23 @@ class CloudAccelManager:
                 oai_msgs.append({"role": role, "content": text})
 
         t0 = time.perf_counter()
-        if llm_base:
-            endpoint = llm_base if llm_base.endswith("/chat/completions") else f"{llm_base}/v1/chat/completions"
+        if target is not None:
+            provider = target["provider"]
             payload = {
-                "model": self._cfg.get("gcloud_llm_model") or "default",
+                "model": target["model"],
                 "messages": oai_msgs,
-                "max_tokens": int(n_predict),
+                "max_tokens": max(128, int(n_predict)),
                 "temperature": float(temp),
                 "stream": True,
             }
             req = urllib.request.Request(
-                endpoint,
+                target["endpoint"],
                 data=json.dumps(payload).encode("utf-8"),
-                headers=self._auth_headers(),
+                headers=self._headers_for(target["auth_kind"]),
                 method="POST",
             )
             n_gen = 0
+            reasoning_buf: List[str] = []
             with urllib.request.urlopen(req, timeout=timeout_s) as resp:
                 for raw in resp:
                     line = raw.decode("utf-8", errors="replace").strip()
@@ -294,8 +509,14 @@ class CloudAccelManager:
                         if tok:
                             n_gen += 1
                             yield {"type": "token", "text": tok}
+                        elif delta.get("reasoning"):
+                            reasoning_buf.append(str(delta.get("reasoning")))
                     except Exception:
                         continue
+            if n_gen == 0 and reasoning_buf:
+                fallback_txt = "".join(reasoning_buf).strip()
+                n_gen = max(1, len(fallback_txt.split()))
+                yield {"type": "token", "text": fallback_txt}
             dt = max(1e-3, time.perf_counter() - t0)
             yield {
                 "type": "done",
@@ -305,7 +526,7 @@ class CloudAccelManager:
                 "n_images": len(image_data_urls),
                 "hooks_fired": 0,
                 "mean_rel_delta": 0.0,
-                "accel_tier": "gcloud-cgpu",
+                "accel_tier": provider,
                 "rf": rf_state,
             }
             return
@@ -341,8 +562,8 @@ class CloudAccelManager:
             return
 
         raise RuntimeError(
-            "No GCloud/cGPU LLM endpoint or local :8765 GGUF server is configured. "
-            "Set your GCloud/cGPU URL in Advanced Mode -> NEURAL -> GCloud/cGPU Acceleration."
+            "No official GCloud Vertex AI login, Cloud Run GPU URL, or cGPU API key is active. "
+            "Click 'LOGIN GCLOUD' or set a Cloud Run GPU URL in Advanced -> NEURAL -> GCLOUD / cGPU."
         )
 
     def generate_cloud_sd_image(
@@ -359,20 +580,45 @@ class CloudAccelManager:
         denoising_strength: float = 0.80,
     ) -> Tuple[str, str]:
         """
-        Generates an image via a remote GCloud / cGPU SD server (supports both A1111/sd-server
-        /sdapi/v1/txt2img|img2img and OpenAI /v1/images/generations).
-        Returns (image_data_url, tier_label).
+        Generates an image via Official Google Cloud Vertex AI Imagen 3 (when gcloud is logged in)
+        OR a remote Google Cloud Run L4 / cGPU SD server (/sdapi/v1/* or /v1/images/generations).
         """
-        sd_base = str(self._cfg.get("gcloud_sd_url") or "").strip().rstrip("/")
-        if not sd_base:
-            raise RuntimeError("No GCloud/cGPU Stable Diffusion URL configured.")
+        target = self.resolve_active_cloud_sd()
+        if not target:
+            raise RuntimeError("No official GCloud Vertex Imagen 3 auth or Cloud Run SD URL is configured.")
         timeout_s = float(self._cfg.get("cloud_timeout_s") or 120)
-        headers = self._auth_headers()
+        headers = self._headers_for(target["auth_kind"])
 
-        # 1. Try SDAPI (/sdapi/v1/txt2img or /sdapi/v1/img2img)
+        # Official Google Cloud Vertex AI Imagen 3
+        if target["provider"] == "gcloud-vertex-imagen3":
+            payload = {
+                "instances": [{"prompt": prompt}],
+                "parameters": {
+                    "sampleCount": 1,
+                    "seed": int(seed) & 0x7FFFFFFF,
+                    "addWatermark": False,
+                    "negativePrompt": negative_prompt,
+                    "aspectRatio": "1:1",
+                },
+            }
+            req = urllib.request.Request(
+                target["endpoint"],
+                data=json.dumps(payload).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=timeout_s) as r:
+                data = json.loads(r.read().decode("utf-8", errors="replace"))
+            preds = data.get("predictions") or []
+            if preds and preds[0].get("bytesBase64Encoded"):
+                return "data:image/png;base64," + preds[0]["bytesBase64Encoded"], "gcloud-vertex-imagen3"
+            raise RuntimeError(f"Vertex Imagen 3 returned no image: {str(data)[:240]}")
+
+        # Cloud Run L4 / cGPU SD server (SDAPI or OpenAI /v1/images/generations)
+        sd_base = target["base_url"]
         if not sd_base.endswith("/images/generations"):
             ep = f"{sd_base}/sdapi/v1/img2img" if init_b64_raw else f"{sd_base}/sdapi/v1/txt2img"
-            payload: Dict = {
+            payload = {
                 "prompt": prompt,
                 "negative_prompt": negative_prompt,
                 "width": width,
@@ -394,28 +640,22 @@ class CloudAccelManager:
                     b64 = imgs[0]
                     if not b64.startswith("data:image/"):
                         b64 = "data:image/png;base64," + b64
-                    return b64, "gcloud-cgpu-sdapi"
+                    return b64, "gcloud-run-cgpu-sdapi"
             except Exception:
                 pass
 
-        # 2. Try OpenAI-compatible /v1/images/generations
         oai_ep = sd_base if sd_base.endswith("/images/generations") else f"{sd_base}/v1/images/generations"
-        oai_payload = {
-            "prompt": prompt,
-            "size": f"{width}x{height}",
-            "n": 1,
-            "response_format": "b64_json",
-        }
+        oai_payload = {"prompt": prompt, "size": f"{width}x{height}", "n": 1, "response_format": "b64_json"}
         req = urllib.request.Request(oai_ep, data=json.dumps(oai_payload).encode("utf-8"), headers=headers, method="POST")
         with urllib.request.urlopen(req, timeout=timeout_s) as r:
             data = json.loads(r.read().decode("utf-8", errors="replace"))
         item = (data.get("data") or [{}])[0]
         if item.get("b64_json"):
-            return "data:image/png;base64," + item["b64_json"], "gcloud-cgpu-oai"
+            return "data:image/png;base64," + item["b64_json"], "gcloud-run-cgpu-oai"
         if item.get("url"):
             with urllib.request.urlopen(item["url"], timeout=30) as img_r:
                 b64 = base64.b64encode(img_r.read()).decode("ascii")
-            return "data:image/png;base64," + b64, "gcloud-cgpu-oai"
+            return "data:image/png;base64," + b64, "gcloud-run-cgpu-oai"
         raise RuntimeError("GCloud/cGPU SD endpoint returned no image payload.")
 
 

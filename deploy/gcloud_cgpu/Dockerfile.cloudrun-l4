@@ -1,0 +1,9 @@
+# Official Google Cloud Run NVIDIA L4 cGPU Worker for JINXAI RF COMPUTE v2.0
+# Serves OpenAI-compatible /v1/chat/completions (vLLM) with scale-to-zero L4 GPU acceleration.
+FROM vllm/vllm-openai:latest
+
+ENV MODEL_NAME="Qwen/Qwen2.5-VL-7B-Instruct"
+ENV PORT=8080
+
+EXPOSE 8080
+ENTRYPOINT ["sh", "-c", "python3 -m vllm.entrypoints.openai.api_server --host 0.0.0.0 --port ${PORT} --model ${MODEL_NAME} --max-model-len 8192 --gpu-memory-utilization 0.90"]

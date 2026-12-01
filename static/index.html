@@ -1029,15 +1029,21 @@
             <option value="gcloud_cgpu_first">GCloud / cGPU First (-&gt; Local Fallback)</option>
             <option value="local_only">Local Hardware Only (Strict Offline)</option>
           </select>
-          <input class="xeno-input" id="inGcloudLlm" placeholder="GCloud/cGPU LLM URL (e.g. https://...run.app)"/>
-          <input class="xeno-input" id="inGcloudModel" placeholder="Cloud Model ID (e.g. Qwen/Qwen2.5-VL-7B-Instruct)"/>
-          <input class="xeno-input" id="inGcloudSd" placeholder="GCloud/cGPU SD URL (SDAPI or /v1/images/generations)"/>
-          <input class="xeno-input" id="inCgpuKey" type="password" placeholder="cGPU API Key (blank = auto gcloud auth token)"/>
+          <div class="btn-row">
+            <input class="xeno-input" id="inGcloudProj" style="flex:1" placeholder="GCP Project ID (Vertex AI + Imagen 3)"/>
+            <input class="xeno-input" id="inGcloudRegion" style="width:92px" placeholder="us-central1"/>
+          </div>
+          <input class="xeno-input" id="inGcloudLlm" placeholder="Custom Cloud Run L4 / cGPU LLM URL (optional)"/>
+          <input class="xeno-input" id="inGcloudModel" placeholder="Cloud Model ID (e.g. google/gemini-2.0-flash-001)"/>
+          <input class="xeno-input" id="inGcloudSd" placeholder="Custom Cloud Run / cGPU SD URL (optional)"/>
+          <input class="xeno-input" id="inRunpodEp" placeholder="RunPod Serverless Endpoint ID (uses RUNPOD_API_KEY)"/>
+          <input class="xeno-input" id="inCgpuKey" type="password" placeholder="Custom cGPU Key (blank = gcloud/env key)"/>
           <div class="btn-row">
             <button class="mini-btn green" onclick="saveAccelConfig(true)">SAVE &amp; PROBE</button>
-            <button class="mini-btn" onclick="probeAccelOnly()">PROBE GCLOUD</button>
+            <button class="mini-btn" onclick="probeAccelOnly()">PROBE</button>
+            <button class="mini-btn pink" onclick="launchGcloudLogin()">LOGIN GCLOUD</button>
           </div>
-          <div class="mini-card" id="accelProbeOut">Ready to probe local + GCloud SDK + cGPU endpoints.</div>
+          <div class="mini-card" id="accelProbeOut">Ready to probe Local RF0, GCloud Vertex AI, Cloud Run L4, RunPod, &amp; OpenRouter cGPU.</div>
         </div>
 
         <!-- Real Wired Hyper-Sliders -->
@@ -1702,21 +1708,40 @@ function prefillCmd(prefix) {
 
 function applyAccelToUI(cfg) {
   const mode = cfg.accel_mode || 'auto_fallback';
-  const mapLbl = { auto_fallback: 'AUTO FALLBACK', gcloud_cgpu_first: 'GCLOUD/cGPU 1ST', local_only: 'LOCAL ONLY' };
+  const prov = cfg.active_cloud_llm_provider || 'none';
+  const mapLbl = {
+    auto_fallback: `AUTO -> ${prov.toUpperCase()}`,
+    gcloud_cgpu_first: `${prov.toUpperCase()} 1ST`,
+    local_only: 'LOCAL ONLY',
+  };
   const ha = document.getElementById('headAccel');
   if (ha) ha.textContent = mapLbl[mode] || mode;
   const s1 = document.getElementById('accelModeSelect');
   const s2 = document.getElementById('basicAccelSelect');
   if (s1) s1.value = mode;
   if (s2) s2.value = mode;
+  if (document.getElementById('inGcloudProj')) document.getElementById('inGcloudProj').value = cfg.gcloud_project || cfg.gcloud_detected_project || '';
+  if (document.getElementById('inGcloudRegion')) document.getElementById('inGcloudRegion').value = cfg.gcloud_region || 'us-central1';
   if (document.getElementById('inGcloudLlm')) document.getElementById('inGcloudLlm').value = cfg.gcloud_llm_url || '';
   if (document.getElementById('inGcloudModel')) document.getElementById('inGcloudModel').value = cfg.gcloud_llm_model || '';
   if (document.getElementById('inGcloudSd')) document.getElementById('inGcloudSd').value = cfg.gcloud_sd_url || '';
+  if (document.getElementById('inRunpodEp')) document.getElementById('inRunpodEp').value = cfg.runpod_endpoint_id || '';
   if (document.getElementById('inCgpuKey')) document.getElementById('inCgpuKey').value = cfg.cgpu_api_key || '';
   const gb = document.getElementById('gcloudBadge');
   if (gb) {
-    gb.textContent = cfg.gcloud_cli_found ? 'GCLOUD SDK OK' : 'cGPU HTTP READY';
-    gb.style.color = cfg.gcloud_cli_found ? 'var(--biolum-emerald)' : 'var(--amber-flux)';
+    if (cfg.gcloud_vertex_ready) {
+      gb.textContent = 'VERTEX AI LIVE';
+      gb.style.color = 'var(--biolum-emerald)';
+    } else if (prov !== 'none') {
+      gb.textContent = `${prov.toUpperCase()} LIVE`;
+      gb.style.color = 'var(--neon-cyan)';
+    } else if (cfg.gcloud_cli_found) {
+      gb.textContent = 'GCLOUD: LOGIN REQ';
+      gb.style.color = 'var(--amber-flux)';
+    } else {
+      gb.textContent = 'UNCONFIGURED';
+      gb.style.color = 'var(--plasma-pink)';
+    }
   }
 }
 
@@ -1732,9 +1757,12 @@ async function quickSwitchAccel(mode) {
 async function saveAccelConfig(alsoProbe = false) {
   const payload = {
     accel_mode: document.getElementById('accelModeSelect').value,
+    gcloud_project: document.getElementById('inGcloudProj').value.trim(),
+    gcloud_region: document.getElementById('inGcloudRegion').value.trim() || 'us-central1',
     gcloud_llm_url: document.getElementById('inGcloudLlm').value.trim(),
     gcloud_llm_model: document.getElementById('inGcloudModel').value.trim(),
     gcloud_sd_url: document.getElementById('inGcloudSd').value.trim(),
+    runpod_endpoint_id: document.getElementById('inRunpodEp').value.trim(),
     cgpu_api_key: document.getElementById('inCgpuKey').value.trim(),
   };
   const res = await fetch('/api/accel/config', {
@@ -1746,18 +1774,30 @@ async function saveAccelConfig(alsoProbe = false) {
   if (alsoProbe) await probeAccelOnly();
 }
 
+async function launchGcloudLogin() {
+  const out = document.getElementById('accelProbeOut');
+  out.textContent = 'Opening official Google Cloud SDK login terminal...';
+  const res = await fetch('/api/accel/gcloud-login', { method: 'POST' });
+  const d = await res.json();
+  out.innerHTML = d.ok ? `<b>OK:</b> ${d.message}` : `<b>Error:</b> ${d.error}`;
+}
+
 async function probeAccelOnly() {
   const out = document.getElementById('accelProbeOut');
-  out.textContent = 'Probing Local RF0, Vulkan SD, GCloud SDK, cGPU, and :8765...';
+  out.textContent = 'Probing Local RF0, Vulkan SD, GCloud Vertex AI, RunPod, OpenRouter cGPU...';
   const res = await fetch('/api/accel/probe');
   const p = await res.json();
+  const gc = p.gcloud_cli || {};
+  const gcTxt = gc.vertex_ready
+    ? `VERTEX READY (${gc.project} / ${gc.region})`
+    : (gc.installed ? (gc.auth_ready ? `Signed in (${gc.account}) — set Project ID` : 'Installed — click LOGIN GCLOUD') : 'Not installed');
   out.innerHTML =
     `<b>Mode:</b> ${p.accel_mode}<br>` +
-    `<b>Local RF0/SD:</b> ${p.local_llama_rf.online ? 'ON' : 'OFF'} / ${p.local_vulkan_sd.online ? 'ON' : 'OFF'}<br>` +
-    `<b>gcloud CLI:</b> ${p.gcloud_cli.installed ? (p.gcloud_cli.project || 'Installed (no active project)') : 'Not found'}<br>` +
-    `<b>GCloud LLM:</b> ${p.gcloud_llm.online ? 'ONLINE (' + p.gcloud_llm.latency_ms + 'ms)' : p.gcloud_llm.detail}<br>` +
-    `<b>GCloud SD:</b> ${p.gcloud_sd.online ? 'ONLINE (' + p.gcloud_sd.latency_ms + 'ms)' : p.gcloud_sd.detail}<br>` +
-    `<b>GGUF :8765:</b> ${p.local_gguf_8765.online ? 'ONLINE' : 'Offline'}`;
+    `<b>Local RF0 / SD:</b> ${p.local_llama_rf.online ? 'ON' : 'OFF'} / ${p.local_vulkan_sd.online ? 'ON' : 'OFF'}<br>` +
+    `<b>GCloud SDK:</b> ${gcTxt}<br>` +
+    `<b>Active Cloud LLM:</b> ${p.active_cloud_llm.provider} (${p.active_cloud_llm.online ? 'ONLINE ' + (p.active_cloud_llm.latency_ms ? p.active_cloud_llm.latency_ms + 'ms' : '') : p.active_cloud_llm.detail})<br>` +
+    `<b>Active Cloud SD:</b> ${p.active_cloud_sd.provider} (${p.active_cloud_sd.online ? 'ONLINE' : p.active_cloud_sd.detail})<br>` +
+    `<b>Env Keys:</b> RunPod=${p.env_keys.RUNPOD_API_KEY ? 'SET' : 'no'} | OpenRouter=${p.env_keys.OPENROUTER_API_KEY ? 'SET' : 'no'} | Gemini=${p.env_keys.GEMINI_API_KEY ? 'SET' : 'no'}`;
 }
 
 async function refreshMemoryUI() {
