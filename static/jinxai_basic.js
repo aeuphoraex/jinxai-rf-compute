@@ -8,6 +8,7 @@
   var intent = 'chat';
   var subOption = {
     chat: 'auto',
+    image: 'standard',
     video: 'zoom_pan',
     audio: 'speech',
     code: 'generate',
@@ -38,6 +39,10 @@
       { id: 'deep',      label: 'Deep Web Research',              pro: true, feature: 'pro_deep_web' },
       { id: 'model_2b',  label: '\u26A1 2B Fast (52 tok/s)',      pro: false, modelId: 'jinxai-omnirf-2b' },
       { id: 'model_8b',  label: '\uD83E\uDDE0 8B Smart (OmniRF)', pro: false, modelId: 'jinxai-omnirf-8b' }
+    ],
+    image: [
+      { id: 'standard',  label: 'Fast 1-Step Turbo',               pro: false },
+      { id: 'micro_16k', label: '\uD83D\uDD2C 16K VLM 2x Micro-Detail', pro: false }
     ],
     video: [
       { id: 'zoom_pan',   label: 'Zoom & Pan (10fps)', pro: false },
@@ -360,7 +365,29 @@
         if (intent === 'superagent') { inp.value = ''; return window.runSuperAgent(txt); }
         if (intent === 'biobrain') { inp.value = ''; return window.runBioBrain(txt); }
         if (intent === 'audio') { inp.value = ''; return window.runAudio(txt); }
-        if (intent === 'image') { inp.value = ''; return window.runImagine(txt); }
+        if (intent === 'image') {
+          inp.value = '';
+          if (subOption.image === 'micro_16k') {
+            appendPacket('HUMAN OPERATOR', '/te-16k-micro ' + txt, 'user-origin');
+            var tb = appendPacket('JINXAI TE-v2-16K VLM MICRO-DETAILER', 'Running iterative 2x object-anchored micro-detailing passes (16K encoder)\u2026', 'xeno-origin');
+            try {
+              var tr = await fetch('/api/te/detail', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt: txt, passes: 3, use_vlm: true })
+              });
+              var td = await tr.json();
+              if (!tr.ok) throw new Error(td.error || 'TE-16K error');
+              tb.content.textContent = td.detail_multiplier_final + ' micro-detail across [' +
+                (td.anchored_objects || []).join(', ') + '] \u00B7 ' + td.base_tokens + ' \u2192 ' +
+                td.final_tokens + ' / 16,384 tokens (' + td.chunks_encoded + ' chunks) \u00B7 rendering image\u2026';
+              return window.runImagine(td.detailed_prompt);
+            } catch (err) {
+              tb.content.textContent = '[TE-16K error: ' + err.message + ']';
+              return;
+            }
+          }
+          return window.runImagine(txt);
+        }
         if (intent === 'video') { inp.value = ''; return window.runVideo(txt); }
         if (intent === 'engineer') {
           inp.value = '';

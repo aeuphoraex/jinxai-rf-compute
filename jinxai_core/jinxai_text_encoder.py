@@ -224,3 +224,75 @@ def rf_state_to_tensor(rf_state: Optional[Dict], device: str = "cpu") -> Optiona
     pert = float(rf_state.get("perturbation_l2_db", 0.0)) / 20.0
     vec = flat + [ent, gain, pert]
     return torch.tensor([vec], dtype=torch.float32, device=device)
+
+
+class JINXAITextEncoderV2_16K(JINXAITextEncoderV1):
+    """
+    JINXAI-TE-v2-16K: Hierarchical 16,384-Token Cross-Modal Text Encoder
+    with Residual Iterative Micro-Detail Embedding Fusion.
+      - Accepts arbitrary sequences up to T <= 16,384 tokens by slicing into
+        overlapping windows (`chunk_size=256`, `stride=224`), adding learned
+        chunk-position embeddings, running Perceiver cross-attention per window,
+        and fusing all chunk latents via salience-weighted global Perceiver pass.
+      - `fuse_micro_detail_pass(prev_seq, new_seq, pass_idx)`: norm-bounded
+        residual update so each VLM 2x micro-detail pass refines existing
+        objects without overwriting macro layout.
+    """
+
+    def __init__(self, *args, max_chunks: int = 74, chunk_size: int = 256, chunk_stride: int = 224, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.max_tokens = 16384
+        self.max_chunks = max_chunks
+        self.chunk_size = chunk_size
+        self.chunk_stride = chunk_stride
+        self.chunk_pos_emb = nn.Parameter(torch.randn(1, max_chunks, 1, self.d_out) * 0.015)
+        self.micro_gate = nn.Parameter(torch.tensor(0.35))
+
+    def forward_16k(
+        self,
+        h_mid: torch.Tensor,
+        h_top: torch.Tensor,
+        attn_mask: Optional[torch.Tensor] = None,
+        rf_vec: Optional[torch.Tensor] = None,
+        rf_strength: float = 1.0,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        B, T, _ = h_top.shape
+        if T <= self.chunk_size:
+            return self.forward(h_mid, h_top, attn_mask=attn_mask, rf_vec=rf_vec, rf_strength=rf_strength)
+        T = min(T, self.max_tokens)
+        chunk_seqs = []
+        chunk_pools = []
+        pos = 0
+        c_idx = 0
+        while pos < T and c_idx < self.max_chunks:
+            end = min(T, pos + self.chunk_size)
+            m_sl = attn_mask[:, pos:end] if attn_mask is not None else None
+            seq_c, pool_c = self.forward(
+                h_mid[:, pos:end, :],
+                h_top[:, pos:end, :],
+                attn_mask=m_sl,
+                rf_vec=rf_vec if c_idx == 0 else None,
+                rf_strength=rf_strength,
+            )
+            chunk_seqs.append(seq_c + self.chunk_pos_emb[:, c_idx, :, :])
+            chunk_pools.append(pool_c)
+            if end >= T:
+                break
+            pos += self.chunk_stride
+            c_idx += 1
+        stacked_seq = torch.stack(chunk_seqs, dim=1)     # [B, C, 77, D]
+        stacked_pool = torch.stack(chunk_pools, dim=1)   # [B, C, D]
+        # Salience-weighted hierarchical fusion preserving both macro & micro chunks
+        weights = torch.softmax(stacked_pool.norm(dim=-1), dim=-1)
+        fused_seq = (stacked_seq * weights[:, :, None, None]).sum(dim=1)
+        fused_pool = (stacked_pool * weights[:, :, None]).sum(dim=1)
+        return fused_seq, fused_pool
+
+    def fuse_micro_detail_pass(
+        self,
+        prev_seq: torch.Tensor,
+        micro_seq: torch.Tensor,
+        pass_idx: int = 1,
+    ) -> torch.Tensor:
+        alpha = torch.sigmoid(self.micro_gate) / math.sqrt(max(1, pass_idx))
+        return F.normalize(prev_seq + alpha * (micro_seq - prev_seq), dim=-1) * prev_seq.norm(dim=-1, keepdim=True).clamp(min=1e-4)

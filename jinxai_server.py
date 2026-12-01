@@ -2267,6 +2267,55 @@ def api_swap_config():
     ))
 
 
+@app.route("/api/te/status", methods=["GET"])
+def api_te_status():
+    from jinxai_core import vlm_micro_detailer
+    prop_dir = os.path.join(data_dir(), "proprietary_models")
+    te_file = os.path.join(prop_dir, "JINXAI-RF-AI-Compute-System-TE-v1.safetensors")
+    return jsonify({
+        "ok": True,
+        "encoder": "JINXAI RF-AI COMPUTE SYSTEM · TE-v2-16K Hierarchical Perceiver",
+        "max_tokens": vlm_micro_detailer.MAX_TE_TOKENS,
+        "chunk_size": vlm_micro_detailer.CHUNK_SIZE,
+        "chunk_stride": vlm_micro_detailer.CHUNK_STRIDE,
+        "weights_present": os.path.exists(te_file),
+        "weights_mb": round(os.path.getsize(te_file) / (1024 * 1024), 2) if os.path.exists(te_file) else 0.0,
+        "vlm_micro_detailing": True,
+    })
+
+
+@app.route("/api/te/detail", methods=["POST"])
+def api_te_detail():
+    from jinxai_core import vlm_micro_detailer
+    d = request.get_json(force=True, silent=True) or {}
+    prompt = str(d.get("prompt") or "").strip()
+    passes = int(d.get("passes", 3))
+    use_vlm = bool(d.get("use_vlm", True))
+    img_url = d.get("image_data_url") or None
+
+    def _vlm_call(vlm_prompt: str, img: Optional[str]) -> str:
+        daemon.ensure_started()
+        toks = []
+        for ev in daemon.stream_chat(
+            [{"role": "user", "content": vlm_prompt}],
+            image_data_urls=[img] if img else [],
+            n_predict=140,
+            temp=0.45,
+            rf_alpha=0.01,
+        ):
+            if ev.get("type") == "token":
+                toks.append(ev.get("text", ""))
+        return "".join(toks).strip()
+
+    res = vlm_micro_detailer.run_iterative_16k_micro_detailing(
+        prompt=prompt,
+        passes=passes,
+        image_data_url=img_url,
+        vlm_fn=_vlm_call if use_vlm else None,
+    )
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
 @app.route("/api/proprietary/status", methods=["GET"])
 def api_proprietary_status():
     """
