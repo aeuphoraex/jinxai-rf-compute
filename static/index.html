@@ -1094,7 +1094,7 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
             <span class="param-val" id="sdBadge" style="color:var(--biolum-emerald)">ONLINE</span>
           </div>
           <select class="xeno-select" id="advPresetSelect" onchange="applySdPreset(this.value)"></select>
-          <select class="xeno-select" id="sdProfileSelect"></select>
+          <select class="xeno-select" id="sdProfileSelect" onchange="onSdProfileChange(this.value)"></select>
           <div class="param-label-row" style="margin-top:4px">
             <span>SD STEPS / RF CFG COUPLE</span>
             <span class="param-val" id="valSdMeta">1s &middot; 0.00</span>
@@ -1133,6 +1133,7 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
 const history = [];
 const pendingImages = [];
 let sdPresetsList = [];
+let sdProfilesList = [];
 let activePresetId = 'turbo-fast';
 let lastRF = null;
 let visionOnline = false;
@@ -1352,6 +1353,14 @@ function applySdPreset(presetId) {
   syncSliders();
 }
 
+function onSdProfileChange(profileId) {
+  const prof = sdProfilesList.find(p => p.id === profileId);
+  if (!prof) return;
+  document.getElementById('slSdSteps').value = prof.default_steps || 1;
+  document.getElementById('slSdCfgC').value = (prof.default_cfg && prof.default_cfg <= 1.05) ? 0.0 : 0.15;
+  syncSliders();
+}
+
 async function loadInfo() {
   const res = await fetch('/api/info');
   const data = await res.json();
@@ -1359,8 +1368,9 @@ async function loadInfo() {
   sel.innerHTML = (data.available_profiles || []).map(p => `<option value="${p.id}">${p.name}</option>`).join('');
   if (data.active_profile) sel.value = data.active_profile.id;
 
+  sdProfilesList = data.sd_profiles || [];
   const sdSel = document.getElementById('sdProfileSelect');
-  sdSel.innerHTML = (data.sd_profiles || []).map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+  sdSel.innerHTML = sdProfilesList.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
 
   sdPresetsList = data.sd_presets || [];
   const opts = sdPresetsList.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
@@ -1516,8 +1526,13 @@ async function runImagine(promptText) {
   document.getElementById('streamState').textContent = 'VULKAN SD RENDER...';
 
   appendPacket('HUMAN OPERATOR', `/imagine ${promptText}`, 'user-origin');
-  const bot = appendPacket('VULKAN SD × RT5370', 'Synthesizing image on GTX 1050 Ti Vulkan0 seeded by live RT5370 RF entropy...', 'xeno-origin');
+  const bot = appendPacket('VULKAN SD × RT5370', 'Synthesizing image on GTX 1050 Ti Vulkan0 seeded by live RT5370 RF entropy... (0.0s)', 'xeno-origin');
   bot.content.classList.add('cursor');
+  const tStart = performance.now();
+  const tickTimer = setInterval(() => {
+    const sec = ((performance.now() - tStart) / 1000).toFixed(1);
+    bot.content.textContent = `Synthesizing image on GTX 1050 Ti Vulkan0 seeded by live RT5370 RF entropy... (${sec}s)`;
+  }, 500);
 
   try {
     const res = await fetch('/api/imagine', {
@@ -1535,6 +1550,7 @@ async function runImagine(promptText) {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Stable Diffusion failed');
+    clearInterval(tickTimer);
 
     bot.content.textContent = '';
     const imgBox = document.createElement('div');
@@ -1566,10 +1582,11 @@ async function runImagine(promptText) {
     acts.appendChild(dl);
     bot.packet.appendChild(acts);
 
+    const modeBadge = data.execution_mode === 'warm-sd-server' ? 'WARM VULKAN0' : 'VULKAN0 CLI';
     const tele = document.createElement('div');
     tele.className = 'subharmonic-telemetry';
     tele.innerHTML =
-      `<span>SD: <b>${data.width}&times;${data.height} (${data.steps}s · ${(data.elapsed_ms/1000).toFixed(1)}s)</b></span>` +
+      `<span>SD: <b>${data.width}&times;${data.height} (${data.steps}s · ${(data.elapsed_ms/1000).toFixed(1)}s · ${modeBadge})</b></span>` +
       `<span>RF SEED: <b>${data.seed}</b></span>` +
       `<span>CFG: <b>${data.base_cfg}&rarr;${data.effective_cfg}</b></span>` +
       `<span>RT5370: <b>#${data.rf_sweep_seq} (${Number(data.rf_peak_dbm).toFixed(1)} dBm)</b></span>`;
@@ -1577,8 +1594,10 @@ async function runImagine(promptText) {
     const logs = document.getElementById('terminalLogs');
     logs.scrollTop = logs.scrollHeight;
   } catch (err) {
+    clearInterval(tickTimer);
     bot.content.textContent = `[SD Error: ${err.message}]`;
   } finally {
+    clearInterval(tickTimer);
     bot.content.classList.remove('cursor');
     busy = false;
     document.getElementById('sendBtn').disabled = false;

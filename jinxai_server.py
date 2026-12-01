@@ -24,7 +24,13 @@ from typing import Dict, Generator, List, Optional
 
 from flask import Flask, Response, jsonify, request, send_from_directory, stream_with_context
 
-from sd_rf_pipeline import available_sd_presets, available_sd_profiles, generate_rf_image, sd_backend_ready
+from sd_rf_pipeline import (
+    available_sd_presets,
+    available_sd_profiles,
+    generate_rf_image,
+    sd_backend_ready,
+    sd_warm_server_status,
+)
 
 try:
     from PIL import Image  # optional, used for WebP/RGBA -> clean RGB PNG conversion
@@ -361,10 +367,11 @@ def api_info():
     avail = [p for p in MODEL_PROFILES if os.path.exists(p["model"])]
     return jsonify({
         "brand": "JINXAI RF COMPUTE",
-        "version": "1.2.0",
+        "version": "1.2.1",
         "active_profile": daemon.profile,
         "vision_ready": daemon._vision_ready,
         "sd_ready": sd_backend_ready(),
+        "sd_warm": sd_warm_server_status(),
         "sd_profiles": available_sd_profiles(),
         "sd_presets": available_sd_presets(),
         "available_profiles": avail,
@@ -381,28 +388,42 @@ def api_imagine():
     if not prompt:
         return jsonify({"error": "prompt is required"}), 400
     try:
-        # Resolve preset defaults first, then allow explicit overrides
+        # Resolve preset defaults first, then allow explicit overrides.
+        # If the user manually selected a different checkpoint than the preset's checkpoint,
+        # let the checkpoint's own default CFG/steps apply instead of leaking Turbo cfg=1.0!
         preset_id = str(data.get("preset_id", "")).strip()
         preset = next((p for p in available_sd_presets() if p["id"] == preset_id), None) or (
             available_sd_presets()[0] if available_sd_presets() else {}
+        )
+        req_profile_id = str(data.get("profile_id") or preset.get("profile_id", "sd15-turbo-1step"))
+        same_profile = (req_profile_id == preset.get("profile_id"))
+        steps_val = (
+            int(data["steps"])
+            if data.get("steps") is not None
+            else (preset.get("steps") if same_profile else None)
+        )
+        cfg_val = (
+            float(data["cfg_scale"])
+            if data.get("cfg_scale") is not None
+            else (preset.get("cfg_scale") if same_profile else None)
         )
         rf_state = daemon.get_rf_state()
         res = generate_rf_image(
             prompt=prompt,
             rf_state=rf_state,
-            profile_id=str(data.get("profile_id") or preset.get("profile_id", "sd15-turbo-1step")),
+            profile_id=req_profile_id,
             negative_prompt=str(data.get("negative_prompt", "blurry, distorted, lowres, watermark")),
             width=int(data.get("width") or preset.get("width", 512)),
             height=int(data.get("height") or preset.get("height", 512)),
-            steps=int(data["steps"]) if data.get("steps") is not None else preset.get("steps"),
-            cfg_scale=float(data["cfg_scale"]) if data.get("cfg_scale") is not None else preset.get("cfg_scale"),
-            rf_cfg_couple=float(data.get("rf_cfg_couple", preset.get("rf_cfg_couple", 0.15))),
+            steps=steps_val,
+            cfg_scale=cfg_val,
+            rf_cfg_couple=float(data.get("rf_cfg_couple", preset.get("rf_cfg_couple", 0.0))),
             use_rf_seed=bool(data.get("use_rf_seed", preset.get("use_rf_seed", True))),
             manual_seed=int(data["manual_seed"]) if data.get("manual_seed") is not None else None,
             use_rf_wave_init=bool(data.get("use_rf_wave_init", preset.get("use_rf_wave_init", False))),
             rf_wave_strength=float(data.get("rf_wave_strength", preset.get("rf_wave_strength", 0.80))),
         )
-        res["preset_id"] = preset.get("id", "custom")
+        res["preset_id"] = preset.get("id", "custom") if same_profile else "custom"
         return jsonify(res)
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500

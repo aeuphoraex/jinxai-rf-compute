@@ -1,12 +1,13 @@
 """
 sd_rf_pipeline.py — Stable Diffusion × TP-Link RT5370 RF Physics Pipeline for JINXAI RF COMPUTE.
 
-Couples live RT5370 2.4 GHz RF measurements from ggml-rf into native stable-diffusion.cpp (sd-cli.exe,
-Vulkan GTX 1050 Ti accelerated):
+Couples live RT5370 2.4 GHz RF measurements from ggml-rf into native stable-diffusion.cpp
+(persistent warm Vulkan sd-server.exe with automatic sd-cli.exe fallback, GTX 1050 Ti accelerated):
   1. True Physical RF Noise Seeding: seeds diffusion latent z_T from live hardware-whitened
      RT5370 multipath + AP TSF timing jitter (entropy_hex).
   2. Analog Log-RSSI & Perturbation CFG Coupling: modulates CFG scale smoothly using live
-     3D room perturbation ||Delta_H||_2 and analog log-RSSI gain.
+     3D room perturbation ||Delta_H||_2 and analog log-RSSI gain (strictly clamped to 1.0 on
+     distilled Turbo 1-step checkpoints so unconditional CFG never doubles UNet runtime).
   3. RF Wave-Field Init-Image Mode (img2img): synthesizes a real 2D electromagnetic wave
      superposition canvas I(x, y) = |sum_m a_m * exp(i (k_m · r + phi_m))|^2 directly from
      the live RT5370 emitters (frequencies, wavelengths, H_band) and feeds it into Stable Diffusion
@@ -15,14 +16,19 @@ Vulkan GTX 1050 Ti accelerated):
 
 from __future__ import annotations
 
+import atexit
 import base64
+import json
 import math
 import os
 import subprocess
 import tempfile
+import threading
 import time
+import urllib.error
+import urllib.request
 import uuid
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 import numpy as np
 
@@ -35,9 +41,18 @@ SD_CLI_EXE = os.environ.get(
     "JINXAI_SD_CLI_EXE",
     r"D:\llama.cpp\stable-diffusion.cpp\build-vk-ninja\bin\sd-cli.exe",
 )
+SD_SERVER_EXE = os.environ.get(
+    "JINXAI_SD_SERVER_EXE",
+    r"D:\llama.cpp\stable-diffusion.cpp\build-vk-ninja\bin\sd-server.exe",
+)
+SD_SERVER_HOST = os.environ.get("JINXAI_SD_SERVER_HOST", "127.0.0.1")
+SD_SERVER_PORT = int(os.environ.get("JINXAI_SD_SERVER_PORT", "8913"))
+SD_USE_WARM_SERVER = os.environ.get("JINXAI_SD_USE_WARM_SERVER", "1").strip() not in ("0", "false", "False")
 
 SD_OUTPUT_DIR = os.path.join(tempfile.gettempdir(), "jinxai_rf_compute_sd")
 os.makedirs(SD_OUTPUT_DIR, exist_ok=True)
+
+_SD_EXEC_LOCK = threading.Lock()
 
 SD_PROFILES = [
     {
@@ -61,9 +76,9 @@ SD_PROFILES = [
     },
     {
         "id": "sd15-base",
-        "name": "SD 1.5 Pruned FP16 (Quality 16-Step, Vulkan)",
+        "name": "SD 1.5 Pruned FP16 (Quality 12-Step, Vulkan)",
         "model": r"F:\COMFYUI\models\checkpoints\v1-5-pruned-emaonly-fp16.safetensors",
-        "default_steps": 16,
+        "default_steps": 12,
         "default_cfg": 7.0,
         "sampling_method": "euler_a",
     },
@@ -124,11 +139,11 @@ SD_PRESETS = [
     },
     {
         "id": "high-detail",
-        "label": "High Detail (16-Step 512)",
+        "label": "High Detail (12-Step 512)",
         "profile_id": "sd15-base",
         "width": 512,
         "height": 512,
-        "steps": 16,
+        "steps": 12,
         "cfg_scale": 7.0,
         "rf_cfg_couple": 0.15,
         "use_rf_seed": True,
@@ -136,6 +151,170 @@ SD_PRESETS = [
         "rf_wave_strength": 0.80,
     },
 ]
+
+
+class WarmSDServerManager:
+    """
+    Keeps one native Vulkan sd-server.exe resident in VRAM for the active checkpoint so repeated
+    generations skip the ~48-second cold HDD checkpoint load completely.
+    Automatically restarts cleanly when switching checkpoints or VAE tiling mode.
+    """
+
+    def __init__(self, host: str = SD_SERVER_HOST, port: int = SD_SERVER_PORT) -> None:
+        self.host = host
+        self.port = port
+        self.base_url = f"http://{host}:{port}"
+        self._proc: Optional[subprocess.Popen] = None
+        self._loaded_model: Optional[str] = None
+        self._vae_tiling: bool = False
+
+    def is_available(self) -> bool:
+        return SD_USE_WARM_SERVER and os.path.exists(SD_SERVER_EXE)
+
+    def is_running(self) -> bool:
+        return self._proc is not None and self._proc.poll() is None
+
+    def status(self) -> Dict:
+        return {
+            "binary_present": os.path.exists(SD_SERVER_EXE),
+            "enabled": SD_USE_WARM_SERVER,
+            "running": self.is_running(),
+            "loaded_model": os.path.basename(self._loaded_model) if self._loaded_model else None,
+            "url": self.base_url,
+        }
+
+    def stop(self) -> None:
+        if self._proc is not None:
+            try:
+                if self._proc.poll() is None:
+                    self._proc.terminate()
+                    try:
+                        self._proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        self._proc.kill()
+                        self._proc.wait(timeout=3)
+            except Exception:
+                pass
+            finally:
+                self._proc = None
+                self._loaded_model = None
+                self._vae_tiling = False
+
+    def _probe_ready(self, timeout: float = 1.5) -> bool:
+        try:
+            req = urllib.request.Request(f"{self.base_url}/", method="GET")
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.status == 200
+        except Exception:
+            return False
+
+    def ensure_loaded(self, model_path: str, vae_tiling: bool = False, startup_timeout: float = 140.0) -> bool:
+        if not self.is_available():
+            return False
+
+        if (
+            self.is_running()
+            and self._loaded_model == model_path
+            and self._vae_tiling == vae_tiling
+            and self._probe_ready(timeout=2.0)
+        ):
+            return True
+
+        # Cleanly release VRAM from previous checkpoint before starting the new one
+        self.stop()
+
+        cmd = [
+            SD_SERVER_EXE,
+            "--listen-ip", self.host,
+            "--listen-port", str(self.port),
+            "-m", model_path,
+            "--backend", "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0",
+            "--params-backend", "diffusion=Vulkan0,te=cpu,vae=Vulkan0",
+        ]
+        if vae_tiling:
+            cmd.append("--vae-tiling")
+
+        creationflags = 0
+        if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW"):
+            creationflags = subprocess.CREATE_NO_WINDOW
+
+        self._proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=creationflags,
+        )
+        self._loaded_model = model_path
+        self._vae_tiling = vae_tiling
+
+        deadline = time.monotonic() + startup_timeout
+        while time.monotonic() < deadline:
+            if self._proc.poll() is not None:
+                self.stop()
+                return False
+            if self._probe_ready(timeout=1.5):
+                return True
+            time.sleep(0.5)
+
+        self.stop()
+        return False
+
+    def generate(
+        self,
+        prompt: str,
+        negative_prompt: str,
+        width: int,
+        height: int,
+        steps: int,
+        cfg_scale: float,
+        seed: int,
+        sampler_name: str,
+        init_b64_raw: Optional[str] = None,
+        denoising_strength: float = 0.80,
+        timeout_s: float = 300.0,
+    ) -> str:
+        is_img2img = bool(init_b64_raw)
+        endpoint = "/sdapi/v1/img2img" if is_img2img else "/sdapi/v1/txt2img"
+        payload: Dict = {
+            "prompt": prompt,
+            "negative_prompt": negative_prompt,
+            "width": width,
+            "height": height,
+            "steps": steps,
+            "cfg_scale": cfg_scale,
+            "seed": seed,
+            "sampler_name": sampler_name,
+            "batch_size": 1,
+        }
+        if is_img2img:
+            payload["init_images"] = [init_b64_raw]
+            payload["denoising_strength"] = denoising_strength
+
+        body = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            f"{self.base_url}{endpoint}",
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+        parsed = json.loads(raw)
+        images = parsed.get("images") or []
+        if not images:
+            raise RuntimeError(f"sd-server returned no images: {raw[:300]}")
+        b64_img = images[0]
+        if not b64_img.startswith("data:image/"):
+            b64_img = "data:image/png;base64," + b64_img
+        return b64_img
+
+
+_warm_sd = WarmSDServerManager()
+atexit.register(_warm_sd.stop)
+
+
+def sd_warm_server_status() -> Dict:
+    return _warm_sd.status()
 
 
 def available_sd_presets() -> List[Dict]:
@@ -148,7 +327,7 @@ def available_sd_profiles() -> List[Dict]:
 
 
 def sd_backend_ready() -> bool:
-    return os.path.exists(SD_CLI_EXE) and len(available_sd_profiles()) > 0
+    return (os.path.exists(SD_SERVER_EXE) or os.path.exists(SD_CLI_EXE)) and len(available_sd_profiles()) > 0
 
 
 def synthesize_rf_wave_field_png(rf_state: Dict, width: int, height: int, out_path: str) -> str:
@@ -173,7 +352,6 @@ def synthesize_rf_wave_field_png(rf_state: Dict, width: int, height: int, out_pa
             amp = 10.0 ** ((rssi + 80.0) / 20.0)
             lam_m = max(0.08, float(em.get("wavelength_cm", 12.3)) / 100.0)
             k = (2.0 * math.pi) / lam_m
-            # Deterministic spatial angle derived from BSSID + channel
             bssid = str(em.get("bssid", f"{idx}"))
             h_val = sum((i + 1) * ord(ch) for i, ch in enumerate(bssid))
             theta = (h_val % 360) * (math.pi / 180.0)
@@ -204,7 +382,6 @@ def synthesize_rf_wave_field_png(rf_state: Dict, width: int, height: int, out_pa
     if Image is not None:
         Image.fromarray(rgb, mode="RGB").save(out_path, format="PNG")
     else:
-        # Zero-dependency fallback PNG writer
         import struct
         import zlib
         rows = [b"\x00" + rgb[y].tobytes() for y in range(height)]
@@ -228,24 +405,25 @@ def generate_rf_image(
     height: int = 512,
     steps: Optional[int] = None,
     cfg_scale: Optional[float] = None,
-    rf_cfg_couple: float = 0.15,
+    rf_cfg_couple: float = 0.0,
     use_rf_seed: bool = True,
     manual_seed: Optional[int] = None,
     use_rf_wave_init: bool = False,
     rf_wave_strength: float = 0.80,
 ) -> Dict:
     """
-    Runs native stable-diffusion.cpp (sd-cli.exe on Vulkan GTX 1050 Ti) coupled with
-    live TP-Link RT5370 RF physics telemetry.
+    Runs native stable-diffusion.cpp on Vulkan GTX 1050 Ti (persistent warm sd-server.exe
+    with automatic sd-cli.exe fallback) coupled with live TP-Link RT5370 RF physics telemetry.
     """
-    if not os.path.exists(SD_CLI_EXE):
-        raise FileNotFoundError(f"sd-cli.exe not found at {SD_CLI_EXE}")
+    if not sd_backend_ready():
+        raise FileNotFoundError(
+            f"Neither sd-server.exe ({SD_SERVER_EXE}) nor sd-cli.exe ({SD_CLI_EXE}) was found, "
+            "or no SD checkpoints exist in F:\\COMFYUI\\models\\checkpoints."
+        )
 
     profiles = available_sd_profiles()
     profile = next((p for p in profiles if p["id"] == profile_id), None)
     if profile is None:
-        if not profiles:
-            raise FileNotFoundError("No Stable Diffusion checkpoints found in F:\\COMFYUI\\models\\checkpoints")
         profile = profiles[0]
 
     width = max(256, min(768, (int(width) // 64) * 64))
@@ -265,61 +443,120 @@ def generate_rf_image(
     final_seed = rf_seed_val if use_rf_seed else (int(manual_seed) if manual_seed is not None else 42)
 
     # 2. Live Analog Log-RSSI & Room Perturbation CFG Coupling
+    # CRITICAL GUARD: For CFG-free distilled checkpoints (base_cfg <= 1.05, e.g. SD 1.5 Turbo),
+    # keep eff_cfg strictly at 1.0 so unconditional CFG never activates and doubles UNet time!
     perturb_db = float(rf_state.get("perturbation_l2_db") or 0.0)
     log_gain = float(rf_state.get("analog_log_gain") or 1.0)
-    cfg_mod = 1.0 + float(rf_cfg_couple) * math.tanh(perturb_db / 10.0) + 0.05 * float(rf_cfg_couple) * (log_gain - 1.0)
-    eff_cfg = round(max(1.0, min(12.0, base_cfg * cfg_mod)), 3)
+    if base_cfg <= 1.05:
+        eff_cfg = 1.0
+    else:
+        cfg_mod = (
+            1.0
+            + float(rf_cfg_couple) * math.tanh(perturb_db / 10.0)
+            + 0.05 * float(rf_cfg_couple) * (log_gain - 1.0)
+        )
+        eff_cfg = round(max(1.1, min(12.0, base_cfg * cfg_mod)), 3)
+
+    # Step-aware dynamic timeout so 8-16 step non-distilled runs never fail at 180s
+    per_step_budget = 28 if eff_cfg > 1.05 else 16
+    dynamic_timeout = max(300, 120 + n_steps * per_step_budget)
+    needs_vae_tiling = (width > 512 or height > 512)
+    strength = max(0.35, min(0.95, float(rf_wave_strength)))
 
     run_id = uuid.uuid4().hex[:10]
-    out_png = os.path.join(SD_OUTPUT_DIR, f"jinxai_rf_sd_{run_id}.png")
     init_png = None
     init_b64 = None
-
-    cmd = [
-        SD_CLI_EXE,
-        "-m", profile["model"],
-        "--backend", "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0",
-        "--params-backend", "diffusion=Vulkan0,te=cpu,vae=Vulkan0",
-        "-p", prompt,
-        "-n", negative_prompt,
-        "-W", str(width),
-        "-H", str(height),
-        "--steps", str(n_steps),
-        "--cfg-scale", f"{eff_cfg:.3f}",
-        "--sampling-method", profile["sampling_method"],
-        "-s", str(final_seed),
-        "-o", out_png,
-    ]
-    if width > 512 or height > 512:
-        cmd.append("--vae-tiling")
+    init_b64_raw = None
 
     # 3. Optional RF Wave-Field Init-Image (turns live 2.4 GHz room interference into img2img seed canvas)
     if use_rf_wave_init:
         init_png = os.path.join(SD_OUTPUT_DIR, f"jinxai_rf_wave_{run_id}.png")
         synthesize_rf_wave_field_png(rf_state, width, height, init_png)
-        strength = max(0.35, min(0.95, float(rf_wave_strength)))
-        cmd += ["-i", init_png, "--strength", f"{strength:.2f}"]
         with open(init_png, "rb") as f:
-            init_b64 = "data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
+            init_b64_raw = base64.b64encode(f.read()).decode("ascii")
+        init_b64 = "data:image/png;base64," + init_b64_raw
 
-    t0 = time.perf_counter()
-    proc = subprocess.run(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=180,
-    )
-    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    execution_mode = "sd-cli"
+    img_b64: Optional[str] = None
+    out_png = os.path.join(SD_OUTPUT_DIR, f"jinxai_rf_sd_{run_id}.png")
 
-    if proc.returncode != 0 or not os.path.exists(out_png):
-        err = (proc.stderr or proc.stdout or "sd-cli failed")[-800:]
-        raise RuntimeError(f"sd-cli exited {proc.returncode}: {err}")
+    with _SD_EXEC_LOCK:
+        t0 = time.perf_counter()
 
-    with open(out_png, "rb") as f:
-        img_b64 = "data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
+        # Primary path: Warm persistent Vulkan sd-server.exe (0s checkpoint reload on repeat calls!)
+        if _warm_sd.is_available():
+            try:
+                if _warm_sd.ensure_loaded(profile["model"], vae_tiling=needs_vae_tiling):
+                    img_b64 = _warm_sd.generate(
+                        prompt=prompt,
+                        negative_prompt=negative_prompt,
+                        width=width,
+                        height=height,
+                        steps=n_steps,
+                        cfg_scale=eff_cfg,
+                        seed=final_seed,
+                        sampler_name=profile["sampling_method"],
+                        init_b64_raw=init_b64_raw,
+                        denoising_strength=strength,
+                        timeout_s=float(dynamic_timeout),
+                    )
+                    execution_mode = "warm-sd-server"
+            except Exception:
+                # Gracefully stop any stuck server before falling back to sd-cli
+                _warm_sd.stop()
+                img_b64 = None
+
+        # Fallback path: direct Vulkan sd-cli.exe subprocess with step-aware dynamic timeout
+        if img_b64 is None:
+            if not os.path.exists(SD_CLI_EXE):
+                raise FileNotFoundError(f"sd-cli.exe not found at {SD_CLI_EXE}")
+
+            cmd = [
+                SD_CLI_EXE,
+                "-m", profile["model"],
+                "--backend", "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0",
+                "--params-backend", "diffusion=Vulkan0,te=cpu,vae=Vulkan0",
+                "-p", prompt,
+                "-n", negative_prompt,
+                "-W", str(width),
+                "-H", str(height),
+                "--steps", str(n_steps),
+                "--cfg-scale", f"{eff_cfg:.3f}",
+                "--sampling-method", profile["sampling_method"],
+                "-s", str(final_seed),
+                "-o", out_png,
+            ]
+            if needs_vae_tiling:
+                cmd.append("--vae-tiling")
+            if init_png:
+                cmd += ["-i", init_png, "--strength", f"{strength:.2f}"]
+
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=dynamic_timeout,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise TimeoutError(
+                    f"Stable Diffusion timed out after {dynamic_timeout}s "
+                    f"({profile['id']}, {n_steps} steps, CFG {eff_cfg}). "
+                    "Tip: select 'Turbo 1-Step' or 'LCM Balanced (4-Step)' for ~12-40s renders on GTX 1050 Ti."
+                ) from exc
+
+            if proc.returncode != 0 or not os.path.exists(out_png):
+                err = (proc.stderr or proc.stdout or "sd-cli failed")[-800:]
+                raise RuntimeError(f"sd-cli exited {proc.returncode}: {err}")
+
+            with open(out_png, "rb") as f:
+                img_b64 = "data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
+            execution_mode = "sd-cli"
+
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
     # Clean up temp files after reading into memory
     for tmp in (out_png, init_png):
@@ -332,6 +569,7 @@ def generate_rf_image(
     return {
         "image_data_url": img_b64,
         "rf_wave_init_url": init_b64,
+        "execution_mode": execution_mode,
         "profile_id": profile["id"],
         "profile_name": profile["name"],
         "width": width,

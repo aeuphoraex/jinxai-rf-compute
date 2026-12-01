@@ -20,8 +20,8 @@ def main():
             time.sleep(1.0)
 
     assert info is not None, "JINXAI RF COMPUTE server not responding on 127.0.0.1:8912"
-    print("=== JINXAI RF COMPUTE v1.1.0 STATUS ===")
-    print(f"Version={info['version']} | Vision={info['vision_ready']} | SD={info['sd_ready']}")
+    print(f"=== JINXAI RF COMPUTE v{info['version']} STATUS ===")
+    print(f"Version={info['version']} | Vision={info['vision_ready']} | SD={info['sd_ready']} | WarmServer={info.get('sd_warm')}")
     print("SD Profiles:", [p["id"] for p in info.get("sd_profiles", [])])
     assert info["sd_ready"], "SD backend reported not ready!"
 
@@ -43,17 +43,19 @@ def main():
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=180) as r:
+    with urllib.request.urlopen(req, timeout=300) as r:
         sd_res = json.loads(r.read().decode("utf-8"))
 
     print("\n=== LIVE STABLE DIFFUSION x RT5370 RESULT ===")
     print(
-        f"Profile={sd_res['profile_id']} | {sd_res['width']}x{sd_res['height']} ({sd_res['steps']} steps) | "
+        f"Mode={sd_res.get('execution_mode')} | Profile={sd_res['profile_id']} | "
+        f"{sd_res['width']}x{sd_res['height']} ({sd_res['steps']} steps) | "
         f"elapsed={sd_res['elapsed_ms']} ms | RF Seed={sd_res['seed']} (0x{sd_res['rf_entropy_hex']}) | "
         f"CFG {sd_res['base_cfg']}->{sd_res['effective_cfg']} | "
         f"RT5370 sweep=#{sd_res['rf_sweep_seq']} ({sd_res['rf_peak_dbm']} dBm) | "
         f"wave_init={'YES' if sd_res['rf_wave_init_url'] else 'NO'}"
     )
+    assert sd_res["effective_cfg"] == 1.0, f"Turbo CFG guard failed: got {sd_res['effective_cfg']}"
     assert sd_res["image_data_url"].startswith("data:image/png;base64,")
 
     # 2. Closed-Loop: feed the generated SD image straight into Qwen2-VL Vision + RT5370 cb_eval!
