@@ -22,17 +22,20 @@ import threading
 import uuid
 from typing import Dict, Generator, List, Optional
 
-from flask import Flask, Response, jsonify, request, send_from_directory, stream_with_context
+from flask import Flask, Response, jsonify, request, send_file, send_from_directory, stream_with_context
 
 from sd_rf_pipeline import (
     available_sd_presets,
     available_sd_profiles,
     generate_rf_image,
+    list_available_sd_loras,
     sd_backend_ready,
     sd_warm_server_status,
+    stop_warm_sd_server,
 )
 from jinxai_core.cloud_accel import cloud_accel
 from jinxai_core.guardrails import evaluate_action, list_guardrail_rules
+from jinxai_core.lora_studio import lora_studio
 from jinxai_core.memory_os import memory_os
 from jinxai_core.omni_engine import (
     MCP_TOOL_CATALOG,
@@ -398,13 +401,15 @@ def api_info():
     avail = [p for p in MODEL_PROFILES if os.path.exists(p["model"])]
     return jsonify({
         "brand": "JINXAI RF COMPUTE",
-        "version": "2.1.0",
+        "version": "2.2.0",
         "active_profile": daemon.profile,
         "vision_ready": daemon._vision_ready,
         "sd_ready": sd_backend_ready(),
         "sd_warm": sd_warm_server_status(),
         "sd_profiles": available_sd_profiles(),
         "sd_presets": available_sd_presets(),
+        "sd_loras": list_available_sd_loras(),
+        "lora_libraries": lora_studio.list_libraries(),
         "available_profiles": avail,
         "pipeline_exe": PIPELINE_EXE,
         "rf": daemon.get_rf_state(),
@@ -456,6 +461,8 @@ def api_imagine():
             manual_seed=int(data["manual_seed"]) if data.get("manual_seed") is not None else None,
             use_rf_wave_init=bool(data.get("use_rf_wave_init", preset.get("use_rf_wave_init", False))),
             rf_wave_strength=float(data.get("rf_wave_strength", preset.get("rf_wave_strength", 0.80))),
+            loras=data.get("loras") if isinstance(data.get("loras"), list) else None,
+            rf_lora_mix=bool(data.get("rf_lora_mix", False)),
         )
         res["preset_id"] = preset.get("id", "custom") if same_profile else "custom"
         sid = str(data.get("session_id") or "main")
@@ -1139,10 +1146,233 @@ def openai_images_generations():
         return jsonify({"error": {"message": str(exc), "type": "server_error"}}), 500
 
 
+# =====================================================================
+# EMBEDDED LORA IMAGE LIBRARIES + AUTO-CAPTIONER + LORA TRAINER API
+# =====================================================================
+@app.route("/api/sd/loras", methods=["GET"])
+def api_sd_loras():
+    return jsonify({
+        "loras": list_available_sd_loras(),
+        "lora_dir": sd_warm_server_status().get("lora_dir", ""),
+    })
+
+
+@app.route("/api/lora/doctor", methods=["GET"])
+def api_lora_doctor():
+    return jsonify(lora_studio.trainer_doctor())
+
+
+@app.route("/api/lora/libraries", methods=["GET", "POST"])
+def api_lora_libraries():
+    if request.method == "GET":
+        return jsonify({"libraries": lora_studio.list_libraries()})
+    d = request.get_json(force=True, silent=True) or {}
+    name = str(d.get("name", "")).strip()
+    if not name:
+        return jsonify({"error": "Library name is required"}), 400
+    lib = lora_studio.create_library(
+        name=name,
+        trigger_word=str(d.get("trigger_word", "")),
+        base_model=str(d.get("base_model", "sd15")),
+        rank=int(d.get("rank", 8)),
+        steps=int(d.get("steps", 150)),
+        lr=float(d.get("lr", 1e-4)),
+        resolution=int(d.get("resolution", 384)),
+        description=str(d.get("description", "")),
+    )
+    return jsonify({"ok": True, "library": lib})
+
+
+@app.route("/api/lora/libraries/<lib_id>", methods=["GET", "PATCH"])
+def api_lora_library_detail(lib_id: str):
+    if request.method == "GET":
+        lib = lora_studio.get_library(lib_id)
+        if not lib:
+            return jsonify({"error": "Library not found"}), 404
+        return jsonify({"library": lib})
+    d = request.get_json(force=True, silent=True) or {}
+    lib = lora_studio.update_library(lib_id, d)
+    if not lib:
+        return jsonify({"error": "Library not found"}), 404
+    return jsonify({"ok": True, "library": lib})
+
+
+@app.route("/api/lora/libraries/<lib_id>/upload", methods=["POST"])
+def api_lora_library_upload(lib_id: str):
+    added: List[Dict] = []
+    errors: List[str] = []
+    rf_seq = int((daemon.get_rf_state() or {}).get("sweep_seq", 0))
+
+    if request.files:
+        for fobj in request.files.getlist("files"):
+            try:
+                raw = fobj.read()
+                if not raw:
+                    continue
+                res = lora_studio.add_image_bytes(
+                    lib_id,
+                    raw,
+                    filename=fobj.filename or "upload.png",
+                    caption=str(request.form.get("caption", "")),
+                    source="upload",
+                    rf_sweep=rf_seq,
+                )
+                added.append(res)
+            except Exception as exc:
+                errors.append(f"{fobj.filename}: {exc}")
+    else:
+        d = request.get_json(force=True, silent=True) or {}
+        items = d.get("images")
+        if not isinstance(items, list):
+            if d.get("data_url"):
+                items = [d]
+            else:
+                return jsonify({"error": "Provide multipart files or JSON {data_url} / {images: [...]}"}), 400
+        for item in items[:60]:
+            try:
+                durl = str(item.get("data_url", ""))
+                if not durl:
+                    continue
+                res = lora_studio.add_image_data_url(
+                    lib_id,
+                    durl,
+                    filename=str(item.get("filename", "image.png")),
+                    caption=str(item.get("caption", "")),
+                    source=str(item.get("source", "upload")),
+                    rf_sweep=int(item.get("rf_sweep", rf_seq)),
+                )
+                added.append(res)
+            except Exception as exc:
+                errors.append(str(exc))
+
+    return jsonify({"ok": True, "added": added, "count": len(added), "errors": errors})
+
+
+@app.route("/api/lora/libraries/<lib_id>/import-folder", methods=["POST"])
+def api_lora_library_import_folder(lib_id: str):
+    d = request.get_json(force=True, silent=True) or {}
+    folder = str(d.get("folder_path", "")).strip()
+    if not folder:
+        return jsonify({"error": "folder_path is required"}), 400
+    try:
+        res = lora_studio.import_local_folder(lib_id, folder, max_images=int(d.get("max_images", 120)))
+        return jsonify({"ok": True, **res})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/lora/images/<image_id>/raw", methods=["GET"])
+def api_lora_image_raw(image_id: str):
+    path = lora_studio.get_image_file_path(image_id)
+    if not path:
+        return jsonify({"error": "Image not found"}), 404
+    return send_file(path, mimetype="image/png")
+
+
+@app.route("/api/lora/images/<image_id>", methods=["PATCH"])
+def api_lora_image_caption(image_id: str):
+    d = request.get_json(force=True, silent=True) or {}
+    updated = lora_studio.update_image_caption(image_id, str(d.get("caption", "")))
+    if not updated:
+        return jsonify({"error": "Image not found"}), 404
+    return jsonify({"ok": True, "image": updated})
+
+
+@app.route("/api/lora/images/<image_id>/unlink", methods=["POST"])
+def api_lora_image_unlink(image_id: str):
+    ok = lora_studio.unlink_image_from_library(image_id)
+    return jsonify({"ok": ok})
+
+
+@app.route("/api/lora/libraries/<lib_id>/auto-caption", methods=["POST"])
+def api_lora_auto_caption(lib_id: str):
+    d = request.get_json(force=True, silent=True) or {}
+    overwrite = bool(d.get("overwrite", False))
+    if not daemon._vision_ready:
+        return jsonify({"error": "Local Qwen2-VL vision encoder (mmproj) is not loaded."}), 400
+
+    def _caption_with_qwen(data_url: str, trigger_word: str) -> str:
+        sys_p = (
+            "You are a Stable Diffusion LoRA dataset captioner. Output ONE concise comma-separated line "
+            "(20-40 words) describing subject, composition, camera angle, lighting, color palette, and texture. "
+            "No preamble, no quotes."
+        )
+        msgs = [{"role": "user", "content": f"Caption this training image for trigger '{trigger_word}'."}]
+        out_chunks: List[str] = []
+        for ev in daemon.stream_chat(
+            messages=msgs,
+            image_data_urls=[data_url],
+            n_predict=72,
+            temp=0.35,
+            rf_alpha=0.0,
+            rf_log_beta=0.0,
+            ent_couple=0.0,
+            pert_couple=0.0,
+            band_bias=0.0,
+            use_rf_rng=False,
+            inject_rf_context=False,
+            system_prompt=sys_p,
+        ):
+            if ev.get("type") == "token":
+                out_chunks.append(ev.get("text", ""))
+            elif ev.get("type") == "error":
+                raise RuntimeError(ev.get("message", "Qwen2-VL captioning failed"))
+        return "".join(out_chunks).strip()
+
+    try:
+        state = lora_studio.start_auto_caption(lib_id, _caption_with_qwen, overwrite=overwrite)
+        return jsonify({"ok": True, "caption_job": state})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/lora/libraries/<lib_id>/train", methods=["POST"])
+def api_lora_train(lib_id: str):
+    d = request.get_json(force=True, silent=True) or {}
+    backend = str(d.get("backend", "local_sd15_peft")).strip()
+    overrides = {k: d[k] for k in ("rank", "steps", "lr", "resolution", "device") if k in d and d[k] is not None}
+    try:
+        job = lora_studio.start_training_job(
+            library_id=lib_id,
+            backend=backend,
+            overrides=overrides,
+            before_local_gpu_hook=stop_warm_sd_server if backend == "local_sd15_peft" else None,
+        )
+        session_log.append_event(
+            "main",
+            "lora_train",
+            "assistant",
+            f"Started LoRA job {job.get('job_id')} on library '{lib_id}' ({backend})",
+            meta={"job_id": job.get("job_id"), "backend": backend},
+        )
+        return jsonify({"ok": True, "job": job})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/lora/libraries/<lib_id>/download-pack", methods=["GET"])
+def api_lora_download_pack(lib_id: str):
+    try:
+        pack = lora_studio.export_training_pack(lib_id)
+        return send_file(pack["zip_path"], as_attachment=True, download_name=pack["zip_name"])
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/lora/jobs", methods=["GET"])
+def api_lora_jobs():
+    return jsonify({"jobs": lora_studio.list_jobs(limit=20)})
+
+
+@app.route("/api/lora/jobs/<job_id>/cancel", methods=["POST"])
+def api_lora_job_cancel(job_id: str):
+    return jsonify({"ok": lora_studio.cancel_job(job_id)})
+
+
 def main():
     port = int(os.environ.get("JINXAI_RF_PORT", "8912"))
     print("=========================================================================")
-    print("  JINXAI RF COMPUTE v2.0.0 MONOLITH  —  Agent OS + VL + SD + GCloud/cGPU")
+    print("  JINXAI RF COMPUTE v2.2.0 MONOLITH  —  VL + SD + Embedded LoRA Studio")
     print(f"  WebUI   : http://127.0.0.1:{port}")
     print(f"  Engine  : {PIPELINE_EXE}")
     print(f"  Model   : {daemon.profile['model']}")

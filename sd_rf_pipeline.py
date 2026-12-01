@@ -21,6 +21,7 @@ import base64
 import json
 import math
 import os
+import re
 import subprocess
 import tempfile
 import threading
@@ -51,6 +52,16 @@ SD_USE_WARM_SERVER = os.environ.get("JINXAI_SD_USE_WARM_SERVER", "1").strip() no
 
 SD_OUTPUT_DIR = os.path.join(tempfile.gettempdir(), "jinxai_rf_compute_sd")
 os.makedirs(SD_OUTPUT_DIR, exist_ok=True)
+
+_DEFAULT_COMFY_LORA_DIR = r"F:\COMFYUI\models\loras"
+_LOCAL_LORA_FALLBACK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jinxai_data", "loras")
+SD_LORA_DIR = os.environ.get(
+    "JINXAI_SD_LORA_DIR",
+    _DEFAULT_COMFY_LORA_DIR if os.path.isdir(_DEFAULT_COMFY_LORA_DIR) else _LOCAL_LORA_FALLBACK,
+)
+os.makedirs(SD_LORA_DIR, exist_ok=True)
+
+_LORA_TAG_RE = re.compile(r"<lora:([^:>]+):([-+]?\d*\.?\d+)(?::(high))?>", re.IGNORECASE)
 
 _SD_EXEC_LOCK = threading.Lock()
 
@@ -228,6 +239,7 @@ class WarmSDServerManager:
             "--listen-ip", self.host,
             "--listen-port", str(self.port),
             "-m", model_path,
+            "--lora-model-dir", SD_LORA_DIR,
             "--backend", "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0",
             "--params-backend", "diffusion=Vulkan0,te=cpu,vae=Vulkan0",
         ]
@@ -271,6 +283,7 @@ class WarmSDServerManager:
         sampler_name: str,
         init_b64_raw: Optional[str] = None,
         denoising_strength: float = 0.80,
+        lora_entries: Optional[List[Dict]] = None,
         timeout_s: float = 300.0,
     ) -> str:
         is_img2img = bool(init_b64_raw)
@@ -286,6 +299,8 @@ class WarmSDServerManager:
             "sampler_name": sampler_name,
             "batch_size": 1,
         }
+        if lora_entries:
+            payload["lora"] = lora_entries
         if is_img2img:
             payload["init_images"] = [init_b64_raw]
             payload["denoising_strength"] = denoising_strength
@@ -314,7 +329,125 @@ atexit.register(_warm_sd.stop)
 
 
 def sd_warm_server_status() -> Dict:
-    return _warm_sd.status()
+    st = _warm_sd.status()
+    st["lora_dir"] = SD_LORA_DIR
+    return st
+
+
+def stop_warm_sd_server() -> None:
+    """Cleanly stops warm sd-server.exe to release GTX 1050 Ti VRAM (e.g., before local LoRA training)."""
+    with _SD_EXEC_LOCK:
+        _warm_sd.stop()
+
+
+def list_available_sd_loras() -> List[Dict]:
+    """Scans SD_LORA_DIR for .safetensors LoRAs and classifies compatibility."""
+    if not os.path.isdir(SD_LORA_DIR):
+        return []
+    out: List[Dict] = []
+    for name in sorted(os.listdir(SD_LORA_DIR)):
+        if not name.lower().endswith(".safetensors"):
+            continue
+        full = os.path.join(SD_LORA_DIR, name)
+        if not os.path.isfile(full):
+            continue
+        size_mb = round(os.path.getsize(full) / (1024 * 1024), 1)
+        # Skip huge full checkpoints accidentally placed in loras/ (> 1.5 GB)
+        if size_mb > 1500.0:
+            continue
+        low = name.lower()
+        if "sdxl" in low:
+            compat = "sdxl"
+        elif "flux" in low:
+            compat = "flux"
+        elif "wan" in low:
+            compat = "wan"
+        else:
+            compat = "sd15"
+        out.append({
+            "name": name,
+            "path": name,
+            "full_path": full,
+            "size_mb": size_mb,
+            "compat": compat,
+            "mtime": os.path.getmtime(full),
+        })
+    out.sort(key=lambda x: x["mtime"], reverse=True)
+    return out
+
+
+def resolve_lora_stack(
+    prompt: str,
+    loras: Optional[List[Dict]],
+    rf_state: Dict,
+    rf_lora_mix: bool = False,
+) -> tuple[str, List[Dict]]:
+    """
+    Extracts any inline <lora:name:weight[:high]> tags from prompt (since sd-server.exe ignores
+    inline tags by design), merges explicit UI LoRA entries, and optionally modulates multi-LoRA
+    weights using live RT5370 orthogonal 3-band RF energies (Ch 1, Ch 6, Ch 11).
+    """
+    resolved: List[Dict] = []
+    avail = {item["name"].lower(): item["name"] for item in list_available_sd_loras()}
+    avail_stems = {os.path.splitext(item["name"])[0].lower(): item["name"] for item in list_available_sd_loras()}
+
+    def _match_lora(raw_name: str) -> Optional[str]:
+        key = os.path.basename(raw_name.strip()).lower()
+        if key in avail:
+            return avail[key]
+        if key in avail_stems:
+            return avail_stems[key]
+        if (key + ".safetensors") in avail:
+            return avail[key + ".safetensors"]
+        return None
+
+    def _sub(m: re.Match) -> str:
+        matched = _match_lora(m.group(1))
+        if matched:
+            resolved.append({
+                "path": matched,
+                "multiplier": max(-2.0, min(2.0, float(m.group(2)))),
+                "is_high_noise": bool(m.group(3)),
+            })
+        return ""
+
+    clean_prompt = re.sub(r"\s+", " ", _LORA_TAG_RE.sub(_sub, prompt)).strip()
+
+    for item in (loras or []):
+        if not isinstance(item, dict):
+            continue
+        p = str(item.get("path") or "").strip()
+        if not p:
+            continue
+        matched = _match_lora(p)
+        if not matched:
+            continue
+        mult = max(-2.0, min(2.0, float(item.get("multiplier", 0.8))))
+        if abs(mult) < 1e-4:
+            continue
+        resolved.append({
+            "path": matched,
+            "multiplier": round(mult, 3),
+            "is_high_noise": bool(item.get("is_high_noise", False)),
+        })
+
+    # Optional RF 3-Band Live LoRA Weight Mixing (real linear algebra over RT5370 Ch1/Ch6/Ch11)
+    if rf_lora_mix and len(resolved) >= 1:
+        hb = rf_state.get("H_band") or [[0.8, 0.3, 0.4]]
+        row0 = hb[0] if (isinstance(hb, list) and hb) else [0.8, 0.3, 0.4]
+        bands = [float(row0[i]) if i < len(row0) else 0.3 for i in range(3)]
+        b_max = max(bands) if bands else 1.0
+        exps = [math.exp(1.6 * (b - b_max)) for b in bands]
+        esum = sum(exps) + 1e-9
+        weights = [e / esum for e in exps]
+        n = len(resolved)
+        for idx, entry in enumerate(resolved):
+            band_w = weights[idx % 3]
+            # Scale smoothly around user's base multiplier so 1 LoRA modulates ±25% and 2-3 LoRAs cross-fade!
+            factor = (0.75 + 0.50 * band_w * 3.0 / max(1, min(3, n))) if n == 1 else (0.35 + 1.35 * band_w)
+            entry["multiplier"] = round(max(0.05, min(1.35, entry["multiplier"] * factor)), 3)
+
+    return clean_prompt, resolved
 
 
 def available_sd_presets() -> List[Dict]:
@@ -410,6 +543,8 @@ def generate_rf_image(
     manual_seed: Optional[int] = None,
     use_rf_wave_init: bool = False,
     rf_wave_strength: float = 0.80,
+    loras: Optional[List[Dict]] = None,
+    rf_lora_mix: bool = False,
 ) -> Dict:
     """
     Runs native stable-diffusion.cpp on Vulkan GTX 1050 Ti (persistent warm sd-server.exe
@@ -430,6 +565,9 @@ def generate_rf_image(
     height = max(256, min(768, (int(height) // 64) * 64))
     n_steps = max(1, min(30, int(steps if steps is not None else profile["default_steps"])))
     base_cfg = float(cfg_scale if cfg_scale is not None else profile["default_cfg"])
+    clean_prompt, resolved_loras = resolve_lora_stack(prompt, loras, rf_state, rf_lora_mix=rf_lora_mix)
+    if clean_prompt:
+        prompt = clean_prompt
 
     # 1. Physical RF Entropy Seed from RT5370 multipath + AP TSF jitter
     ent_hex = str(rf_state.get("entropy_hex") or "0")
@@ -524,6 +662,7 @@ def generate_rf_image(
                         sampler_name=profile["sampling_method"],
                         init_b64_raw=init_b64_raw,
                         denoising_strength=strength,
+                        lora_entries=resolved_loras,
                         timeout_s=float(dynamic_timeout),
                     )
                     execution_mode = "warm-sd-server"
@@ -535,12 +674,17 @@ def generate_rf_image(
         # Local fallback path: direct Vulkan sd-cli.exe subprocess with step-aware dynamic timeout
         local_err: Optional[Exception] = None
         if img_b64 is None and os.path.exists(SD_CLI_EXE):
+            cli_prompt = prompt
+            if resolved_loras:
+                tags = " ".join(f"<lora:{os.path.splitext(l['path'])[0]}:{l['multiplier']}>" for l in resolved_loras)
+                cli_prompt = f"{prompt} {tags}".strip()
             cmd = [
                 SD_CLI_EXE,
                 "-m", profile["model"],
+                "--lora-model-dir", SD_LORA_DIR,
                 "--backend", "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0",
                 "--params-backend", "diffusion=Vulkan0,te=cpu,vae=Vulkan0",
-                "-p", prompt,
+                "-p", cli_prompt,
                 "-n", negative_prompt,
                 "-W", str(width),
                 "-H", str(height),
@@ -630,4 +774,6 @@ def generate_rf_image(
         "rf_sweep_seq": rf_state.get("sweep_seq", 0),
         "rf_peak_dbm": rf_state.get("primary_rssi_dbm", 0.0),
         "rf_perturb_db": perturb_db,
+        "applied_loras": resolved_loras,
+        "rf_lora_mix": bool(rf_lora_mix),
     }

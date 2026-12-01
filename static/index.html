@@ -873,6 +873,73 @@
   .lens-btn.pink:hover { background: rgba(255, 0, 127, 0.3); color: #fff; }
   .lens-btn:disabled, .transmit-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
+  /* Embedded LoRA Image Library Grid & Progress Bar */
+  .lora-lib-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 8px;
+    max-height: 245px;
+    overflow-y: auto;
+    padding: 4px 2px;
+  }
+  .lora-img-card {
+    background: rgba(2, 12, 26, 0.94);
+    border: 1px solid rgba(0, 245, 255, 0.25);
+    border-radius: 8px;
+    padding: 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .lora-img-card img {
+    width: 100%;
+    height: 82px;
+    object-fit: cover;
+    border-radius: 5px;
+    border: 1px solid rgba(0, 245, 255, 0.2);
+  }
+  .lora-cap-input {
+    width: 100%;
+    min-width: 0;
+    background: #041022;
+    border: 1px solid rgba(0, 245, 255, 0.28);
+    color: #e2f5ff;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    padding: 3px 5px;
+    border-radius: 4px;
+    outline: none;
+  }
+  .lora-prog-track {
+    width: 100%;
+    height: 8px;
+    background: rgba(0, 245, 255, 0.12);
+    border: 1px solid rgba(0, 245, 255, 0.35);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .lora-prog-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #00f5ff, #00ff88);
+    transition: width 0.3s ease;
+  }
+  .lora-log-box {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    line-height: 1.38;
+    background: rgba(1, 7, 18, 0.96);
+    border: 1px solid rgba(0, 245, 255, 0.22);
+    border-radius: 6px;
+    padding: 6px 8px;
+    max-height: 120px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: #a5f3fc;
+  }
+
   .transmit-btn {
     background: linear-gradient(135deg, #00f5ff 0%, #8b00ff 100%);
     border: none;
@@ -1306,6 +1373,7 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
               <option value="local_only">Accel: Local Only</option>
             </select>
             <span class="macro-chip" onclick="useImagine('bioluminescent alien physics laboratory visualizing glowing cyan 2.4 GHz radio waves, hyperdetailed')">&plus; RF Art</span>
+            <span class="macro-chip" style="border-color:rgba(0,255,136,0.55);color:#bbf7d0" onclick="openLoraLab()">&starf; LoRA Lab</span>
             <span class="macro-chip" onclick="prefillCmd('/swarm ')">&plus; Swarm</span>
             <span class="macro-chip" onclick="prefillCmd('/lats ')">&plus; LATS</span>
             <span class="macro-chip" onclick="prefillCmd('/code ')">&plus; CodeAct</span>
@@ -1341,7 +1409,8 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
       </div>
 
       <div class="deck-tabs">
-        <button class="deck-tab active" onclick="switchDeckTab('right','rf',this)">RF0+SD</button>
+        <button class="deck-tab active" id="tabRightRf" onclick="switchDeckTab('right','rf',this)">RF0+SD</button>
+        <button class="deck-tab" id="tabRightLora" onclick="switchDeckTab('right','lora',this);refreshLoraLabUI()">LORA LAB</button>
         <button class="deck-tab" onclick="switchDeckTab('right','agents',this);refreshSkillsUI()">AGENTS</button>
         <button class="deck-tab" onclick="switchDeckTab('right','traces',this);refreshTracesUI()">TRACES</button>
       </div>
@@ -1392,7 +1461,109 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
           </div>
           <div class="switch-hull"><div class="switch-thumb"></div></div>
         </div>
+
+        <!-- Live Multi-LoRA Stack + RF 3-Band Mixer -->
+        <div class="param-group">
+          <div class="param-label-row">
+            <span>LIVE LORA STACK &times; RF0 MIX</span>
+            <button class="mini-btn" style="padding:2px 6px;font-size:8.5px" onclick="refreshSdLorasUI()">REFRESH</button>
+          </div>
+          <select class="xeno-select" id="sdLoraSel1"></select>
+          <div class="param-label-row" style="margin-top:2px">
+            <span>LORA #1 WEIGHT</span>
+            <span class="param-val" id="valLoraW1">0.80</span>
+          </div>
+          <input type="range" id="slLoraW1" min="0.00" max="1.30" step="0.05" value="0.80" oninput="document.getElementById('valLoraW1').textContent=parseFloat(this.value).toFixed(2)"/>
+          <label style="display:flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:9.5px;color:#94a3b8;cursor:pointer">
+            <input type="checkbox" id="chkLoraHigh1"/> Apply LoRA #1 to High-Noise steps only
+          </label>
+          <select class="xeno-select" id="sdLoraSel2" style="margin-top:4px"></select>
+          <div class="param-label-row" style="margin-top:2px">
+            <span>LORA #2 WEIGHT</span>
+            <span class="param-val" id="valLoraW2">0.60</span>
+          </div>
+          <input type="range" id="slLoraW2" min="0.00" max="1.30" step="0.05" value="0.60" oninput="document.getElementById('valLoraW2').textContent=parseFloat(this.value).toFixed(2)"/>
+          <div class="alien-toggle-row" id="togRfLoraMix" style="margin-top:4px" onclick="toggleAlienSwitch(this)">
+            <div class="toggle-name">
+              <span>RF 3-BAND LIVE LORA MIX</span>
+              <small>Modulate LoRA weights via RT5370 Ch1/6/11</small>
+            </div>
+            <div class="switch-hull"><div class="switch-thumb"></div></div>
+          </div>
+        </div>
         </div><!-- /right-rf -->
+
+        <!-- RIGHT PANE 1B: EMBEDDED LORA IMAGE LIBRARIES & TRAINER -->
+        <div class="deck-pane" id="right-lora">
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>EMBEDDED IMAGE LIBRARY</span>
+              <span class="param-val" id="loraLibCountTag">0 imgs</span>
+            </div>
+            <select class="xeno-select" id="loraLibSel" onchange="selectLoraLibraryUI(this.value)"></select>
+            <div class="btn-row" style="margin-top:4px">
+              <input class="xeno-input" id="newLibNameIn" placeholder="New library name (e.g. cyber_brand)" style="flex:1 1 120px"/>
+              <input class="xeno-input" id="newLibTrigIn" placeholder="Trigger" style="flex:0 1 85px"/>
+              <button class="mini-btn green" onclick="createLoraLibraryUI()">+ NEW</button>
+            </div>
+          </div>
+
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>TRAINING HYPERPARAMS</span>
+              <span class="param-val" id="loraDocBadge">CHECKING...</span>
+            </div>
+            <div class="btn-row">
+              <input class="xeno-input" id="libTrigIn" placeholder="Trigger word" title="Trigger word" style="flex:1 1 95px"/>
+              <select class="xeno-select" id="libBaseSel" title="Target Base Model" style="flex:1 1 85px">
+                <option value="sd15">SD 1.5 (Local+Cloud)</option>
+                <option value="sdxl">SDXL (Cloud Pack)</option>
+                <option value="flux">FLUX (Cloud Pack)</option>
+              </select>
+            </div>
+            <div class="btn-row" style="margin-top:4px">
+              <input class="xeno-input" id="libRankIn" type="number" min="2" max="64" value="8" title="LoRA Rank" placeholder="Rank" style="flex:1 1 55px"/>
+              <input class="xeno-input" id="libStepsIn" type="number" min="10" max="5000" value="150" title="Steps" placeholder="Steps" style="flex:1 1 65px"/>
+              <select class="xeno-select" id="libResSel" title="Resolution" style="flex:1 1 70px">
+                <option value="384">384px (4GB Safe)</option>
+                <option value="512">512px (Standard)</option>
+                <option value="768">768px (Cloud)</option>
+              </select>
+              <button class="mini-btn" onclick="saveLoraLibSettingsUI()">SAVE</button>
+            </div>
+          </div>
+
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>POPULATE &amp; AUTO-CAPTION</span>
+              <span class="param-val" id="loraCapStatus">READY</span>
+            </div>
+            <input type="file" id="loraUploadInput" accept="image/*" multiple style="display:none" onchange="uploadLoraFilesUI(this.files)"/>
+            <div class="btn-row">
+              <button class="mini-btn green" onclick="document.getElementById('loraUploadInput').click()">+ UPLOAD IMAGES</button>
+              <button class="mini-btn pink" onclick="autoCaptionLibraryUI()">AUTO-CAPTION (QWEN2-VL)</button>
+            </div>
+            <div class="btn-row" style="margin-top:4px">
+              <input class="xeno-input" id="importFolderIn" placeholder="Local folder path (e.g. E:\refs\style)" style="flex:1 1 150px"/>
+              <button class="mini-btn" onclick="importLoraFolderUI()">IMPORT DIR</button>
+            </div>
+            <div class="lora-lib-grid" id="loraImgGrid"></div>
+          </div>
+
+          <div class="param-group">
+            <div class="param-label-row">
+              <span>TRAIN CUSTOM LORA</span>
+              <span class="param-val" id="loraJobState">IDLE</span>
+            </div>
+            <div class="btn-row">
+              <button class="mini-btn green" id="btnTrainLocalLora" onclick="startLoraTrainingUI('local_sd15_peft')">TRAIN LOCAL SD 1.5</button>
+              <button class="mini-btn pink" onclick="exportCloudPackUI()">EXPORT CLOUD PACK (.ZIP)</button>
+              <button class="mini-btn" id="btnCancelLoraJob" style="display:none" onclick="cancelActiveLoraJobUI()">CANCEL</button>
+            </div>
+            <div class="lora-prog-track" style="margin-top:6px"><div class="lora-prog-fill" id="loraProgFill"></div></div>
+            <div class="lora-log-box" id="loraJobLog" style="margin-top:5px">Add images (upload, import folder, or click ★ SAVE TO LORA LIB on any generated image), auto-caption with Qwen2-VL, then train locally or export a turnkey Modal L4 / RunPod / Kohya / ai-toolkit pack!</div>
+          </div>
+        </div><!-- /right-lora -->
 
         <!-- RIGHT PANE 2: SWARM / LATS / DAG + CODEACT + VOYAGER SKILLS + WEB DOM -->
         <div class="deck-pane" id="right-agents">
@@ -1738,6 +1909,13 @@ async function loadInfo() {
   if (data.accel) {
     applyAccelToUI(data.accel);
   }
+  // Populate live SD LoRA selectors & embedded LoRA libraries
+  if (data.sd_loras) {
+    renderSdLoraSelectors(data.sd_loras);
+  }
+  if (data.lora_libraries) {
+    renderLoraLibraryOptions(data.lora_libraries);
+  }
   // Populate MCP tool selector
   const mcpSel = document.getElementById('mcpToolSel');
   if (mcpSel && data.mcp_tools) {
@@ -2050,6 +2228,286 @@ function switchSessionUI(sid) {
   appendPacket('SESSION SWITCH', `Switched active DeepSeek SessionEvent branch to [${activeSessionId}].`, 'xeno-origin');
 }
 
+// =========================================================================
+// EMBEDDED LORA IMAGE LIBRARIES + LIVE MULTI-LORA STACK + TRAINER UI
+// =========================================================================
+let activeLoraLibId = 'xeno_rf_style';
+let activeLoraJobId = null;
+let loraPollTimer = null;
+
+function openLoraLab() {
+  setUIMode('advanced');
+  const btn = document.getElementById('tabRightLora');
+  if (btn) switchDeckTab('right', 'lora', btn);
+  refreshLoraLabUI();
+}
+
+function renderSdLoraSelectors(loras) {
+  const s1 = document.getElementById('sdLoraSel1');
+  const s2 = document.getElementById('sdLoraSel2');
+  if (!s1 || !s2) return;
+  const cur1 = s1.value;
+  const cur2 = s2.value;
+  const opts = ['<option value="">(None — Base Checkpoint Only)</option>'].concat(
+    (loras || []).map(l => `<option value="${l.path}">[${(l.compat||'sd15').toUpperCase()}] ${l.name} (${l.size_mb} MB)</option>`)
+  ).join('');
+  s1.innerHTML = opts;
+  s2.innerHTML = opts;
+  if (cur1) s1.value = cur1;
+  if (cur2) s2.value = cur2;
+}
+
+async function refreshSdLorasUI() {
+  const res = await fetch('/api/sd/loras');
+  const d = await res.json();
+  renderSdLoraSelectors(d.loras || []);
+}
+
+function getSelectedLorasPayload() {
+  const out = [];
+  const p1 = document.getElementById('sdLoraSel1')?.value || '';
+  const w1 = parseFloat(document.getElementById('slLoraW1')?.value || '0.8');
+  const h1 = !!document.getElementById('chkLoraHigh1')?.checked;
+  if (p1 && w1 > 0.01) out.push({ path: p1, multiplier: w1, is_high_noise: h1 });
+  const p2 = document.getElementById('sdLoraSel2')?.value || '';
+  const w2 = parseFloat(document.getElementById('slLoraW2')?.value || '0.6');
+  if (p2 && w2 > 0.01) out.push({ path: p2, multiplier: w2, is_high_noise: false });
+  return out;
+}
+
+function renderLoraLibraryOptions(libs) {
+  const sel = document.getElementById('loraLibSel');
+  if (!sel) return;
+  sel.innerHTML = (libs || []).map(l =>
+    `<option value="${l.library_id}">${l.name} [${l.trigger_word}] (${l.image_count} imgs)</option>`
+  ).join('');
+  if (libs && libs.length) {
+    if (!libs.some(l => l.library_id === activeLoraLibId)) activeLoraLibId = libs[0].library_id;
+    sel.value = activeLoraLibId;
+  }
+}
+
+async function refreshLoraLabUI() {
+  const [libsRes, docRes] = await Promise.all([fetch('/api/lora/libraries'), fetch('/api/lora/doctor')]);
+  const libsData = await libsRes.json();
+  const doc = await docRes.json();
+  renderLoraLibraryOptions(libsData.libraries || []);
+  const badge = document.getElementById('loraDocBadge');
+  if (badge) {
+    badge.textContent = doc.local_sd15_ready ? 'LOCAL PEFT READY' : 'CLOUD PACK ONLY';
+    badge.style.color = doc.local_sd15_ready ? 'var(--biolum-emerald)' : 'var(--amber-flux)';
+  }
+  if (activeLoraLibId) await selectLoraLibraryUI(activeLoraLibId);
+  await pollLoraJobsUI();
+}
+
+async function selectLoraLibraryUI(libId) {
+  if (!libId) return;
+  activeLoraLibId = libId;
+  const res = await fetch(`/api/lora/libraries/${encodeURIComponent(libId)}`);
+  if (!res.ok) return;
+  const d = await res.json();
+  const lib = d.library;
+  document.getElementById('loraLibCountTag').textContent = `${lib.image_count} imgs (${lib.captioned_count} cap)`;
+  document.getElementById('libTrigIn').value = lib.trigger_word || '';
+  document.getElementById('libBaseSel').value = lib.base_model || 'sd15';
+  document.getElementById('libRankIn').value = lib.rank || 8;
+  document.getElementById('libStepsIn').value = lib.steps || 150;
+  document.getElementById('libResSel').value = String(lib.resolution || 384);
+
+  const cj = lib.caption_job;
+  const capEl = document.getElementById('loraCapStatus');
+  if (cj && cj.running) {
+    capEl.textContent = `CAPTIONING ${cj.done}/${cj.total}...`;
+    setTimeout(() => selectLoraLibraryUI(activeLoraLibId), 2000);
+  } else if (cj && cj.error) {
+    capEl.textContent = 'ERR';
+  } else {
+    capEl.textContent = `${lib.captioned_count}/${lib.image_count} CAP`;
+  }
+
+  const grid = document.getElementById('loraImgGrid');
+  if (!lib.images || !lib.images.length) {
+    grid.innerHTML = '<div class="mini-card" style="grid-column:1/-1">No images in this library yet. Click <b>+ UPLOAD IMAGES</b>, <b>IMPORT DIR</b>, or <b>★ SAVE TO LORA LIB</b> on any generated image!</div>';
+    return;
+  }
+  grid.innerHTML = lib.images.map(im => {
+    const safeCap = (im.caption || '').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    return `<div class="lora-img-card">
+      <img src="/api/lora/images/${im.image_id}/raw" loading="lazy" title="${im.filename} (${im.width}x${im.height})"/>
+      <input class="lora-cap-input" id="cap_${im.image_id}" value="${safeCap}" placeholder="Caption..." onchange="saveImgCaptionUI('${im.image_id}', this.value)"/>
+      <div class="btn-row" style="justify-content:space-between">
+        <span style="font-size:8.5px;color:#64748b">${im.width}x${im.height}</span>
+        <button class="mini-btn" style="padding:1px 5px;font-size:8px" onclick="unlinkLibImgUI('${im.image_id}')">&times;</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function createLoraLibraryUI() {
+  const name = document.getElementById('newLibNameIn').value.trim();
+  const trig = document.getElementById('newLibTrigIn').value.trim();
+  if (!name) return;
+  const res = await fetch('/api/lora/libraries', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, trigger_word: trig }),
+  });
+  const d = await res.json();
+  if (d.ok && d.library) {
+    document.getElementById('newLibNameIn').value = '';
+    document.getElementById('newLibTrigIn').value = '';
+    activeLoraLibId = d.library.library_id;
+    await refreshLoraLabUI();
+  }
+}
+
+async function saveLoraLibSettingsUI() {
+  if (!activeLoraLibId) return;
+  await fetch(`/api/lora/libraries/${encodeURIComponent(activeLoraLibId)}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      trigger_word: document.getElementById('libTrigIn').value.trim(),
+      base_model: document.getElementById('libBaseSel').value,
+      rank: parseInt(document.getElementById('libRankIn').value || '8', 10),
+      steps: parseInt(document.getElementById('libStepsIn').value || '150', 10),
+      resolution: parseInt(document.getElementById('libResSel').value || '384', 10),
+    }),
+  });
+  await refreshLoraLabUI();
+}
+
+async function uploadLoraFilesUI(fileList) {
+  if (!activeLoraLibId || !fileList || !fileList.length) return;
+  const fd = new FormData();
+  for (const f of fileList) fd.append('files', f);
+  document.getElementById('loraCapStatus').textContent = `UPLOADING ${fileList.length}...`;
+  const res = await fetch(`/api/lora/libraries/${encodeURIComponent(activeLoraLibId)}/upload`, { method: 'POST', body: fd });
+  await res.json();
+  document.getElementById('loraUploadInput').value = '';
+  await refreshLoraLabUI();
+}
+
+async function importLoraFolderUI() {
+  const folder = document.getElementById('importFolderIn').value.trim();
+  if (!activeLoraLibId || !folder) return;
+  document.getElementById('loraJobLog').textContent = `Importing images from ${folder}...`;
+  const res = await fetch(`/api/lora/libraries/${encodeURIComponent(activeLoraLibId)}/import-folder`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folder_path: folder }),
+  });
+  const d = await res.json();
+  document.getElementById('loraJobLog').textContent = d.ok
+    ? `Imported ${d.added} new images (${d.duplicates_skipped} duplicates skipped) from ${d.folder}.`
+    : `Import error: ${d.error}`;
+  await refreshLoraLabUI();
+}
+
+async function saveGeneratedToLoraLib(dataUrl, promptText, seed, btnEl) {
+  const libId = activeLoraLibId || 'xeno_rf_style';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'SAVING...'; }
+  try {
+    const res = await fetch(`/api/lora/libraries/${encodeURIComponent(libId)}/upload`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data_url: dataUrl, filename: `jinxai_sd_${seed}.png`, caption: promptText, source: 'imagine' }),
+    });
+    const d = await res.json();
+    if (btnEl) btnEl.textContent = d.ok ? `★ SAVED (${libId})` : 'SAVE ERR';
+    if (document.getElementById('right-lora')?.classList.contains('active')) selectLoraLibraryUI(libId);
+  } catch (_) {
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = '★ SAVE TO LORA LIB'; }
+  }
+}
+
+async function autoCaptionLibraryUI() {
+  if (!activeLoraLibId) return;
+  const res = await fetch(`/api/lora/libraries/${encodeURIComponent(activeLoraLibId)}/auto-caption`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ overwrite: false }),
+  });
+  const d = await res.json();
+  if (!res.ok) {
+    document.getElementById('loraJobLog').textContent = `Auto-caption error: ${d.error}`;
+    return;
+  }
+  document.getElementById('loraCapStatus').textContent = `CAPTIONING 0/${d.caption_job?.total || 0}...`;
+  setTimeout(() => selectLoraLibraryUI(activeLoraLibId), 1500);
+}
+
+async function saveImgCaptionUI(imageId, caption) {
+  await fetch(`/api/lora/images/${encodeURIComponent(imageId)}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ caption }),
+  });
+}
+
+async function unlinkLibImgUI(imageId) {
+  await fetch(`/api/lora/images/${encodeURIComponent(imageId)}/unlink`, { method: 'POST' });
+  await refreshLoraLabUI();
+}
+
+async function startLoraTrainingUI(backend) {
+  if (!activeLoraLibId) return;
+  await saveLoraLibSettingsUI();
+  const res = await fetch(`/api/lora/libraries/${encodeURIComponent(activeLoraLibId)}/train`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      backend,
+      rank: parseInt(document.getElementById('libRankIn').value || '8', 10),
+      steps: parseInt(document.getElementById('libStepsIn').value || '150', 10),
+      resolution: parseInt(document.getElementById('libResSel').value || '384', 10),
+    }),
+  });
+  const d = await res.json();
+  if (!res.ok) {
+    document.getElementById('loraJobLog').textContent = `Training error: ${d.error}`;
+    return;
+  }
+  activeLoraJobId = d.job?.job_id || null;
+  document.getElementById('loraJobLog').textContent = d.job?.log_tail || 'Job started...';
+  startLoraJobPoller();
+}
+
+function exportCloudPackUI() {
+  if (!activeLoraLibId) return;
+  window.location.href = `/api/lora/libraries/${encodeURIComponent(activeLoraLibId)}/download-pack`;
+  document.getElementById('loraJobLog').textContent = `Downloading turnkey Cloud Training Pack (.zip) with Modal L4 trainer, Kohya TOML, ai-toolkit YAML, Unsloth Qwen2-VL JSONL, and all captioned images...`;
+}
+
+async function cancelActiveLoraJobUI() {
+  if (!activeLoraJobId) return;
+  await fetch(`/api/lora/jobs/${encodeURIComponent(activeLoraJobId)}/cancel`, { method: 'POST' });
+  await pollLoraJobsUI();
+}
+
+function startLoraJobPoller() {
+  if (loraPollTimer) clearInterval(loraPollTimer);
+  pollLoraJobsUI();
+  loraPollTimer = setInterval(pollLoraJobsUI, 2500);
+}
+
+async function pollLoraJobsUI() {
+  const res = await fetch('/api/lora/jobs');
+  const d = await res.json();
+  const jobs = d.jobs || [];
+  if (!jobs.length) return;
+  const latest = activeLoraJobId ? (jobs.find(j => j.job_id === activeLoraJobId) || jobs[0]) : jobs[0];
+  if (!latest) return;
+  activeLoraJobId = latest.job_id;
+  const pct = Math.round((latest.progress || 0) * 100);
+  document.getElementById('loraProgFill').style.width = `${pct}%`;
+  const stEl = document.getElementById('loraJobState');
+  stEl.textContent = `${(latest.status || 'idle').toUpperCase()} ${pct}%${latest.loss ? ` · L=${Number(latest.loss).toFixed(4)}` : ''}`;
+  stEl.style.color = latest.status === 'completed' ? 'var(--biolum-emerald)' : (latest.status === 'failed' ? '#fb7185' : 'var(--neon-cyan)');
+  if (latest.log_tail) document.getElementById('loraJobLog').textContent = latest.log_tail;
+  const isRunning = latest.status === 'running' || latest.status === 'starting';
+  document.getElementById('btnCancelLoraJob').style.display = isRunning ? 'inline-block' : 'none';
+  if (!isRunning && loraPollTimer) {
+    clearInterval(loraPollTimer);
+    loraPollTimer = null;
+    if (latest.status === 'completed') refreshSdLorasUI();
+  }
+}
+
 async function forkSessionUI() {
   const res = await fetch('/api/sessions/fork', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: activeSessionId }) });
   const d = await res.json();
@@ -2230,6 +2688,8 @@ async function runImagine(promptText) {
         rf_cfg_couple: parseFloat(document.getElementById('slSdCfgC').value),
         use_rf_seed: isToggleOn('togRfRng'),
         use_rf_wave_init: isToggleOn('togSdWave'),
+        loras: getSelectedLorasPayload(),
+        rf_lora_mix: isToggleOn('togRfLoraMix'),
       }),
     });
     const data = await res.json();
@@ -2257,12 +2717,19 @@ async function runImagine(promptText) {
     vBtn.className = 'hud-tag-btn';
     vBtn.textContent = 'ANALYZE WITH QWEN2-VL';
     vBtn.onclick = () => sendToVision(data.image_data_url);
+    const saveLibBtn = document.createElement('button');
+    saveLibBtn.className = 'hud-tag-btn';
+    saveLibBtn.style.borderColor = 'rgba(0,255,136,0.55)';
+    saveLibBtn.style.color = '#bbf7d0';
+    saveLibBtn.textContent = '★ SAVE TO LORA LIB';
+    saveLibBtn.onclick = () => saveGeneratedToLoraLib(data.image_data_url, promptText, data.seed, saveLibBtn);
     const dl = document.createElement('a');
     dl.className = 'hud-tag-btn';
     dl.href = data.image_data_url;
     dl.download = `jinxai_rf_sd_${data.seed}.png`;
     dl.textContent = 'DOWNLOAD PNG';
     acts.appendChild(vBtn);
+    acts.appendChild(saveLibBtn);
     acts.appendChild(dl);
     bot.packet.appendChild(acts);
 
@@ -2277,6 +2744,9 @@ async function runImagine(promptText) {
     };
     const modeBadge = modeMap[data.execution_mode] || (data.execution_mode || 'VULKAN0').toUpperCase();
     const fallbackNote = data.cloud_error ? `<span>FALLBACK: <b style="color:var(--amber-flux)">${data.cloud_error.slice(0, 80)}</b></span>` : '';
+    const loraNote = (data.applied_loras && data.applied_loras.length)
+      ? `<span>LORA: <b style="color:var(--biolum-emerald)">${data.applied_loras.map(l => `${l.path.replace('.safetensors','')}@${l.multiplier}${l.is_high_noise ? '[HI]' : ''}`).join(' + ')}${data.rf_lora_mix ? ' [RF-MIX]' : ''}</b></span>`
+      : '';
     const tele = document.createElement('div');
     tele.className = 'subharmonic-telemetry';
     tele.innerHTML =
@@ -2284,6 +2754,7 @@ async function runImagine(promptText) {
       `<span>RF SEED: <b>${data.seed}</b></span>` +
       `<span>CFG: <b>${data.base_cfg}&rarr;${data.effective_cfg}</b></span>` +
       `<span>RT5370: <b>#${data.rf_sweep_seq} (${Number(data.rf_peak_dbm).toFixed(1)} dBm)</b></span>` +
+      loraNote +
       fallbackNote;
     bot.packet.appendChild(tele);
     const logs = document.getElementById('terminalLogs');
