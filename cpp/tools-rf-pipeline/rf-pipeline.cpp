@@ -12,6 +12,7 @@
 
 #include "llama.h"
 #include "ggml.h"
+#include "gguf.h"
 #include "ggml-alloc.h"
 #include "ggml-backend.h"
 #include "ggml-rf.h"
@@ -28,6 +29,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -386,16 +388,101 @@ static std::vector<std::string> split_semicolon(const std::string & s) {
     return out;
 }
 
+// Load a llama-cvector-generator GGUF control vector ("direction.<layer>" F32 tensors)
+// and apply it directly to llama_context via llama_set_adapter_cvec().
+static bool load_and_apply_cvec_gguf(
+        llama_context * ctx,
+        const llama_model * model,
+        const std::string & path,
+        float scale,
+        int32_t il_start,
+        int32_t il_end,
+        std::string & err_out,
+        int32_t & layers_loaded_out) {
+    layers_loaded_out = 0;
+    if (path.empty() || std::fabs(scale) < 1e-6f) {
+        llama_set_adapter_cvec(ctx, nullptr, 0, 0, 0, 0);
+        return true;
+    }
+
+    struct ggml_context * gctx = nullptr;
+    struct gguf_init_params gparams = {
+        /*.no_alloc =*/ false,
+        /*.ctx      =*/ &gctx,
+    };
+    struct gguf_context * fctx = gguf_init_from_file(path.c_str(), gparams);
+    if (!fctx || !gctx) {
+        if (fctx) gguf_free(fctx);
+        if (gctx) ggml_free(gctx);
+        err_out = "Failed to open control vector GGUF: " + path;
+        return false;
+    }
+
+    const int32_t n_embd   = llama_model_n_embd(model);
+    const int32_t n_layers = llama_model_n_layer(model);
+    if (n_embd <= 0 || n_layers <= 0) {
+        gguf_free(fctx);
+        ggml_free(gctx);
+        err_out = "Invalid model dimensions for cvec";
+        return false;
+    }
+
+    std::vector<float> buf(static_cast<size_t>(n_embd) * static_cast<size_t>(n_layers), 0.0f);
+    for (int32_t il = 1; il <= n_layers; ++il) {
+        std::string tname = "direction." + std::to_string(il);
+        struct ggml_tensor * t = ggml_get_tensor(gctx, tname.c_str());
+        if (!t) continue;
+        if (t->type != GGML_TYPE_F32 || t->ne[0] != n_embd) {
+            gguf_free(fctx);
+            ggml_free(gctx);
+            err_out = "Control vector dimension/type mismatch on " + tname +
+                      " (expected F32[" + std::to_string(n_embd) + "])";
+            return false;
+        }
+        const float * src = static_cast<const float *>(t->data);
+        float * dst = buf.data() + static_cast<size_t>(il - 1) * static_cast<size_t>(n_embd);
+        for (int32_t j = 0; j < n_embd; ++j) {
+            dst[j] = src[j] * scale;
+        }
+        ++layers_loaded_out;
+    }
+
+    gguf_free(fctx);
+    ggml_free(gctx);
+
+    if (layers_loaded_out == 0) {
+        err_out = "No direction.<layer> tensors found in control vector GGUF";
+        return false;
+    }
+
+    const int32_t s_layer = (il_start > 0) ? std::min(il_start, n_layers) : 1;
+    const int32_t e_layer = (il_end > 0) ? std::min(il_end, n_layers) : n_layers;
+    const int32_t rc = llama_set_adapter_cvec(ctx, buf.data(), buf.size(), n_embd, s_layer, e_layer);
+    if (rc != 0) {
+        err_out = "llama_set_adapter_cvec returned error code " + std::to_string(rc);
+        return false;
+    }
+    return true;
+}
+
 static void run_daemon_loop(
         llama_context * ctx,
+        const llama_model * model,
         const llama_vocab * vocab,
         mtmd_context * mtmd_ctx,
         RFHookState & hook_state) {
-    std::printf("{\"type\":\"ready\",\"vision_ready\":%s}\n", mtmd_ctx ? "true" : "false");
+    std::printf("{\"type\":\"ready\",\"vision_ready\":%s,\"lora_cvec_ready\":true}\n", mtmd_ctx ? "true" : "false");
     std::fflush(stdout);
 
     // P-THR-02: Longest-Common-Prefix KV-cache reuse across consecutive text turns
     std::vector<llama_token> cached_tokens;
+
+    // Hot-swappable GGUF LoRA cache (loaded once into RAM, scales updated live with zero restart!)
+    std::unordered_map<std::string, llama_adapter_lora *> lora_cache;
+    std::string active_cvec_path;
+    float       active_cvec_scale = 0.0f;
+    int32_t     active_cvec_start = 1;
+    int32_t     active_cvec_end   = -1;
 
     std::string line;
     while (std::getline(std::cin, line)) {
@@ -407,6 +494,100 @@ static void run_daemon_loop(
         }
         if (line == "QUIT") {
             break;
+        }
+        if (line.rfind("LORA_SET\t", 0) == 0 || line == "LORA_CLEAR") {
+            // LORA_SET\t<path1|scale1;path2|scale2>  (or empty spec / LORA_CLEAR to unload)
+            std::string spec = (line == "LORA_CLEAR") ? "" : unescape_prompt(line.substr(9));
+            std::vector<llama_adapter_lora *> active_ptrs;
+            std::vector<float> active_scales;
+            bool ok = true;
+            std::string err_msg;
+
+            for (const auto & item : split_semicolon(spec)) {
+                size_t sep = item.rfind('|');
+                std::string lpath = (sep == std::string::npos) ? item : item.substr(0, sep);
+                float lscale = (sep == std::string::npos) ? 1.0f : std::stof(item.substr(sep + 1));
+                if (lpath.empty() || std::fabs(lscale) < 1e-5f) continue;
+
+                auto it = lora_cache.find(lpath);
+                llama_adapter_lora * ad = nullptr;
+                if (it != lora_cache.end()) {
+                    ad = it->second;
+                } else {
+                    ad = llama_adapter_lora_init(const_cast<llama_model *>(model), lpath.c_str());
+                    if (!ad) {
+                        ok = false;
+                        err_msg = "Failed to load GGUF LoRA: " + lpath;
+                        break;
+                    }
+                    lora_cache[lpath] = ad;
+                }
+                active_ptrs.push_back(ad);
+                active_scales.push_back(lscale);
+            }
+
+            if (!ok) {
+                std::printf("{\"type\":\"error\",\"message\":\"%s\"}\n", json_escape(err_msg).c_str());
+                std::fflush(stdout);
+                continue;
+            }
+
+            const int32_t rc = llama_set_adapters_lora(
+                ctx,
+                active_ptrs.empty() ? nullptr : active_ptrs.data(),
+                active_ptrs.size(),
+                active_scales.empty() ? nullptr : active_scales.data());
+            cached_tokens.clear();
+            llama_memory_clear(llama_get_memory(ctx), true);
+
+            if (rc != 0) {
+                std::printf("{\"type\":\"error\",\"message\":\"llama_set_adapters_lora failed (code %d)\"}\n", rc);
+            } else {
+                std::printf("{\"type\":\"lora_set\",\"ok\":true,\"active_count\":%zu}\n", active_ptrs.size());
+            }
+            std::fflush(stdout);
+            continue;
+        }
+        if (line.rfind("CVEC_SET\t", 0) == 0 || line == "CVEC_CLEAR") {
+            // CVEC_SET\t<scale>\t<il_start>\t<il_end>\t<path>
+            std::string cpath;
+            float cscale = 0.0f;
+            int32_t cstart = 1;
+            int32_t cend = -1;
+            if (line != "CVEC_CLEAR") {
+                std::vector<std::string> parts;
+                size_t pos = 0;
+                for (int f = 0; f < 4; ++f) {
+                    size_t tab = line.find('\t', pos);
+                    if (tab == std::string::npos) break;
+                    parts.push_back(line.substr(pos, tab - pos));
+                    pos = tab + 1;
+                }
+                parts.push_back(line.substr(pos));
+                if (parts.size() >= 5) {
+                    cscale = std::stof(parts[1]);
+                    cstart = std::stoi(parts[2]);
+                    cend   = std::stoi(parts[3]);
+                    cpath  = unescape_prompt(parts[4]);
+                }
+            }
+            std::string cerr;
+            int32_t loaded_layers = 0;
+            if (!load_and_apply_cvec_gguf(ctx, model, cpath, cscale, cstart, cend, cerr, loaded_layers)) {
+                std::printf("{\"type\":\"error\",\"message\":\"%s\"}\n", json_escape(cerr).c_str());
+            } else {
+                active_cvec_path  = cpath;
+                active_cvec_scale = cscale;
+                active_cvec_start = cstart;
+                active_cvec_end   = cend;
+                cached_tokens.clear();
+                llama_memory_clear(llama_get_memory(ctx), true);
+                std::printf(
+                    "{\"type\":\"cvec_set\",\"ok\":true,\"layers\":%d,\"scale\":%.3f,\"il_start\":%d,\"il_end\":%d,\"path\":\"%s\"}\n",
+                    loaded_layers, cscale, cstart, cend, json_escape(cpath).c_str());
+            }
+            std::fflush(stdout);
+            continue;
         }
         if (line == "STATE") {
             ggml_rf_snapshot snap{};
@@ -656,6 +837,9 @@ static void run_daemon_loop(
             std::fflush(stdout);
         }
     }
+    for (auto & kv : lora_cache) {
+        if (kv.second) llama_adapter_lora_free(kv.second);
+    }
 }
 
 } // namespace
@@ -871,7 +1055,7 @@ int main(int argc, char ** argv) {
                 std::fprintf(stderr, "[RF-PIPELINE] Warning: failed to load mmproj %s; running text-only.\n", mmproj_path.c_str());
             }
         }
-        run_daemon_loop(ctx, vocab, mtmd_ctx, hook_state);
+        run_daemon_loop(ctx, model, vocab, mtmd_ctx, hook_state);
         if (mtmd_ctx) {
             mtmd_free(mtmd_ctx);
         }

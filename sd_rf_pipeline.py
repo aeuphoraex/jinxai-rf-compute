@@ -242,10 +242,10 @@ class WarmSDServerManager:
             "--lora-model-dir", SD_LORA_DIR,
             "--lora-apply-mode", "at_runtime" if model_path.lower().endswith(".gguf") else "auto",
             "--backend", "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0",
-            "--params-backend", "diffusion=Vulkan0,te=cpu,vae=Vulkan0",
+            "--offload-to-cpu",
+            "--flash-attn", "off,diffusion=on",
+            "--vae-tiling",
         ]
-        if vae_tiling:
-            cmd.append("--vae-tiling")
 
         creationflags = 0
         if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW"):
@@ -676,7 +676,9 @@ def generate_rf_image(
             target_variants = 1
             auto_batched = False
 
-        safe_vram_chunk = 4 if max(width, height) <= 384 else 2
+        # Co-resident 4 GB VRAM safety guard (llama-rf-pipeline holds ~2.25 GB on Vulkan0):
+        # run 1-at-a-time warm bursts at 512px (2-at-a-time at <=384px) so workspace never OOMs!
+        safe_vram_chunk = 2 if max(width, height) <= 384 else 1
         variants_out: List[Dict] = []
 
         # Tier-1 First Mode: GCloud / cGPU primary when operator selects gcloud_cgpu_first
@@ -756,7 +758,9 @@ def generate_rf_image(
                 "-m", profile["model"],
                 "--lora-model-dir", SD_LORA_DIR,
                 "--backend", "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0",
-                "--params-backend", "diffusion=Vulkan0,te=cpu,vae=Vulkan0",
+                "--offload-to-cpu",
+                "--flash-attn", "off,diffusion=on",
+                "--vae-tiling",
                 "-p", cli_prompt,
                 "-n", negative_prompt,
                 "-W", str(width),
@@ -767,8 +771,6 @@ def generate_rf_image(
                 "-s", str(final_seed),
                 "-o", out_png,
             ]
-            if needs_vae_tiling:
-                cmd.append("--vae-tiling")
             if init_png:
                 cmd += ["-i", init_png, "--strength", f"{strength:.2f}"]
 

@@ -192,6 +192,7 @@
     <button class="nav-tab" onclick="openTab('tab-train', this)">2. TRAIN CUSTOM LORA (.safetensors)</button>
     <button class="nav-tab" onclick="openTab('tab-surgical', this);refreshSurgicalModels()">3. JS-GGUF SURGICAL MODEL FORGE</button>
     <button class="nav-tab" onclick="openTab('tab-bench', this);refreshTestBenchSelectors()">4. LIVE A/B TEST BENCH</button>
+    <button class="nav-tab" onclick="openTab('tab-cvec', this);refreshCVecStudio()">5. TEXT STEERING (CVEC + GGUF LORA)</button>
   </nav>
 
   <!-- TAB 1: CUSTOM IMAGE LIBRARY -->
@@ -487,6 +488,99 @@
         <span class="pill ok">B · WITH CUSTOM LORA APPLIED</span>
         <img id="abImgB" alt="LoRA render will appear here"/>
         <div class="pill" id="abMetaB">--</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: ZERO-CLOUD TEXT STEERING (REPE CONTROL VECTOR TRAINER + HOT-SWAP GGUF LORA) -->
+  <section class="pane" id="tab-cvec">
+    <div class="note">
+      <b>Zero-Cloud Local Text/VL Steering (RepE, arXiv:2310.01405):</b> Train a layer-wise <code>.gguf</code> Control Vector directly on your local GTX 1050 Ti Vulkan0 via <code>llama-cvector-generator.exe</code> in ~15&ndash;30 seconds at <b>$0 cost</b>, then hot-apply it live to <code>llama-rf-pipeline.exe</code> via <code>CVEC_SET</code> with zero restart (at full ~50+ tok/s)! Also hot-swap any converted Unsloth/PEFT <code>.gguf</code> Text LoRA via <code>LORA_SET</code>.
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-hdr">
+          <h2>TRAIN LOCAL CONTROL VECTOR (.gguf · $0)</h2>
+          <span class="pill" id="cvecGenPill">CHECKING...</span>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>Load Contrastive Preset</label>
+            <select id="cvecPresetSel" onchange="loadCVecPreset(this.value)">
+              <option value="prompt_architect">Prompt Architect (Visual SD Dialect)</option>
+              <option value="xeno_concise">XENO Concise Precision</option>
+              <option value="rf_physicist">RF &amp; Signal Physicist</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Output Vector Name</label>
+            <input type="text" id="cvecNameIn" value="prompt_architect_v1"/>
+          </div>
+          <div class="field" style="flex:0 1 110px">
+            <label>Method</label>
+            <select id="cvecMethodSel">
+              <option value="pca">PCA (Sharpest)</option>
+              <option value="mean">Mean (Fastest)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Positive Steering Prompts (1 per line)</label>
+            <textarea id="cvecPosIn" rows="6"></textarea>
+          </div>
+          <div class="field">
+            <label>Negative Contrast Prompts (1 per line)</label>
+            <textarea id="cvecNegIn" rows="6"></textarea>
+          </div>
+        </div>
+        <button class="btn green" onclick="trainLocalCVec()">TRAIN LOCAL CONTROL VECTOR (VULKAN0 · $0)</button>
+        <div class="console" id="cvecTrainLog" style="max-height:150px">Select a preset or write your own positive/negative style pairs, then click TRAIN.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-hdr">
+          <h2>LIVE HOT-SWAP INTO QWEN2-VL DAEMON</h2>
+          <span class="pill ok" id="cvecActivePill">ZERO RESTART</span>
+        </div>
+        <div class="field">
+          <label>Control Vector (.gguf)</label>
+          <select id="cvecApplySel"></select>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>Steering Scale (-1.5 .. +2.0)</label>
+            <input type="number" id="cvecScaleIn" min="-2.0" max="2.5" step="0.1" value="0.9"/>
+          </div>
+          <div class="field">
+            <label>Start Layer</label>
+            <input type="number" id="cvecStartIn" min="1" max="36" value="8"/>
+          </div>
+          <div class="field">
+            <label>End Layer</label>
+            <input type="number" id="cvecEndIn" min="1" max="36" value="24"/>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn green" onclick="applyLiveCVec()">HOT-APPLY CONTROL VECTOR</button>
+          <button class="btn amber" onclick="clearLiveCVec()">CLEAR CVEC</button>
+        </div>
+
+        <hr style="border:0;border-top:1px solid rgba(0,245,255,0.18);width:100%"/>
+
+        <div class="field">
+          <label>Text / Vision-Language GGUF LoRA Adapter (llama_set_adapters_lora)</label>
+          <select id="textLoraSel"></select>
+        </div>
+        <div class="row">
+          <div class="field" style="flex:0 1 130px">
+            <label>LoRA Scale</label>
+            <input type="number" id="textLoraScaleIn" min="0.0" max="2.0" step="0.05" value="0.85"/>
+          </div>
+          <button class="btn pink" style="margin-top:16px" onclick="applyLiveTextLora()">HOT-APPLY TEXT LORA</button>
+          <button class="btn" style="margin-top:16px" onclick="clearLiveTextLora()">UNLOAD</button>
+        </div>
+        <div class="console" id="cvecApplyLog" style="max-height:110px">Changes take effect immediately on the hot llama-rf-pipeline.exe daemon without reloading the model!</div>
       </div>
     </div>
   </section>
@@ -946,6 +1040,115 @@ async function runABTest() {
   } finally {
     btn.disabled = false;
   }
+}
+
+// =========================================================================
+// TAB 5: ZERO-CLOUD REPE CONTROL VECTOR TRAINER + HOT-SWAP GGUF LORA
+// =========================================================================
+let cvecPollTimer = null;
+
+async function refreshCVecStudio() {
+  const res = await fetch('/api/cvec/status');
+  const d = await res.json();
+  const pill = document.getElementById('cvecGenPill');
+  pill.textContent = d.cvec_generator_ready ? 'VULKAN0 CVEC READY' : 'GENERATOR MISSING';
+  pill.className = 'pill ' + (d.cvec_generator_ready ? 'ok' : 'warn');
+
+  const cSel = document.getElementById('cvecApplySel');
+  cSel.innerHTML = ['<option value="">(None — Unsteered Base Model)</option>'].concat(
+    (d.control_vectors || []).map(v => `<option value="${v.path}">${v.name} (${v.size_kb} KB)</option>`)
+  ).join('');
+
+  const tSel = document.getElementById('textLoraSel');
+  tSel.innerHTML = ['<option value="">(None — Base GGUF Weights)</option>'].concat(
+    (d.text_loras || []).map(l => `<option value="${l.path}">${l.name} (${l.size_mb} MB)</option>`)
+  ).join('');
+
+  if (!document.getElementById('cvecPosIn').value.trim()) {
+    await loadCVecPreset(document.getElementById('cvecPresetSel').value || 'prompt_architect');
+  }
+}
+
+async function loadCVecPreset(key) {
+  const res = await fetch(`/api/cvec/preset/${encodeURIComponent(key)}`);
+  if (!res.ok) return;
+  const p = await res.json();
+  document.getElementById('cvecNameIn').value = key + '_v1';
+  document.getElementById('cvecPosIn').value = (p.positive || []).join('\n');
+  document.getElementById('cvecNegIn').value = (p.negative || []).join('\n');
+}
+
+async function trainLocalCVec() {
+  const res = await fetch('/api/cvec/train', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: document.getElementById('cvecNameIn').value.trim() || 'custom_cvec',
+      method: document.getElementById('cvecMethodSel').value,
+      positive: document.getElementById('cvecPosIn').value,
+      negative: document.getElementById('cvecNegIn').value,
+    }),
+  });
+  const d = await res.json();
+  if (!res.ok) { document.getElementById('cvecTrainLog').textContent = 'Error: ' + d.error; return; }
+  document.getElementById('cvecTrainLog').textContent = d.job?.log || 'Started...';
+  if (cvecPollTimer) clearInterval(cvecPollTimer);
+  cvecPollTimer = setInterval(pollCVecJobs, 1500);
+}
+
+async function pollCVecJobs() {
+  const jobs = (await (await fetch('/api/cvec/jobs')).json()).jobs || [];
+  if (!jobs.length) return;
+  const j = jobs[0];
+  document.getElementById('cvecTrainLog').textContent = j.log || j.error || '';
+  if (j.status !== 'running' && cvecPollTimer) {
+    clearInterval(cvecPollTimer);
+    cvecPollTimer = null;
+    if (j.status === 'completed') refreshCVecStudio();
+  }
+}
+
+async function applyLiveCVec() {
+  const path = document.getElementById('cvecApplySel').value;
+  const scale = parseFloat(document.getElementById('cvecScaleIn').value || '0.9');
+  const il_start = parseInt(document.getElementById('cvecStartIn').value || '8', 10);
+  const il_end = parseInt(document.getElementById('cvecEndIn').value || '24', 10);
+  const res = await fetch('/api/llm/cvec', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, scale, il_start, il_end }),
+  });
+  const d = await res.json();
+  document.getElementById('cvecApplyLog').textContent = d.ok
+    ? `LIVE CVEC APPLIED: ${d.layers} layers [${d.il_start}..${d.il_end}] @ scale=${d.scale}`
+    : `CVEC Error: ${d.error}`;
+}
+
+async function clearLiveCVec() {
+  const res = await fetch('/api/llm/cvec', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: '', scale: 0 }),
+  });
+  const d = await res.json();
+  document.getElementById('cvecApplyLog').textContent = d.ok ? 'Control Vector cleared (back to base model).' : d.error;
+}
+
+async function applyLiveTextLora() {
+  const path = document.getElementById('textLoraSel').value;
+  const scale = parseFloat(document.getElementById('textLoraScaleIn').value || '0.85');
+  const loras = path ? [{ path, scale }] : [];
+  const res = await fetch('/api/llm/loras', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loras }),
+  });
+  const d = await res.json();
+  document.getElementById('cvecApplyLog').textContent = d.ok
+    ? `LIVE TEXT LORA UPDATED: ${d.active_count} active adapter(s) on Qwen2-VL daemon.`
+    : `Text LoRA Error: ${d.error}`;
+}
+
+async function clearLiveTextLora() {
+  const res = await fetch('/api/llm/loras', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loras: [] }),
+  });
+  const d = await res.json();
+  document.getElementById('cvecApplyLog').textContent = d.ok ? 'Text LoRAs unloaded.' : d.error;
 }
 
 bootstrapAddon();

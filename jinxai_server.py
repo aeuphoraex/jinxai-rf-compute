@@ -34,6 +34,7 @@ from sd_rf_pipeline import (
     stop_warm_sd_server,
 )
 from jinxai_core.cloud_accel import cloud_accel
+from jinxai_core.cvec_studio import CVEC_PRESETS, cvec_studio, list_control_vectors, list_text_gguf_loras
 from jinxai_core.guardrails import evaluate_action, list_guardrail_rules
 from jinxai_core.lora_studio import lora_studio
 from jinxai_core.memory_os import memory_os
@@ -275,6 +276,59 @@ class JinxAIRFDaemon:
                     self._last_rf = ev.get("rf", {})
                     return self._last_rf
 
+    def set_text_loras(self, loras: List[Dict]) -> Dict:
+        """Hot-swaps one or more .gguf text/VL LoRAs in llama-rf-pipeline.exe with zero daemon restart."""
+        with self._lock:
+            if not self._ready or not self._proc or self._proc.poll() is not None:
+                raise RuntimeError("Daemon not running")
+            assert self._proc.stdin and self._proc.stdout
+            items = []
+            for item in (loras or []):
+                p = str(item.get("path", "")).strip()
+                sc = float(item.get("scale", 1.0))
+                if p and abs(sc) > 1e-5:
+                    items.append(f"{p}|{sc:.4f}")
+            cmd = ("LORA_CLEAR\n" if not items else f"LORA_SET\t{_escape_for_daemon(';'.join(items))}\n")
+            self._proc.stdin.write(cmd)
+            self._proc.stdin.flush()
+            while True:
+                line = self._proc.stdout.readline()
+                if not line:
+                    raise RuntimeError("Daemon terminated during LORA_SET")
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                ev = json.loads(line)
+                if ev.get("type") == "error":
+                    raise RuntimeError(ev.get("message", "LORA_SET failed"))
+                if ev.get("type") == "lora_set":
+                    return ev
+
+    def set_control_vector(self, path: str, scale: float = 1.0, il_start: int = 8, il_end: int = 24) -> Dict:
+        """Hot-swaps a .gguf RepE Control Vector directly onto transformer layers [il_start, il_end]."""
+        with self._lock:
+            if not self._ready or not self._proc or self._proc.poll() is not None:
+                raise RuntimeError("Daemon not running")
+            assert self._proc.stdin and self._proc.stdout
+            if not path or abs(float(scale)) < 1e-5:
+                cmd = "CVEC_CLEAR\n"
+            else:
+                cmd = f"CVEC_SET\t{float(scale):.4f}\t{int(il_start)}\t{int(il_end)}\t{_escape_for_daemon(path)}\n"
+            self._proc.stdin.write(cmd)
+            self._proc.stdin.flush()
+            while True:
+                line = self._proc.stdout.readline()
+                if not line:
+                    raise RuntimeError("Daemon terminated during CVEC_SET")
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                ev = json.loads(line)
+                if ev.get("type") == "error":
+                    raise RuntimeError(ev.get("message", "CVEC_SET failed"))
+                if ev.get("type") == "cvec_set":
+                    return ev
+
     @staticmethod
     def build_chatml_prompt(
         messages: List[Dict],
@@ -416,6 +470,8 @@ def api_info():
         "sd_presets": available_sd_presets(),
         "sd_loras": list_available_sd_loras(),
         "lora_libraries": lora_studio.list_libraries(),
+        "control_vectors": list_control_vectors(),
+        "text_loras": list_text_gguf_loras(),
         "available_profiles": avail,
         "pipeline_exe": PIPELINE_EXE,
         "rf": daemon.get_rf_state(),
@@ -1466,6 +1522,159 @@ def api_surgical_export_gguf():
 @app.route("/api/surgical/jobs", methods=["GET"])
 def api_surgical_jobs():
     return jsonify({"jobs": surgical_forge.list_jobs()})
+
+
+# =====================================================================
+# ZERO-CLOUD REPE CONTROL VECTOR TRAINER + HOT-SWAP TEXT LORA + VISION CURATOR (v2.3.0)
+# =====================================================================
+@app.route("/api/cvec/status", methods=["GET"])
+def api_cvec_status():
+    return jsonify(cvec_studio.status())
+
+
+@app.route("/api/cvec/preset/<preset_key>", methods=["GET"])
+def api_cvec_preset(preset_key: str):
+    pr = CVEC_PRESETS.get(preset_key)
+    if not pr:
+        return jsonify({"error": f"Unknown preset: {preset_key}"}), 404
+    return jsonify(pr)
+
+
+@app.route("/api/cvec/train", methods=["POST"])
+def api_cvec_train():
+    d = request.get_json(force=True, silent=True) or {}
+    name = str(d.get("name", "custom_steering")).strip()
+    preset_key = str(d.get("preset", "")).strip()
+    if preset_key and preset_key in CVEC_PRESETS:
+        pos = CVEC_PRESETS[preset_key]["positive"]
+        neg = CVEC_PRESETS[preset_key]["negative"]
+    else:
+        pos_raw = d.get("positive") or []
+        neg_raw = d.get("negative") or []
+        pos = pos_raw.splitlines() if isinstance(pos_raw, str) else list(pos_raw)
+        neg = neg_raw.splitlines() if isinstance(neg_raw, str) else list(neg_raw)
+    try:
+        job = cvec_studio.start_train_cvec(
+            name=name,
+            model_path=str(d.get("model_path") or daemon.profile["model"]),
+            positive_lines=pos,
+            negative_lines=neg,
+            method=str(d.get("method", "pca")),
+            n_gpu_layers=int(d.get("n_gpu_layers", 29)),
+            pca_iter=int(d.get("pca_iter", 1000)),
+        )
+        return jsonify({"ok": True, "job": job})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/cvec/jobs", methods=["GET"])
+def api_cvec_jobs():
+    return jsonify({"jobs": cvec_studio.list_jobs()})
+
+
+@app.route("/api/llm/cvec", methods=["POST"])
+def api_llm_apply_cvec():
+    d = request.get_json(force=True, silent=True) or {}
+    try:
+        res = daemon.set_control_vector(
+            path=str(d.get("path", "")).strip(),
+            scale=float(d.get("scale", 1.0)),
+            il_start=int(d.get("il_start", 8)),
+            il_end=int(d.get("il_end", 24)),
+        )
+        return jsonify({"ok": True, **res})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/llm/loras", methods=["POST"])
+def api_llm_apply_loras():
+    d = request.get_json(force=True, silent=True) or {}
+    loras = d.get("loras") if isinstance(d.get("loras"), list) else []
+    try:
+        res = daemon.set_text_loras(loras)
+        return jsonify({"ok": True, **res})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/lora/curate-variants", methods=["POST"])
+def api_curate_variants():
+    """Closed-Loop Taste Engine: scores a batch of generated variants via Qwen2-VL and saves the winner."""
+    d = request.get_json(force=True, silent=True) or {}
+    prompt = str(d.get("prompt", "")).strip()
+    variants = d.get("variants") or []
+    library_id = str(d.get("library_id", "xeno_rf_style")).strip()
+    auto_save = bool(d.get("auto_save", True))
+    if not variants:
+        return jsonify({"error": "variants array is required"}), 400
+    if not daemon._vision_ready:
+        return jsonify({"error": "Local Qwen2-VL vision encoder (mmproj) is not loaded."}), 400
+
+    import re as _re
+    scored = []
+    for idx, v in enumerate(variants[:4]):
+        durl = str(v.get("image_data_url", ""))
+        seed = v.get("seed", idx)
+        if not durl:
+            continue
+        # Downscale to 256px for ultra-fast local Qwen2-VL aesthetic critique
+        thumb_url = durl
+        if Image is not None and "," in durl:
+            try:
+                raw = base64.b64decode(durl.split(",", 1)[1])
+                im = Image.open(io.BytesIO(raw)).convert("RGB")
+                im.thumbnail((256, 256), Image.Resampling.LANCZOS)
+                buf = io.BytesIO()
+                im.save(buf, format="PNG")
+                thumb_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+            except Exception:
+                pass
+
+        sys_p = (
+            "You are a strict visual art critic. Rate the image from 1 to 10 on prompt alignment, "
+            "clarity, and aesthetics. Reply in ONE line starting with 'SCORE: <1-10> | ' followed by a 15-word caption."
+        )
+        msgs = [{"role": "user", "content": f"Target prompt: {prompt}\nScore and caption this variant."}]
+        chunks: List[str] = []
+        for ev in daemon.stream_chat(
+            messages=msgs,
+            image_data_urls=[thumb_url],
+            n_predict=56,
+            temp=0.25,
+            rf_alpha=0.0,
+            rf_log_beta=0.0,
+            ent_couple=0.0,
+            pert_couple=0.0,
+            band_bias=0.0,
+            use_rf_rng=False,
+            inject_rf_context=False,
+            system_prompt=sys_p,
+        ):
+            if ev.get("type") == "token":
+                chunks.append(ev.get("text", ""))
+        critique = "".join(chunks).strip().replace("\n", " ")
+        m = _re.search(r"(\d+(?:\.\d+)?)\s*(?:/\s*10)?", critique)
+        score = max(1.0, min(10.0, float(m.group(1)))) if m else 5.0
+        caption_clean = _re.sub(r"^SCORE:\s*[\d\.]+(?:/10)?\s*\|?\s*", "", critique, flags=_re.IGNORECASE).strip()
+        scored.append({"index": idx, "seed": seed, "score": score, "critique": critique, "caption": caption_clean or prompt})
+
+    if not scored:
+        return jsonify({"error": "No valid variant images provided"}), 400
+
+    winner = max(scored, key=lambda x: x["score"])
+    saved = None
+    if auto_save:
+        win_v = variants[winner["index"]]
+        saved = lora_studio.add_image_data_url(
+            library_id=library_id,
+            data_url=str(win_v.get("image_data_url", "")),
+            filename=f"jinxai_curated_s{winner['score']:.1f}_{winner['seed']}.png",
+            caption=f"{prompt}, {winner['caption']}"[:360],
+            source="vision_curator",
+        )
+    return jsonify({"ok": True, "scores": scored, "winner": winner, "saved_to_library": saved})
 
 
 def main():

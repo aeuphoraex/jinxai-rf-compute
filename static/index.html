@@ -2773,6 +2773,40 @@ async function runImagine(promptText) {
     }
     bot.packet.appendChild(imgBox);
 
+    if (variants.length > 1) {
+      const curRow = document.createElement('div');
+      curRow.className = 'packet-actions';
+      const curBtn = document.createElement('button');
+      curBtn.className = 'hud-tag-btn';
+      curBtn.style.borderColor = 'rgba(0,255,136,0.7)';
+      curBtn.style.color = '#bbf7d0';
+      curBtn.textContent = `★ AUTO-CURATE BEST OF ${variants.length} WITH QWEN2-VL -> LORA LIB`;
+      const curOut = document.createElement('span');
+      curOut.style.cssText = 'font-family:var(--font-mono);font-size:10px;color:#7dd3fc;align-self:center';
+      curBtn.onclick = async () => {
+        curBtn.disabled = true;
+        curBtn.textContent = 'SCORING VARIANTS VIA QWEN2-VL...';
+        try {
+          const cr = await fetch('/api/lora/curate-variants', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt: promptText, variants, library_id: activeLoraLibId || 'xeno_rf_style', auto_save: true }),
+          });
+          const cd = await cr.json();
+          if (!cr.ok) throw new Error(cd.error || 'Curate failed');
+          const sum = (cd.scores || []).map(s => `V${s.index+1}:${s.score}/10`).join(' · ');
+          curBtn.textContent = `★ SAVED WINNER V${cd.winner.index+1} (${cd.winner.score}/10)`;
+          curOut.textContent = `${sum} -> saved to [${activeLoraLibId || 'xeno_rf_style'}]`;
+        } catch (ce) {
+          curBtn.disabled = false;
+          curBtn.textContent = 'CURATE ERR (RETRY)';
+          curOut.textContent = ce.message;
+        }
+      };
+      curRow.appendChild(curBtn);
+      curRow.appendChild(curOut);
+      bot.packet.appendChild(curRow);
+    }
+
     const modeMap = {
       'warm-sd-server': 'WARM VULKAN0',
       'warm-sd-server-batch': 'WARM VULKAN0 BATCH',
