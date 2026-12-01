@@ -29,7 +29,7 @@ import time
 import zipfile
 from pathlib import Path
 
-VERSION = "2.3.2"
+VERSION = "2.4.0"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SPEC_PATH = REPO_ROOT / "packaging" / "jinxai_rf_compute.spec"
 

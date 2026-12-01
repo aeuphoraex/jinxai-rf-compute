@@ -1681,6 +1681,37 @@ def api_llm_apply_loras():
         return jsonify({"error": str(exc)}), 400
 
 
+@app.route("/api/proprietary/status", methods=["GET"])
+def api_proprietary_status():
+    """Reports Rule-G5 verified status of JINXAI's private closed-weight GGUF vault."""
+    prop_dir = os.path.join(data_dir(), "proprietary_models")
+    models = []
+    for label, role, fname in [
+        ("JINXAI-OmniRF-2B-v1", "Multimodal Brain (LLM + Vision + Tools + RF0)", "JINXAI-OmniRF-2B-Q4_K_M.gguf"),
+        ("JINXAI-Art-v1", "Paired Visual Diffusion GGUF (1-Step Turbo Vulkan)", "JINXAI-Art-v1-Q8_0.gguf"),
+    ]:
+        fp = os.path.join(prop_dir, fname)
+        info = inspect_model_header(fp) if os.path.isfile(fp) else {"ok": False, "g5_valid": False}
+        models.append({
+            "name": label,
+            "role": role,
+            "filename": fname,
+            "exists": os.path.isfile(fp),
+            "size_mb": info.get("size_mb", 0.0),
+            "tensor_count": info.get("tensor_count", 0),
+            "gguf_version": info.get("version", 0),
+            "g5_valid": bool(info.get("g5_valid", False)),
+            "closed_weights": True,
+        })
+    return jsonify({
+        "vault_dir": prop_dir,
+        "modal_policy": "TRAINING_ONLY",
+        "active_llm_id": daemon.profile.get("id"),
+        "active_llm_proprietary": bool(daemon.profile.get("proprietary", False)),
+        "models": models,
+    })
+
+
 @app.route("/api/lora/curate-variants", methods=["POST"])
 def api_curate_variants():
     """Closed-Loop Taste Engine: scores a batch of generated variants via Qwen2-VL and saves the winner."""
@@ -1775,7 +1806,7 @@ def main():
     host = str(args.host)
     mode_tag = "FROZEN-EXE" if is_frozen() else "SOURCE"
     print("=========================================================================")
-    print(f"  JINXAI RF COMPUTE v2.3.2 MONOLITH [{mode_tag}] — VL + SD + LoRA Studio")
+    print(f"  JINXAI RF COMPUTE v2.4.0 MONOLITH [{mode_tag}] — JINXAI-OmniRF + JINXAI-Art + LoRA Studio")
     print(f"  WebUI   : http://{host}:{port}")
     print(f"  Studio  : http://{host}:{port}/lora-studio")
     print(f"  Engine  : {PIPELINE_EXE}")

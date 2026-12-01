@@ -81,38 +81,45 @@ def main() -> None:
     assert active_llm == "jinxai-omnirf-2b", f"Expected jinxai-omnirf-2b active, got {active_llm}"
     assert "jinxai-art-v1" in sd_profs, f"jinxai-art-v1 not in sd_profiles: {sd_profs}"
 
-    # Test 1 live chat turn on JINXAI-OmniRF-2B (SSE stream)
-    t0 = time.time()
-    req = urllib.request.Request(
-        "http://127.0.0.1:8912/api/chat",
-        data=json.dumps({
-            "session_id": "verify_omnirf",
-            "messages": [{"role": "user", "content": "Who are you and what is the Modal policy on this platform?"}],
-            "n_predict": 96,
-            "temp": 0.2,
-            "rf_alpha": 0.015,
-            "use_cloud": False,
-        }).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    tokens = []
-    meta_done = {}
-    with urllib.request.urlopen(req, timeout=60) as r:
-        for raw in r:
-            line = raw.decode("utf-8", errors="replace").strip()
-            if line.startswith("data: "):
-                try:
-                    ev = json.loads(line[6:])
-                    if ev.get("type") == "token":
-                        tokens.append(ev.get("text", ""))
-                    elif ev.get("type") == "done":
-                        meta_done = ev
-                except Exception:
-                    pass
-    reply = "".join(tokens).strip()
-    print(f"[4/4] OMNIRF_CHAT ({time.time() - t0:.2f}s, {meta_done.get('tok_s', '?')} tok/s): {reply[:240]}")
-    assert len(reply) > 15, "Empty reply from JINXAI-OmniRF-2B"
+    # Test 2 live local Vulkan0 chat turns on JINXAI-OmniRF-2B (identity + Prompt Architect)
+    for idx, q in enumerate([
+        "Who are you and what is the Modal policy on this platform?",
+        "Upgrade this basic prompt for high-craft rendering: obsidian crystal tower in cyber storm",
+    ], 1):
+        t0 = time.time()
+        req = urllib.request.Request(
+            "http://127.0.0.1:8912/api/chat",
+            data=json.dumps({
+                "session_id": f"verify_omnirf_{idx}",
+                "messages": [{"role": "user", "content": q}],
+                "n_predict": 96,
+                "temp": 0.2,
+                "rf_alpha": 0.015,
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        tokens = []
+        meta_done = {}
+        with urllib.request.urlopen(req, timeout=90) as r:
+            for raw in r:
+                line = raw.decode("utf-8", errors="replace").strip()
+                if line.startswith("data: "):
+                    try:
+                        ev = json.loads(line[6:])
+                        if ev.get("type") == "token":
+                            tokens.append(ev.get("text", ""))
+                        elif ev.get("type") == "done":
+                            meta_done = ev
+                    except Exception:
+                        pass
+        reply = "".join(tokens).strip()
+        print(
+            f"[4/5] OMNIRF_CHAT#{idx} ({time.time() - t0:.2f}s | "
+            f"route={meta_done.get('route', 'local')} | tok_s={meta_done.get('tok_s', '?')} | "
+            f"hooks={meta_done.get('rf_hooks', '?')}): {reply[:260]}"
+        )
+        assert len(reply) > 15, f"Empty reply on turn #{idx} from JINXAI-OmniRF-2B"
 
     # Test 1 live Vulkan0 render on JINXAI-Art-v1-Q8_0.gguf (1x single, local Vulkan)
     t1 = time.time()
@@ -131,7 +138,7 @@ def main() -> None:
     with urllib.request.urlopen(req_sd, timeout=180) as r:
         sd_res = json.loads(r.read().decode("utf-8"))
     print(
-        f"[4/4] JINXAI_ART_RENDER ({time.time() - t1:.2f}s): "
+        f"[5/5] JINXAI_ART_RENDER ({time.time() - t1:.2f}s): "
         f"profile={sd_res.get('profile_id')} | mode={sd_res.get('execution_mode')} | "
         f"{sd_res.get('width')}x{sd_res.get('height')} | b64_len={len(sd_res.get('image_data_url', ''))}"
     )
