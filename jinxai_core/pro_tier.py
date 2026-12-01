@@ -67,6 +67,14 @@ PRO_CATALOG: List[Dict[str, Any]] = [
         "tier": "pro",
         "price_monthly_usd": 19,
     },
+    {
+        "id": "pro_deep_web",
+        "category": "Web Research",
+        "name": "Deep Web Research (6-Source Crawl + Full-Page Excerpts + Citations)",
+        "summary": "Upgrades Chat Auto-Web from 3 fast snippets to 6-source deep web extraction with live page-body crawling and inline [1] citations.",
+        "tier": "pro",
+        "price_monthly_usd": 19,
+    },
 ]
 
 

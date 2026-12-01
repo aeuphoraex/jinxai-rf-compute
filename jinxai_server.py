@@ -200,7 +200,7 @@ def _save_data_url_image(data_url: str) -> str:
 
 
 class JinxAIRFDaemon:
-    def __init__(self, profile: Dict, n_ctx: int = 2048, n_threads: int = 4):
+    def __init__(self, profile: Dict, n_ctx: int = 4096, n_threads: int = 4):
         self.profile = dict(profile)
         self.n_ctx = n_ctx
         self.n_threads = n_threads
@@ -532,7 +532,7 @@ class JinxAIRFDaemon:
 
 
 _DEFAULT_MODEL_PROFILE = next((p for p in MODEL_PROFILES if os.path.exists(p["model"])), MODEL_PROFILES[0])
-daemon = JinxAIRFDaemon(profile=_DEFAULT_MODEL_PROFILE, n_ctx=2048, n_threads=4)
+daemon = JinxAIRFDaemon(profile=_DEFAULT_MODEL_PROFILE, n_ctx=4096, n_threads=4)
 
 
 @app.route("/")
@@ -961,8 +961,29 @@ def api_chat():
         return jsonify({"error": f"[Guardrail BLOCKED: {verdict.rule_id}] {verdict.reason}"}), 403
 
     # Head/Tail-Preserving Context Compression + Prompt-Cache-Pinned Memory Split
-    messages, was_compressed = memory_os.compress_messages(raw_messages, max_chars=3600)
+    messages, was_compressed = memory_os.compress_messages(raw_messages, max_chars=4800)
     sys_prompt = str(data.get("system_prompt", "")).strip()
+
+    # Live Auto-Web RAG + Direct URL Reader + Inline Citation Grounding
+    from jinxai_core import pro_tier as _pro_tier, web_rag as _web_rag
+    web_mode = str(data.get("web_mode") or "auto").strip().lower()
+    if web_mode == "deep" and not _pro_tier.is_pro_enabled():
+        return jsonify({
+            "ok": False,
+            "requires_pro": True,
+            "pro_feature_id": "pro_deep_web",
+            "error": "Deep Web Research (6 sources + full-page crawl + multi-source synthesis) requires JINXAI Pro Tier.",
+        }), 402
+
+    web_res: Optional[Dict] = None
+    if not images and _web_rag.should_search_web(last_user_txt, web_mode):
+        found_urls = _web_rag.URL_RE.findall(last_user_txt)
+        q_rewritten = _web_rag.rewrite_search_query(last_user_txt, raw_messages)
+        web_res = _web_rag.web_search(q_rewritten, deep=(web_mode == "deep"), urls=found_urls)
+        rag_block = _web_rag.build_rag_system_block(web_res, max_chars=2800 if web_mode == "deep" else 2000)
+        if rag_block:
+            sys_prompt = (sys_prompt + "\n\n" + rag_block).strip() if sys_prompt else rag_block
+
     if inject_memory:
         static_mem = memory_os.build_static_core_block()
         sys_prompt = (sys_prompt + "\n\n" + static_mem).strip() if sys_prompt else static_mem
@@ -1029,6 +1050,8 @@ def api_chat():
         used_fallback = False
         fallback_reason = ""
         try:
+            if web_res and web_res.get("sources"):
+                yield f"data: {json.dumps({'type': 'sources', 'query': web_res.get('query', ''), 'sources': web_res.get('sources', []), 'cached': bool(web_res.get('cached')), 'elapsed_ms': web_res.get('elapsed_ms', 0)})}\n\n"
             got_any_token = False
             for ev in primary():
                 if ev.get("type") == "error" and not got_any_token and fallback is not None:
@@ -2062,6 +2085,24 @@ def api_bio_brain_think():
     use_rf = bool(d.get("use_rf", True))
     rf_state = daemon.get_rf_state() if use_rf else None
     return jsonify(get_bio_brain().think(prompt=prompt, rf_state=rf_state, ticks=ticks))
+
+
+@app.route("/api/web/search", methods=["POST"])
+def api_web_search():
+    from jinxai_core import pro_tier, web_rag
+    d = request.get_json(force=True, silent=True) or {}
+    query = str(d.get("query") or d.get("prompt") or "").strip()
+    deep = bool(d.get("deep", False))
+    if deep and not pro_tier.is_pro_enabled():
+        return jsonify({
+            "ok": False,
+            "requires_pro": True,
+            "pro_feature_id": "pro_deep_web",
+            "error": "Deep Web Research requires JINXAI Pro Tier.",
+        }), 402
+    urls = web_rag.URL_RE.findall(query)
+    clean_q = web_rag.rewrite_search_query(query)
+    return jsonify(web_rag.web_search(clean_q, deep=deep, urls=urls))
 
 
 @app.route("/api/proprietary/status", methods=["GET"])

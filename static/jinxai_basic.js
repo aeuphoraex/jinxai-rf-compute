@@ -7,6 +7,7 @@
   'use strict';
   var intent = 'chat';
   var subOption = {
+    chat: 'auto',
     video: 'zoom_pan',
     audio: 'speech',
     code: 'generate',
@@ -14,6 +15,8 @@
     engineer: 'standard',
     biobrain: 'think'
   };
+  var activeBrainId = 'jinxai-omnirf-2b';
+  window.getChatWebMode = function () { return subOption.chat || 'auto'; };
 
   var PLACEHOLDERS = {
     chat:       'Ask anything, paste a photo, or say "draw ..."',
@@ -28,6 +31,14 @@
   };
 
   var SUB_CHIPS = {
+    chat: [
+      { id: 'auto',      label: '\uD83C\uDF10 Auto-Web',          pro: false },
+      { id: 'on',        label: '\uD83C\uDF10 Always Web',        pro: false },
+      { id: 'off',       label: 'Offline Only',                   pro: false },
+      { id: 'deep',      label: 'Deep Web Research',              pro: true, feature: 'pro_deep_web' },
+      { id: 'model_2b',  label: '\u26A1 2B Fast (52 tok/s)',      pro: false, modelId: 'jinxai-omnirf-2b' },
+      { id: 'model_8b',  label: '\uD83E\uDDE0 8B Smart (OmniRF)', pro: false, modelId: 'jinxai-omnirf-8b' }
+    ],
     video: [
       { id: 'zoom_pan',   label: 'Zoom & Pan (10fps)', pro: false },
       { id: 'orbit',      label: 'Orbit Drift',        pro: false },
@@ -86,11 +97,26 @@
     list.forEach(function (chip) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'jx-subchip' + (chip.pro ? ' pro' : '') + (subOption[intent] === chip.id ? ' active' : '');
+      var isAct = chip.modelId ? (activeBrainId === chip.modelId) : (subOption[intent] === chip.id);
+      b.className = 'jx-subchip' + (chip.pro ? ' pro' : '') + (isAct ? ' active' : '');
       b.innerHTML = chip.label + (chip.pro ? ' <span class="jx-pro-tag">' + (isPro() ? 'PRO \u2713' : 'PRO') + '</span>' : '');
-      b.onclick = function () {
+      b.onclick = async function () {
         if (chip.pro && !isPro()) {
           if (window.jinxaiPro) window.jinxaiPro.openModal(chip.feature);
+          return;
+        }
+        if (chip.modelId) {
+          var prev = activeBrainId;
+          b.disabled = true; b.textContent = 'Switching\u2026';
+          try {
+            var r = await fetch('/api/profile', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ profile_id: chip.modelId })
+            });
+            if (r.ok) activeBrainId = chip.modelId;
+            else activeBrainId = prev;
+          } catch (_) { activeBrainId = prev; }
+          renderSubBar();
           return;
         }
         subOption[intent] = chip.id;

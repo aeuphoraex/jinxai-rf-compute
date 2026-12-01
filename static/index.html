@@ -3396,6 +3396,7 @@ async function sendTransmission() {
         session_id: activeSessionId,
         messages: history,
         images: imgs,
+        web_mode: (typeof window.getChatWebMode === 'function') ? window.getChatWebMode() : 'auto',
         n_predict: parseInt(document.getElementById('slMaxTok').value, 10),
         temp: parseFloat(document.getElementById('slTemp').value),
         rf_alpha: cbOn ? parseFloat(document.getElementById('slAlpha').value) : 0.0,
@@ -3431,7 +3432,22 @@ async function sendTransmission() {
         const line = chunk.trim();
         if (!line.startsWith('data:')) continue;
         const ev = JSON.parse(line.slice(5).trim());
-        if (ev.type === 'token') {
+        if (ev.type === 'sources' && Array.isArray(ev.sources) && ev.sources.length) {
+          let srcRow = bot.packet.querySelector('.jx-sources-row');
+          if (!srcRow) {
+            srcRow = document.createElement('div');
+            srcRow.className = 'jx-sources-row';
+            srcRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center';
+            bot.packet.appendChild(srcRow);
+          }
+          srcRow.innerHTML = '<span style="font-size:11px;color:#94a3b8;font-weight:600">\uD83C\uDF10 Sources' +
+            (ev.cached ? ' (cached)' : '') + ':</span>' +
+            ev.sources.map((s, idx) =>
+              '<a href="' + String(s.url || '#').replace(/"/g, '&quot;') + '" target="_blank" rel="noopener noreferrer" ' +
+              'class="jx-subchip" style="text-decoration:none;font-size:11px;padding:3px 9px">[' + (idx + 1) + '] ' +
+              String(s.title || 'Source').slice(0, 38).replace(/</g, '&lt;') + '</a>'
+            ).join('');
+        } else if (ev.type === 'token') {
           fullReply += ev.text;
           if (!paintQueued) {
             paintQueued = true;
