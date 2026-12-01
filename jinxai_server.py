@@ -943,6 +943,7 @@ def _sync_llm_complete(system_prompt: str, user_prompt: str, max_tokens: int = 1
 
 @app.route("/api/chat", methods=["POST"])
 def api_chat():
+    import re
     import time as _t
 
     data = request.get_json(force=True, silent=True) or {}
