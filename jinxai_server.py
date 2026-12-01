@@ -1002,11 +1002,26 @@ def api_chat():
                     m["content"] = f"{turn_recall}\n\n{m.get('content', '')}"
                     break
 
+    # 12-Dimension Omni-Awareness (Code, Env, Client, Sentiment, Goal, Intent, File, Model, Data, History, Safety, Resource)
+    from jinxai_core import omni_awareness as _omni_aw
+    rf_snapshot = daemon.get_rf_state()
+    awareness_snap = _omni_aw.build_omni_awareness(
+        prompt=last_user_txt,
+        session_id=session_id,
+        history=raw_messages,
+        rf_state=rf_snapshot,
+        active_profile=daemon.profile,
+        headers=dict(request.headers),
+        is_pro=_pro_tier.is_pro_enabled(),
+    )
+    _aw_block = awareness_snap.get("prompt_block", "")
+    if _aw_block:
+        sys_prompt = (_aw_block + "\n\n" + sys_prompt).strip() if sys_prompt else _aw_block
+
     # Double End-of-Output Markdown Validation Contract (--- / ---)
     _eom_rule = "End every complete response with a double markdown end-of-output divider on its own two lines:\n---\n---"
     sys_prompt = (sys_prompt + "\n\n" + _eom_rule).strip() if sys_prompt else _eom_rule
 
-    rf_snapshot = daemon.get_rf_state()
     session_log.append_event(
         session_id,
         "chat_user",
@@ -1061,6 +1076,9 @@ def api_chat():
         used_fallback = False
         fallback_reason = ""
         try:
+            if awareness_snap:
+                _aw_pub = {k: v for k, v in awareness_snap.items() if k != "prompt_block"}
+                yield f"data: {json.dumps({'type': 'awareness', 'snapshot': _aw_pub})}\n\n"
             if web_res and web_res.get("sources"):
                 yield f"data: {json.dumps({'type': 'sources', 'query': web_res.get('query', ''), 'sources': web_res.get('sources', []), 'cached': bool(web_res.get('cached')), 'elapsed_ms': web_res.get('elapsed_ms', 0)})}\n\n"
             got_any_token = False
@@ -2175,6 +2193,46 @@ def api_bitwise_shader():
     if not SHADER_PATH.exists():
         return jsonify({"ok": False, "error": "Shader not found"}), 404
     return Response(SHADER_PATH.read_text(encoding="utf-8"), mimetype="text/plain")
+
+
+@app.route("/api/awareness/status", methods=["GET"])
+def api_awareness_status():
+    from jinxai_core import omni_awareness, pro_tier
+    sid = str(request.args.get("session_id") or "main")
+    snap = omni_awareness.build_omni_awareness(
+        prompt="status inspection",
+        session_id=sid,
+        rf_state=daemon.get_rf_state(),
+        active_profile=daemon.profile,
+        headers=dict(request.headers),
+        is_pro=pro_tier.is_pro_enabled(),
+    )
+    snap.pop("prompt_block", None)
+    return jsonify(snap)
+
+
+@app.route("/api/awareness/goal", methods=["POST"])
+def api_awareness_goal():
+    from jinxai_core import omni_awareness
+    d = request.get_json(force=True, silent=True) or {}
+    sid = str(d.get("session_id") or "main")
+    goal = str(d.get("goal") or "").strip()
+    if not goal:
+        return jsonify({"ok": False, "error": "goal is required"}), 400
+    res = omni_awareness.get_or_update_goal(sid, goal, "conversation", "focused", explicit_goal=goal)
+    return jsonify({"ok": True, "session_id": sid, **res})
+
+
+@app.route("/api/awareness/self-program", methods=["POST"])
+def api_awareness_self_program():
+    from jinxai_core import omni_awareness
+    d = request.get_json(force=True, silent=True) or {}
+    res = omni_awareness.self_program_skill(
+        name=str(d.get("name") or ""),
+        description=str(d.get("description") or ""),
+        code=str(d.get("code") or ""),
+    )
+    return jsonify(res), (200 if res.get("ok") else 400)
 
 
 @app.route("/api/proprietary/status", methods=["GET"])

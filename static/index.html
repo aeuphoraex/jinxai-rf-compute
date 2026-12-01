@@ -3457,7 +3457,25 @@ async function sendTransmission() {
         const line = chunk.trim();
         if (!line.startsWith('data:')) continue;
         const ev = JSON.parse(line.slice(5).trim());
-        if (ev.type === 'sources' && Array.isArray(ev.sources) && ev.sources.length) {
+        if (ev.type === 'awareness' && ev.snapshot) {
+          const aw = ev.snapshot;
+          let awBar = bot.packet.querySelector('.jx-awareness-bar');
+          if (!awBar) {
+            awBar = document.createElement('div');
+            awBar.className = 'jx-awareness-bar';
+            awBar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:10.5px;color:#94a3b8;opacity:.85';
+            bot.packet.appendChild(awBar);
+          }
+          const intentTxt = (aw.intent && aw.intent.intent) || 'chat';
+          const sentTxt = (aw.sentiment && aw.sentiment.valence) || 'neutral';
+          const modTxt = (aw.model && aw.model.active_id) || 'omnirf';
+          const turns = (aw.history && aw.history.turn_count) || 1;
+          awBar.innerHTML =
+            '<span class="jx-subchip" style="padding:2px 8px;font-size:10px;cursor:default">\uD83E\uDDE0 ' + intentTxt + '</span>' +
+            '<span class="jx-subchip" style="padding:2px 8px;font-size:10px;cursor:default">' + sentTxt + '</span>' +
+            '<span class="jx-subchip" style="padding:2px 8px;font-size:10px;cursor:default">' + modTxt + '</span>' +
+            '<span class="jx-subchip" style="padding:2px 8px;font-size:10px;cursor:default">turn #' + turns + ' \u00B7 12D aware</span>';
+        } else if (ev.type === 'sources' && Array.isArray(ev.sources) && ev.sources.length) {
           let srcRow = bot.packet.querySelector('.jx-sources-row');
           if (!srcRow) {
             srcRow = document.createElement('div');
