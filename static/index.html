@@ -216,32 +216,221 @@
     overflow: hidden;
   }
 
-  body.mode-basic .deck-chamber {
+  /* === 3-TIER MODE SYSTEM: BASIC (Minimal 0/1-Click) | ADVANCED (Classic Single-Col) | EXPERT (Tri-Deck HUD) === */
+
+  /* Shared single-column hiding for BASIC & ADVANCED */
+  body.mode-basic .adv-deck,
+  body.mode-basic .hologram-viewport,
+  body.mode-basic .adv-only-sub,
+  body.mode-basic .subharmonic-telemetry,
+  body.mode-advanced .adv-deck,
+  body.mode-advanced .hologram-viewport,
+  body.mode-advanced .adv-only-sub,
+  body.mode-advanced .subharmonic-telemetry {
+    display: none !important;
+  }
+
+  /* ADVANCED = former Basic (centered 960px chat + full macro toolbar + RF footer) */
+  body.mode-advanced .deck-chamber {
     max-width: 960px;
     width: 100%;
     margin: 0 auto;
   }
-  body.mode-basic .adv-deck,
-  body.mode-basic .hologram-viewport,
-  body.mode-basic .adv-only-sub,
-  body.mode-basic .subharmonic-telemetry {
+  body.mode-advanced .basic-only,
+  body.mode-expert .basic-only {
     display: none !important;
   }
 
-  body.mode-advanced .deck-chamber {
+  /* BASIC = super-intuitive, minified simplistic 0-click & 1-click hypersolution layout */
+  body.mode-basic .xeno-header {
+    padding: 10px 22px;
+    background: rgba(4, 10, 22, 0.72);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  body.mode-basic .sub-telemetry,
+  body.mode-basic .synapse-stat-strip,
+  body.mode-basic .brand-ver-tag,
+  body.mode-basic .rf-lab-link,
+  body.mode-basic footer.hud-footer,
+  body.mode-basic .terminal-feed-card > .card-header,
+  body.mode-basic .terminal-feed-card > .cyber-corner,
+  body.mode-basic .quick-macro-strip,
+  body.mode-basic .terminal-prompt-char,
+  body.mode-basic .adv-boot-packet,
+  body.mode-basic .log-meta-header .rf-stamp {
+    display: none !important;
+  }
+  body.mode-basic .xeno-orb {
+    width: 28px;
+    height: 28px;
+  }
+  body.mode-basic .brand-meta h1 {
+    font-size: 16px;
+    letter-spacing: 1.4px;
+  }
+  body.mode-basic .deck-chamber {
+    max-width: 780px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 10px 16px 18px;
+  }
+  body.mode-basic .terminal-feed-card {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+  }
+  body.mode-basic .transmission-logs {
+    padding: 8px 4px 16px;
+  }
+  body.mode-basic .log-packet {
+    border-radius: 16px;
+    border-color: rgba(255, 255, 255, 0.08);
+    background: rgba(8, 18, 34, 0.72);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
+  }
+  body.mode-basic .log-packet.user-origin {
+    background: rgba(0, 245, 255, 0.09);
+    border-color: rgba(0, 245, 255, 0.22);
+  }
+  body.mode-basic .command-deck {
+    background: transparent;
+    border-top: none;
+    padding: 6px 0 4px;
+  }
+  body.mode-basic .command-lens {
+    border-radius: 999px;
+    padding: 6px 8px 6px 14px;
+    background: rgba(7, 16, 32, 0.92);
+    border: 1px solid rgba(0, 245, 255, 0.26);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  body.mode-basic .command-lens:focus-within {
+    border-color: rgba(0, 245, 255, 0.65);
+    box-shadow: 0 10px 32px rgba(0, 245, 255, 0.14);
+  }
+  body.mode-basic .transmit-btn {
+    border-radius: 999px;
+    padding: 0 20px;
+    min-width: 84px;
+  }
+  body.mode-basic .lens-btn {
+    border-radius: 999px;
+  }
+
+  /* Basic 0-Click / 1-Click Hypersolution Hero */
+  .basic-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    margin: auto 0;
+    padding: 36px 12px 24px;
+    gap: 18px;
+  }
+  .basic-hero.hidden { display: none !important; }
+  .basic-hero-title {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    background: linear-gradient(135deg, #ffffff 15%, #7dd3fc 65%, #f472b6 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .basic-hero-sub {
+    font-size: 13.5px;
+    color: rgba(203, 213, 225, 0.78);
+    max-width: 480px;
+    line-height: 1.5;
+  }
+  .basic-hyper-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+    max-width: 540px;
+    margin-top: 4px;
+  }
+  @media (max-width: 560px) {
+    .basic-hyper-grid { grid-template-columns: 1fr; }
+  }
+  .hyper-tile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    padding: 13px 15px;
+    border-radius: 14px;
+    background: rgba(8, 19, 36, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    color: #f1f5f9;
+    cursor: pointer;
+    text-decoration: none;
+    transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease;
+  }
+  .hyper-tile:hover {
+    transform: translateY(-2px);
+    border-color: rgba(0, 245, 255, 0.52);
+    background: rgba(12, 28, 52, 0.92);
+  }
+  .hyper-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+    background: rgba(0, 245, 255, 0.12);
+    border: 1px solid rgba(0, 245, 255, 0.24);
+  }
+  .hyper-tile.pink .hyper-icon { background: rgba(255, 0, 127, 0.14); border-color: rgba(255, 0, 127, 0.32); }
+  .hyper-tile.green .hyper-icon { background: rgba(0, 255, 136, 0.12); border-color: rgba(0, 255, 136, 0.30); }
+  .hyper-tile.amber .hyper-icon { background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.30); }
+  .hyper-label { font-size: 13px; font-weight: 600; color: #f8fafc; }
+  .hyper-hint { font-size: 11px; color: rgba(148, 163, 184, 0.85); margin-top: 2px; }
+  .basic-ready-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: rgba(203, 213, 225, 0.82);
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(0, 255, 136, 0.08);
+    border: 1px solid rgba(0, 255, 136, 0.22);
+  }
+  .basic-solve-badge {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, 0.16);
+    border: 1px solid rgba(251, 191, 36, 0.45);
+    color: #fde68a;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .basic-solve-badge.active { display: inline-flex; }
+
+  /* EXPERT = former Advanced (full 3-column Tri-Deck Command HUD) */
+  body.mode-expert .deck-chamber {
     grid-template-columns: 335px 1fr 375px;
     max-width: none;
   }
 
   @media (max-width: 1380px) {
-    body.mode-advanced .deck-chamber {
+    body.mode-expert .deck-chamber {
       grid-template-columns: 295px 1fr 330px;
       padding: 10px;
       gap: 10px;
     }
   }
   @media (max-width: 1060px) {
-    body.mode-advanced .deck-chamber {
+    body.mode-expert .deck-chamber {
       grid-template-columns: 1fr;
       overflow-y: auto;
     }
@@ -1065,9 +1254,9 @@
         </svg>
       </div>
       <div class="brand-meta">
-        <h1>JINXAI RF COMPUTE <span style="font-size:11px;color:var(--plasma-pink)">MONOLITH v2.0</span></h1>
+        <h1>JINXAI <span class="brand-ver-tag">RF COMPUTE <span style="font-size:11px;color:var(--plasma-pink)">MONOLITH v2.3</span></span></h1>
         <div class="sub-telemetry">
-          <span>HOST: <b class="badge-tag">RT5370 (Wi-Fi 2)</b></span>
+          <span>HOST: <b class="badge-tag">RT5370 (Default / Universal Wi-Fi)</b></span>
           <span class="adv-only-sub">RESIDUAL: <b class="badge-tag" id="headAlpha">&alpha;<sub>RF</sub> 0.015</b></span>
           <span class="adv-only-sub">ACCEL: <b class="badge-tag" id="headAccel" style="color:var(--amber-flux)">AUTO FALLBACK</b></span>
           <span class="adv-only-sub">ETH: <b class="badge-tag" style="color:var(--biolum-emerald)">UNTOUCHED</b></span>
@@ -1076,6 +1265,11 @@
     </div>
 
     <div class="header-actions">
+      <div class="basic-ready-pill basic-only" title="Local AI, Vision, Image Generation & RF Physics active automatically">
+        <span class="synapse-dot"></span>
+        <span id="basicReadyText">Ready</span>
+      </div>
+
       <div class="synapse-stat-strip">
         <span class="synapse-dot"></span>
         <span id="headStatus">RF0 + VISION + SD</span>
@@ -1084,9 +1278,10 @@
       </div>
 
       <div class="synaptic-mode-pills">
-        <button class="mode-pill active" id="pillBasic" onclick="setUIMode('basic')">BASIC</button>
-        <button class="mode-pill" id="pillAdv" onclick="setUIMode('advanced')">ADVANCED</button>
-        <a class="mode-pill" href="http://127.0.0.1:8911" target="_blank" title="Open Standalone RF Lab">RF LAB &nearr;</a>
+        <button class="mode-pill active" id="pillBasic" onclick="setUIMode('basic')" title="Minimal 0-click & 1-click interface">BASIC</button>
+        <button class="mode-pill" id="pillAdv" onclick="setUIMode('advanced')" title="Full toolbar, presets, batch & agent macros">ADVANCED</button>
+        <button class="mode-pill" id="pillExpert" onclick="setUIMode('expert')" title="Full 3-column RF0 spectrum, Memory OS, Guardrails & LoRA Deck">EXPERT</button>
+        <a class="mode-pill rf-lab-link" href="http://127.0.0.1:8911" target="_blank" title="Open Standalone RF Lab">RF LAB &nearr;</a>
       </div>
     </div>
   </header>
@@ -1349,15 +1544,51 @@
         </div>
 
         <div class="transmission-logs" id="terminalLogs">
-          <div class="log-packet xeno-origin">
+          <!-- Super-Intuitive 0-Click / 1-Click Hypersolutions Hero (BASIC Mode Only) -->
+          <div class="basic-hero basic-only" id="basicHero">
+            <div class="basic-hero-title">What would you like to create?</div>
+            <div class="basic-hero-sub">Just type, paste a photo, or tap once below. Everything runs automatically.</div>
+            <div class="basic-hyper-grid">
+              <button class="hyper-tile pink" onclick="basicHyperImage()">
+                <div class="hyper-icon">&#127912;</div>
+                <div>
+                  <div class="hyper-label">Create Image</div>
+                  <div class="hyper-hint">1-click instant art generation</div>
+                </div>
+              </button>
+              <button class="hyper-tile" onclick="basicHyperPhoto()">
+                <div class="hyper-icon">&#128065;</div>
+                <div>
+                  <div class="hyper-label">Analyze Photo</div>
+                  <div class="hyper-hint">Pick or paste &mdash; reads automatically</div>
+                </div>
+              </button>
+              <button class="hyper-tile amber" onclick="basicHyperSolve()">
+                <div class="hyper-icon">&#9889;</div>
+                <div>
+                  <div class="hyper-label">Deep Solve</div>
+                  <div class="hyper-hint">1-click multi-step reasoning</div>
+                </div>
+              </button>
+              <a class="hyper-tile green" href="/lora-studio" target="_blank">
+                <div class="hyper-icon">&#10024;</div>
+                <div>
+                  <div class="hyper-label">Train Style / LoRA</div>
+                  <div class="hyper-hint">1-click custom model studio</div>
+                </div>
+              </a>
+            </div>
+          </div>
+
+          <div class="log-packet xeno-origin adv-boot-packet">
             <div class="log-meta-header">
               <span class="origin-tag">JINXAI RF COMPUTE // XENO-RF</span>
               <span id="bootMeta">RF0 + QWEN2-VL + VULKAN SD ONLINE</span>
             </div>
-            <div class="packet-content">Neuromorphic RF Core initialized on your TP-Link RT5370 (<code>Wi-Fi 2</code>, Ethernet untouched).
-Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop / <code>Ctrl+V</code>) for native Vision-Language inference, or click <strong>IMAGINE</strong> (or <code>/imagine ...</code>) for Vulkan Stable Diffusion seeded by live 2.4 GHz RF entropy. Toggle <strong>ADVANCED</strong> above for full RF lattice &amp; <code>llama.cpp</code> telemetry.</div>
+            <div class="packet-content">Neuromorphic RF Core initialized (RT5370 default + universal PC Wi-Fi, Ethernet untouched).
+Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop / <code>Ctrl+V</code>) for native Vision-Language inference, or click <strong>IMAGINE</strong> (or <code>/imagine ...</code>) for Vulkan Stable Diffusion seeded by live RF entropy. Switch to <strong>EXPERT</strong> above for full RF lattice, Memory OS, Guardrails &amp; <code>llama.cpp</code> telemetry.</div>
             <div class="subharmonic-telemetry" id="bootTelemetry">
-              <span>ENGINE: <b>llama.cpp + ggml-rf + mtmd + sd-cli</b></span>
+              <span>ENGINE: <b>llama.cpp + ggml-rf + mtmd + sd-server</b></span>
               <span>CARRIER: <b>Ch 1 &middot; Ch 6 &middot; Ch 11</b></span>
             </div>
           </div>
@@ -1395,11 +1626,13 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
             <input type="file" id="fileInput" accept="image/*" multiple style="display:none" onchange="handleFiles(this.files)" />
             <div class="command-lens">
               <span class="terminal-prompt-char">&gt;&gt;</span>
-              <input type="text" class="command-input" id="userInput" placeholder="Transmit prompt, paste image, or /imagine <visual directive>..." onkeydown="handleInputKey(event)"/>
-              <button class="lens-btn" title="Attach image for Qwen2-VL" onclick="document.getElementById('fileInput').click()">+ IMG</button>
-              <button class="lens-btn pink" id="imagineBtn" title="Generate with Vulkan Stable Diffusion x RT5370" onclick="triggerImagineFromInput()">IMAGINE</button>
+              <span class="basic-solve-badge basic-only" id="basicSolveBadge" onclick="toggleBasicDeepSolve(false)" title="Click to turn off Deep Solve">&#9889; Deep &times;</span>
+              <input type="text" class="command-input" id="userInput" placeholder="Ask anything, paste a photo, or say &quot;draw ...&quot;" onkeydown="handleInputKey(event)"/>
+              <button class="lens-btn" id="attachImgBtn" title="Add photo (auto-analyzes in Basic mode)" onclick="document.getElementById('fileInput').click()">+ IMG</button>
+              <button class="lens-btn pink" id="imagineBtn" title="1-click Create Image" onclick="triggerImagineFromInput()">IMAGINE</button>
+              <button class="lens-btn basic-only" id="btnBasicClear" style="display:none;padding:4px 9px" title="New Chat" onclick="clearChat()">&#8634;</button>
             </div>
-            <button class="transmit-btn" id="sendBtn" onclick="sendTransmission()">TRANSMIT</button>
+            <button class="transmit-btn" id="sendBtn" onclick="sendTransmission()">SEND</button>
           </div>
         </div>
       </div>
@@ -1687,15 +1920,84 @@ for (let i = 0; i < 13; i++) {
   eqContainer.appendChild(bar);
 }
 
-// Mode Switch (Basic Default / Advanced Tri-Deck)
+// 3-Tier Mode Switch: BASIC (Minimal 0/1-Click) | ADVANCED (Classic Single-Col) | EXPERT (Tri-Deck HUD)
+let currentUIMode = 'basic';
+let basicDeepSolveArmed = false;
+
 function setUIMode(mode) {
-  const isAdv = mode === 'advanced';
-  document.body.classList.toggle('mode-advanced', isAdv);
-  document.body.classList.toggle('mode-basic', !isAdv);
-  document.getElementById('pillBasic').classList.toggle('active', !isAdv);
-  document.getElementById('pillAdv').classList.toggle('active', isAdv);
-  try { localStorage.setItem('jinxai_xeno_mode', mode); } catch (_) {}
-  if (isAdv) setTimeout(resizeCanvas, 50);
+  const m = (mode === 'expert' || mode === 'advanced') ? mode : 'basic';
+  currentUIMode = m;
+  document.body.classList.toggle('mode-basic', m === 'basic');
+  document.body.classList.toggle('mode-advanced', m === 'advanced');
+  document.body.classList.toggle('mode-expert', m === 'expert');
+
+  const pBasic = document.getElementById('pillBasic');
+  const pAdv = document.getElementById('pillAdv');
+  const pExp = document.getElementById('pillExpert');
+  if (pBasic) pBasic.classList.toggle('active', m === 'basic');
+  if (pAdv) pAdv.classList.toggle('active', m === 'advanced');
+  if (pExp) pExp.classList.toggle('active', m === 'expert');
+
+  // Adapt button labels & placeholder for ultra-intuitive BASIC vs power modes
+  const inp = document.getElementById('userInput');
+  const imgBtn = document.getElementById('attachImgBtn');
+  const magBtn = document.getElementById('imagineBtn');
+  const sendBtn = document.getElementById('sendBtn');
+  if (m === 'basic') {
+    if (inp) inp.placeholder = 'Ask anything, paste a photo, or say "draw ..."';
+    if (imgBtn) imgBtn.textContent = '📎';
+    if (magBtn) magBtn.textContent = '🎨';
+    if (sendBtn) sendBtn.textContent = 'Send';
+  } else {
+    if (inp) inp.placeholder = 'Transmit prompt, paste image, or /imagine <visual directive>...';
+    if (imgBtn) imgBtn.textContent = '+ IMG';
+    if (magBtn) magBtn.textContent = 'IMAGINE';
+    if (sendBtn) sendBtn.textContent = 'TRANSMIT';
+  }
+
+  try { localStorage.setItem('jinxai_xeno_mode_v3', m); } catch (_) {}
+  if (m === 'expert') setTimeout(resizeCanvas, 50);
+}
+
+function toggleBasicDeepSolve(forceState) {
+  basicDeepSolveArmed = (typeof forceState === 'boolean') ? forceState : !basicDeepSolveArmed;
+  const b = document.getElementById('basicSolveBadge');
+  if (b) b.classList.toggle('active', basicDeepSolveArmed);
+  const inp = document.getElementById('userInput');
+  if (basicDeepSolveArmed && inp) {
+    inp.placeholder = 'Deep Solve active — ask any complex question and press Enter...';
+    inp.focus();
+  } else if (inp && currentUIMode === 'basic') {
+    inp.placeholder = 'Ask anything, paste a photo, or say "draw ..."';
+  }
+}
+
+function basicHyperImage() {
+  const inp = document.getElementById('userInput');
+  const txt = inp ? inp.value.trim() : '';
+  if (txt) {
+    inp.value = '';
+    runImagine(txt.replace(/^\/imagine\s+/i, ''));
+    return;
+  }
+  // True 1-click hypersolution: immediately generate a crisp signature showcase image!
+  runImagine('bioluminescent obsidian glass studio with glowing cyan and magenta light trails, ultra sharp, cinematic lighting');
+}
+
+function basicHyperPhoto() {
+  const fi = document.getElementById('fileInput');
+  if (fi) fi.click();
+}
+
+function basicHyperSolve() {
+  const inp = document.getElementById('userInput');
+  const txt = inp ? inp.value.trim() : '';
+  if (txt) {
+    inp.value = '';
+    runAgentPipelineUI('swarm', txt);
+    return;
+  }
+  toggleBasicDeepSolve(true);
 }
 
 // Real Live Polar Harmonic Wave Canvas (driven by live RT5370 H_band + SVD entropy!)
@@ -1715,7 +2017,7 @@ function resizeCanvas() {
 window.addEventListener('resize', resizeCanvas);
 
 function drawHoloWaves() {
-  if (!document.hidden && document.body.classList.contains('mode-advanced') && canvas.width > 0) {
+  if (!document.hidden && document.body.classList.contains('mode-expert') && canvas.width > 0) {
     wctx.clearRect(0, 0, canvas.width, canvas.height);
     const w = canvas.width;
     const h = canvas.height;
@@ -2245,7 +2547,7 @@ let activeLoraJobId = null;
 let loraPollTimer = null;
 
 function openLoraLab() {
-  setUIMode('advanced');
+  setUIMode('expert');
   const btn = document.getElementById('tabRightLora');
   if (btn) switchDeckTab('right', 'lora', btn);
   refreshLoraLabUI();
@@ -2601,10 +2903,26 @@ function renderPendingImages() {
 }
 function removePending(idx) { pendingImages.splice(idx, 1); renderPendingImages(); }
 function handleFiles(files) {
-  Array.from(files || []).forEach(file => {
-    if (!file.type.startsWith('image/') || pendingImages.length >= 4) return;
+  const imgFiles = Array.from(files || []).filter(f => f.type && f.type.startsWith('image/'));
+  if (!imgFiles.length) return;
+  let remaining = Math.min(imgFiles.length, Math.max(0, 4 - pendingImages.length));
+  if (remaining <= 0) return;
+  imgFiles.slice(0, remaining).forEach(file => {
     const reader = new FileReader();
-    reader.onload = () => { if (pendingImages.length < 4) { pendingImages.push(reader.result); renderPendingImages(); } };
+    reader.onload = () => {
+      if (pendingImages.length < 4) {
+        pendingImages.push(reader.result);
+        renderPendingImages();
+      }
+      remaining -= 1;
+      // 0-click BASIC hypersolution: attaching/pasting a photo with empty prompt analyzes immediately!
+      if (remaining === 0 && currentUIMode === 'basic' && !busy) {
+        const inp = document.getElementById('userInput');
+        if (inp && !inp.value.trim()) {
+          sendTransmission();
+        }
+      }
+    };
     reader.readAsDataURL(file);
   });
   document.getElementById('fileInput').value = '';
@@ -2621,6 +2939,11 @@ document.addEventListener('paste', (e) => {
 });
 
 function appendPacket(sender, text, originClass, imgUrls = []) {
+  const hero = document.getElementById('basicHero');
+  if (hero) hero.classList.add('hidden');
+  const clr = document.getElementById('btnBasicClear');
+  if (clr) clr.style.display = 'inline-flex';
+
   const container = document.getElementById('terminalLogs');
   const packet = document.createElement('div');
   packet.className = `log-packet ${originClass}`;
@@ -2629,7 +2952,8 @@ function appendPacket(sender, text, originClass, imgUrls = []) {
 
   const hdr = document.createElement('div');
   hdr.className = 'log-meta-header';
-  hdr.innerHTML = `<span class="origin-tag">${sender}</span><span>${timeStr} // RF0 ${lastRF ? '#' + lastRF.sweep_seq : 'INIT'}</span>`;
+  const displaySender = (currentUIMode === 'basic' && sender === 'HUMAN OPERATOR') ? 'You' : (currentUIMode === 'basic' && sender === 'JINXAI RF COMPUTE' ? 'JINXAI' : sender);
+  hdr.innerHTML = `<span class="origin-tag">${displaySender}</span><span class="rf-stamp">${timeStr} // RF0 ${lastRF ? '#' + lastRF.sweep_seq : 'INIT'}</span>`;
   packet.appendChild(hdr);
 
   if (imgUrls.length) {
@@ -2657,7 +2981,15 @@ function useImagine(txt) { runImagine(txt); }
 function triggerImagineFromInput() {
   const inp = document.getElementById('userInput');
   const txt = inp.value.trim();
-  if (!txt) { inp.placeholder = 'Enter visual prompt, then click IMAGINE (or /imagine ...)'; inp.focus(); return; }
+  if (!txt) {
+    if (currentUIMode === 'basic') {
+      basicHyperImage();
+      return;
+    }
+    inp.placeholder = 'Enter visual prompt, then click IMAGINE (or /imagine ...)';
+    inp.focus();
+    return;
+  }
   inp.value = '';
   runImagine(txt.replace(/^\/imagine\s+/i, ''));
 }
@@ -2671,8 +3003,19 @@ function clearChat() {
   history.length = 0;
   pendingImages.length = 0;
   renderPendingImages();
-  document.getElementById('terminalLogs').innerHTML = '';
-  appendPacket('JINXAI RF COMPUTE', 'Synaptic conduit cleared. Ready for next prompt, vision image, or /imagine directive.', 'xeno-origin');
+  toggleBasicDeepSolve(false);
+  const logs = document.getElementById('terminalLogs');
+  const hero = document.getElementById('basicHero');
+  logs.innerHTML = '';
+  if (hero) {
+    hero.classList.remove('hidden');
+    logs.appendChild(hero);
+  }
+  const clr = document.getElementById('btnBasicClear');
+  if (clr) clr.style.display = 'none';
+  if (currentUIMode !== 'basic') {
+    appendPacket('JINXAI RF COMPUTE', 'Synaptic conduit cleared. Ready for next prompt, vision image, or /imagine directive.', 'xeno-origin');
+  }
 }
 
 async function runImagine(promptText) {
@@ -2890,6 +3233,22 @@ async function sendTransmission() {
   const imgs = pendingImages.slice();
   if (!txt && !imgs.length) return;
 
+  // 0-click BASIC smart intent router: Deep Solve badge OR natural image phrasing -> instant action!
+  if (currentUIMode === 'basic' && txt && !imgs.length) {
+    if (basicDeepSolveArmed) {
+      inp.value = '';
+      toggleBasicDeepSolve(false);
+      runAgentPipelineUI('swarm', txt);
+      return;
+    }
+    const imgMatch = txt.match(/^(?:draw|paint|sketch|render|generate\s+(?:an?\s+)?(?:image|picture|photo|art)(?:\s+of)?|create\s+(?:an?\s+)?(?:image|picture|photo|art)(?:\s+of)?|make\s+(?:an?\s+)?(?:image|picture|photo|art)(?:\s+of)?)\s+(.+)/i);
+    if (imgMatch && imgMatch[1] && imgMatch[1].trim().length >= 3) {
+      inp.value = '';
+      runImagine(imgMatch[1].trim());
+      return;
+    }
+  }
+
   const userText = txt || 'Describe this image clearly.';
   inp.value = '';
   pendingImages.length = 0;
@@ -2997,8 +3356,8 @@ function handleInputKey(e) {
   }
 }
 
-const savedMode = (() => { try { return localStorage.getItem('jinxai_xeno_mode'); } catch (_) { return null; } })();
-setUIMode(savedMode === 'advanced' ? 'advanced' : 'basic');
+const savedMode = (() => { try { return localStorage.getItem('jinxai_xeno_mode_v3'); } catch (_) { return null; } })();
+setUIMode(savedMode === 'expert' ? 'expert' : (savedMode === 'advanced' ? 'advanced' : 'basic'));
 syncSliders();
 loadInfo();
 setInterval(pollRF, 3000);

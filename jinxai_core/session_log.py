@@ -23,8 +23,9 @@ import uuid
 from typing import Dict, List, Optional, Tuple
 
 from jinxai_core.guardrails import scrub_secrets
+from jinxai_core.runtime_paths import data_dir
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "jinxai_data")
+DATA_DIR = data_dir()
 SPILL_DIR = os.path.join(DATA_DIR, "spills")
 os.makedirs(SPILL_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "jinxai_monolith.db")

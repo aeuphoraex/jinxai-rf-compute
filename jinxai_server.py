@@ -47,6 +47,7 @@ from jinxai_core.omni_engine import (
     run_codeact_sandbox,
     run_multi_agent_pipeline,
 )
+from jinxai_core.runtime_paths import app_root, is_frozen, resolve_model_path, resolve_path, static_dir
 from jinxai_core.session_log import session_log
 
 try:
@@ -54,16 +55,17 @@ try:
 except ImportError:
     Image = None
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-STATIC_DIR = os.path.join(BASE_DIR, "static")
+BASE_DIR = app_root()
+STATIC_DIR = static_dir()
 UPLOAD_DIR = os.path.join(tempfile.gettempdir(), "jinxai_rf_compute_uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 _VK_PIPELINE_EXE = r"D:\llama.cpp\build-rf-vk-ninja\bin\llama-rf-pipeline.exe"
 _CPU_PIPELINE_EXE = r"D:\llama.cpp\build-rf-ninja\bin\llama-rf-pipeline.exe"
-PIPELINE_EXE = os.environ.get(
+PIPELINE_EXE = resolve_path(
     "JINXAI_RF_PIPELINE_EXE",
-    _VK_PIPELINE_EXE if os.path.exists(_VK_PIPELINE_EXE) else _CPU_PIPELINE_EXE,
+    [os.path.join("bin", "llama-rf-pipeline.exe"), "llama-rf-pipeline.exe"],
+    [_VK_PIPELINE_EXE, _CPU_PIPELINE_EXE],
 )
 VISION_MAX_SIDE = int(os.environ.get("JINXAI_VISION_MAX_SIDE", "336"))
 
@@ -71,15 +73,43 @@ MODEL_PROFILES = [
     {
         "id": "qwen2-vl-2b",
         "name": "Qwen2-VL 2B Instruct (Vulkan GPU + Vision + RF)",
-        "model": os.environ.get("JINXAI_RF_MODEL", r"F:\models\Qwen2-VL-2B-Instruct-Q4_K_M.gguf"),
-        "mmproj": os.environ.get("JINXAI_RF_MMPROJ", r"F:\models\mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
+        "model": resolve_model_path(
+            "JINXAI_RF_MODEL",
+            [
+                os.path.join("models", "Qwen2-VL-2B-Instruct-Q4_K_M.gguf"),
+                os.path.join("models", "llm", "Qwen2-VL-2B-Instruct-Q4_K_M.gguf"),
+            ],
+            r"F:\models\Qwen2-VL-2B-Instruct-Q4_K_M.gguf",
+        ),
+        "mmproj": resolve_model_path(
+            "JINXAI_RF_MMPROJ",
+            [
+                os.path.join("models", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
+                os.path.join("models", "llm", "mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
+            ],
+            r"F:\models\mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf",
+        ),
         "ngl": int(os.environ.get("JINXAI_NGL_2B", "29")),
     },
     {
         "id": "qwen25-vl-3b",
         "name": "Qwen2.5-VL 3B Instruct (Vulkan Hybrid + Vision + RF)",
-        "model": r"F:\Qwen2.5-VL-3B-Instruct-GGUF\Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf",
-        "mmproj": r"F:\Qwen2.5-VL-3B-Instruct-GGUF\mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf",
+        "model": resolve_model_path(
+            "JINXAI_RF_MODEL_3B",
+            [
+                os.path.join("models", "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf"),
+                os.path.join("models", "llm", "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf"),
+            ],
+            r"F:\Qwen2.5-VL-3B-Instruct-GGUF\Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf",
+        ),
+        "mmproj": resolve_model_path(
+            "JINXAI_RF_MMPROJ_3B",
+            [
+                os.path.join("models", "mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf"),
+                os.path.join("models", "llm", "mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf"),
+            ],
+            r"F:\Qwen2.5-VL-3B-Instruct-GGUF\mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf",
+        ),
         "ngl": int(os.environ.get("JINXAI_NGL_3B", "24")),
     },
 ]
@@ -1712,27 +1742,57 @@ def api_curate_variants():
 
 
 def main():
-    port = int(os.environ.get("JINXAI_RF_PORT", "8912"))
+    import argparse
+    import webbrowser
+
+    parser = argparse.ArgumentParser(description="JINXAI RF COMPUTE v2.3.2 Localhost WebUI Server")
+    parser.add_argument("--host", default=os.environ.get("JINXAI_RF_HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("JINXAI_RF_PORT", "8912")))
+    parser.add_argument("--no-daemon", action="store_true", help="Skip eager local LLM daemon startup at boot")
+    parser.add_argument("--open-browser", action="store_true", help="Open the WebUI in default browser on startup")
+    args, _unknown = parser.parse_known_args()
+
+    port = int(args.port)
+    host = str(args.host)
+    mode_tag = "FROZEN-EXE" if is_frozen() else "SOURCE"
     print("=========================================================================")
-    print("  JINXAI RF COMPUTE v2.2.0 MONOLITH  —  VL + SD + Embedded LoRA Studio")
-    print(f"  WebUI   : http://127.0.0.1:{port}")
+    print(f"  JINXAI RF COMPUTE v2.3.2 MONOLITH [{mode_tag}] — VL + SD + LoRA Studio")
+    print(f"  WebUI   : http://{host}:{port}")
+    print(f"  Studio  : http://{host}:{port}/lora-studio")
     print(f"  Engine  : {PIPELINE_EXE}")
     print(f"  Model   : {daemon.profile['model']}")
     print(f"  Vision  : {daemon.profile.get('mmproj', 'disabled')}")
-    print(f"  SD      : {'ONLINE (Warm Vulkan sd-server — ' + str(len(available_sd_profiles())) + ' checkpoints, ' + str(len(available_sd_presets())) + ' presets)' if sd_backend_ready() else 'OFFLINE'}")
+    print(f"  SD      : {'ONLINE (Warm Vulkan sd-server — ' + str(len(available_sd_profiles())) + ' checkpoints, ' + str(len(available_sd_presets())) + ' presets)' if sd_backend_ready() else 'STANDBY (place SD .safetensors in models/checkpoints/ or configure Cloud Accel)'}")
     print(f"  Accel   : mode={cloud_accel.mode} | gcloud_cli={'FOUND' if cloud_accel.get_config()['gcloud_cli_found'] else 'not found'}")
-    print("  Safety  : Read-only wlanapi.dll on Wi-Fi 2 (RT5370); Ethernet untouched.")
+    print("  Safety  : Read-only wlanapi.dll (RT5370 default + universal PC Wi-Fi); Ethernet untouched.")
     print("=========================================================================")
-    print("Booting hot llama.cpp + ggml-rf + mtmd VL daemon...")
-    daemon.start()
-    rf = daemon.get_rf_state()
-    print(
-        f"READY! Vision={'ON' if daemon._vision_ready else 'OFF'} | "
-        f"RF0 Sweep #{rf.get('sweep_seq', 0)} | {rf.get('num_emitters', 0)} emitters | "
-        f"peak {rf.get('primary_rssi_dbm', 0):.1f} dBm"
-    )
+
+    if args.no_daemon:
+        print("Skipping eager LLM daemon boot (--no-daemon). WebUI & APIs starting...")
+    elif os.path.isfile(PIPELINE_EXE) and os.path.isfile(daemon.profile["model"]):
+        print("Booting hot llama.cpp + ggml-rf + mtmd VL daemon...")
+        try:
+            daemon.start()
+            rf = daemon.get_rf_state()
+            print(
+                f"READY! Vision={'ON' if daemon._vision_ready else 'OFF'} | "
+                f"RF0 Sweep #{rf.get('sweep_seq', 0)} | {rf.get('num_emitters', 0)} emitters | "
+                f"peak {rf.get('primary_rssi_dbm', 0):.1f} dBm"
+            )
+        except Exception as exc:
+            print(f"[WARN] Local LLM daemon deferred ({exc}). WebUI will start; use Cloud Accel or place models in models/.")
+    else:
+        print(
+            "[INFO] Local LLM model not found at default path — starting WebUI in portable mode.\n"
+            f"       Drop Qwen2-VL GGUF into {os.path.join(BASE_DIR, 'models')} or set JINXAI_RF_MODEL, "
+            "or enable GCloud/Cloud Acceleration in the WebUI."
+        )
+
+    if args.open_browser:
+        threading.Timer(1.2, lambda: webbrowser.open(f"http://{host}:{port}")).start()
+
     atexit.register(daemon.stop)
-    app.run(host="127.0.0.1", port=port, debug=False, threaded=True, use_reloader=False)
+    app.run(host=host, port=port, debug=False, threaded=True, use_reloader=False)
 
 
 if __name__ == "__main__":

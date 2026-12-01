@@ -26,17 +26,23 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from jinxai_core.runtime_paths import resolve_path
 from jinxai_core.session_log import DATA_DIR
 
-JS_GGUF_SURGERY_DIR = os.environ.get("JINXAI_JS_GGUF_SURGERY_DIR", r"D:\JS-GGUF\GGUF-SURGERY")
+JS_GGUF_SURGERY_DIR = resolve_path(
+    "JINXAI_JS_GGUF_SURGERY_DIR",
+    [os.path.join("vendor", "js-gguf"), "js-gguf"],
+    [r"D:\JS-GGUF\GGUF-SURGERY"],
+)
 LORA_BAKER_JS = os.path.join(JS_GGUF_SURGERY_DIR, "gguf-sd-lora-baker.js")
 GGUF_TRANSCODER_JS = os.path.join(JS_GGUF_SURGERY_DIR, "gguf-safetensors-cross-format-transcoder.js")
 GGUF_REVERSE_JS = os.path.join(JS_GGUF_SURGERY_DIR, "gguf-safetensors-writer.js")
 HYPER_GATE_JS = r"C:\Users\FUCKERZ\.agents\skills\js-gguf-hypertheory-gate\scripts\gate.js"
 
-SD_CLI_EXE = os.environ.get(
+SD_CLI_EXE = resolve_path(
     "JINXAI_SD_CLI_EXE",
-    r"D:\llama.cpp\stable-diffusion.cpp\build-vk-ninja\bin\sd-cli.exe",
+    [os.path.join("bin", "sd-cli.exe"), "sd-cli.exe"],
+    [r"D:\llama.cpp\stable-diffusion.cpp\build-vk-ninja\bin\sd-cli.exe"],
 )
 COMFY_CKPT_DIR = r"F:\COMFYUI\models\checkpoints"
 COMFY_UNET_DIR = r"F:\COMFYUI\models\unet"
@@ -321,29 +327,31 @@ class SurgicalForgeManager:
         def _worker():
             lines: List[str] = []
             try:
-                import torch
+                import numpy as np
                 from safetensors import safe_open
-                from safetensors.torch import save_file
+                from safetensors.numpy import save_file
 
                 lines.append(f"Model A: {os.path.basename(pa)}")
                 lines.append(f"Model B: {os.path.basename(pb)}")
                 lines.append(f"Mode: {mode} | Alpha: {alpha} (exact FP32 accumulation -> FP16 trainable master)")
                 self._set_job(job_id, progress=0.12, log="\n".join(lines))
 
-                merged: Dict[str, torch.Tensor] = {}
+                merged: Dict[str, np.ndarray] = {}
                 spliced_count = 0
                 copied_a = 0
 
-                with safe_open(pa, framework="pt", device="cpu") as fa, safe_open(pb, framework="pt", device="cpu") as fb:
+                with safe_open(pa, framework="numpy") as fa, safe_open(pb, framework="numpy") as fb:
                     keys_a = list(fa.keys())
                     keys_b = set(fb.keys())
                     total = max(1, len(keys_a))
 
                     for idx, k in enumerate(keys_a):
                         ta = fa.get_tensor(k)
+                        ta_is_fp = np.issubdtype(ta.dtype, np.floating)
                         if k in keys_b:
                             tb = fb.get_tensor(k)
-                            if ta.shape == tb.shape and ta.is_floating_point() and tb.is_floating_point():
+                            tb_is_fp = np.issubdtype(tb.dtype, np.floating)
+                            if ta.shape == tb.shape and ta_is_fp and tb_is_fp:
                                 # Determine per-key blend weight w_b (0.0 = pure A, 1.0 = pure B)
                                 if mode == "block_splice":
                                     if "diffusion_model.input_blocks" in k:
@@ -360,14 +368,14 @@ class SurgicalForgeManager:
                                     # Weighted linear merge in exact FP32 (keeps VAE/CLIP stable unless UNet)
                                     w_b = alpha if "diffusion_model" in k else (alpha * 0.25)
 
-                                val = (1.0 - w_b) * ta.float() + w_b * tb.float()
-                                merged[k] = val.to(torch.float16).contiguous()
+                                val = (1.0 - w_b) * ta.astype(np.float32) + w_b * tb.astype(np.float32)
+                                merged[k] = np.ascontiguousarray(val.astype(np.float16))
                                 spliced_count += 1
                             else:
-                                merged[k] = ta.to(torch.float16).contiguous() if ta.is_floating_point() else ta
+                                merged[k] = np.ascontiguousarray(ta.astype(np.float16) if ta_is_fp else ta)
                                 copied_a += 1
                         else:
-                            merged[k] = ta.to(torch.float16).contiguous() if ta.is_floating_point() else ta
+                            merged[k] = np.ascontiguousarray(ta.astype(np.float16) if ta_is_fp else ta)
                             copied_a += 1
 
                         if idx % 150 == 0:

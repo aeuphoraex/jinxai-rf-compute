@@ -42,7 +42,9 @@ import urllib.error
 import urllib.request
 from typing import Dict, Generator, List, Optional, Tuple
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "jinxai_data")
+from jinxai_core.runtime_paths import data_dir
+
+DATA_DIR = data_dir()
 os.makedirs(DATA_DIR, exist_ok=True)
 CONFIG_PATH = os.path.join(DATA_DIR, "accel_config.json")
 

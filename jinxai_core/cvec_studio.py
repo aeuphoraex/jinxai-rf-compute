@@ -16,11 +16,13 @@ import time
 import uuid
 from typing import Dict, List, Optional
 
+from jinxai_core.runtime_paths import resolve_path
 from jinxai_core.session_log import DATA_DIR
 
-CVEC_GEN_EXE = os.environ.get(
+CVEC_GEN_EXE = resolve_path(
     "JINXAI_CVEC_GEN_EXE",
-    r"D:\llama.cpp\build-rf-vk-ninja\bin\llama-cvector-generator.exe",
+    [os.path.join("bin", "llama-cvector-generator.exe"), "llama-cvector-generator.exe"],
+    [r"D:\llama.cpp\build-rf-vk-ninja\bin\llama-cvector-generator.exe"],
 )
 CVEC_DIR = os.path.join(DATA_DIR, "control_vectors")
 TEXT_LORA_DIR = os.path.join(DATA_DIR, "text_loras")

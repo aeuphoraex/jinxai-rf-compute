@@ -38,13 +38,17 @@ try:
 except ImportError:
     Image = None
 
-SD_CLI_EXE = os.environ.get(
+from jinxai_core.runtime_paths import data_dir, resolve_model_path, resolve_path
+
+SD_CLI_EXE = resolve_path(
     "JINXAI_SD_CLI_EXE",
-    r"D:\llama.cpp\stable-diffusion.cpp\build-vk-ninja\bin\sd-cli.exe",
+    [os.path.join("bin", "sd-cli.exe"), "sd-cli.exe"],
+    [r"D:\llama.cpp\stable-diffusion.cpp\build-vk-ninja\bin\sd-cli.exe"],
 )
-SD_SERVER_EXE = os.environ.get(
+SD_SERVER_EXE = resolve_path(
     "JINXAI_SD_SERVER_EXE",
-    r"D:\llama.cpp\stable-diffusion.cpp\build-vk-ninja\bin\sd-server.exe",
+    [os.path.join("bin", "sd-server.exe"), "sd-server.exe"],
+    [r"D:\llama.cpp\stable-diffusion.cpp\build-vk-ninja\bin\sd-server.exe"],
 )
 SD_SERVER_HOST = os.environ.get("JINXAI_SD_SERVER_HOST", "127.0.0.1")
 SD_SERVER_PORT = int(os.environ.get("JINXAI_SD_SERVER_PORT", "8913"))
@@ -54,7 +58,7 @@ SD_OUTPUT_DIR = os.path.join(tempfile.gettempdir(), "jinxai_rf_compute_sd")
 os.makedirs(SD_OUTPUT_DIR, exist_ok=True)
 
 _DEFAULT_COMFY_LORA_DIR = r"F:\COMFYUI\models\loras"
-_LOCAL_LORA_FALLBACK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jinxai_data", "loras")
+_LOCAL_LORA_FALLBACK = os.path.join(data_dir(), "loras")
 SD_LORA_DIR = os.environ.get(
     "JINXAI_SD_LORA_DIR",
     _DEFAULT_COMFY_LORA_DIR if os.path.isdir(_DEFAULT_COMFY_LORA_DIR) else _LOCAL_LORA_FALLBACK,
@@ -69,8 +73,12 @@ SD_PROFILES = [
     {
         "id": "sd15-turbo-1step",
         "name": "SD 1.5 Turbo (1-Step Ultra-Fast, Vulkan)",
-        "model": os.environ.get(
+        "model": resolve_model_path(
             "JINXAI_SD_MODEL_TURBO",
+            [
+                os.path.join("models", "checkpoints", "sd15-fp16-turbosd-1step_baked.safetensors"),
+                os.path.join("models", "sd15-fp16-turbosd-1step_baked.safetensors"),
+            ],
             r"F:\COMFYUI\models\checkpoints\sd15-fp16-turbosd-1step_baked.safetensors",
         ),
         "default_steps": 1,
@@ -80,7 +88,14 @@ SD_PROFILES = [
     {
         "id": "sd15-lcm-4step",
         "name": "SD 1.5 LCM Baked (Fast 4-Step, Vulkan)",
-        "model": r"F:\COMFYUI\models\checkpoints\sd15-fp16-lcm_baked.safetensors",
+        "model": resolve_model_path(
+            "JINXAI_SD_MODEL_LCM",
+            [
+                os.path.join("models", "checkpoints", "sd15-fp16-lcm_baked.safetensors"),
+                os.path.join("models", "sd15-fp16-lcm_baked.safetensors"),
+            ],
+            r"F:\COMFYUI\models\checkpoints\sd15-fp16-lcm_baked.safetensors",
+        ),
         "default_steps": 4,
         "default_cfg": 1.8,
         "sampling_method": "lcm",
@@ -88,7 +103,14 @@ SD_PROFILES = [
     {
         "id": "sd15-base",
         "name": "SD 1.5 Pruned FP16 (Quality 12-Step, Vulkan)",
-        "model": r"F:\COMFYUI\models\checkpoints\v1-5-pruned-emaonly-fp16.safetensors",
+        "model": resolve_model_path(
+            "JINXAI_SD_MODEL_BASE",
+            [
+                os.path.join("models", "checkpoints", "v1-5-pruned-emaonly-fp16.safetensors"),
+                os.path.join("models", "v1-5-pruned-emaonly-fp16.safetensors"),
+            ],
+            r"F:\COMFYUI\models\checkpoints\v1-5-pruned-emaonly-fp16.safetensors",
+        ),
         "default_steps": 12,
         "default_cfg": 7.0,
         "sampling_method": "euler_a",

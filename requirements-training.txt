@@ -1,0 +1,9 @@
+# Optional local GPU PyTorch LoRA training stack (CUDA 12.4 recommended):
+#   pip install torch --index-url https://download.pytorch.org/whl/cu124
+#   pip install -r requirements-training.txt
+diffusers>=0.30.0
+peft>=0.12.0
+transformers>=4.44.0
+accelerate>=0.33.0
+safetensors>=0.4.3
+pillow>=10.0.0

@@ -38,9 +38,10 @@ try:
 except ImportError:
     Image = None
 
+from jinxai_core.runtime_paths import app_root, is_frozen, resolve_model_path, resolve_path
 from jinxai_core.session_log import DATA_DIR, DB_PATH
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = app_root()
 LIBRARIES_ROOT = os.path.join(DATA_DIR, "lora_libraries")
 os.makedirs(LIBRARIES_ROOT, exist_ok=True)
 
@@ -54,11 +55,22 @@ LORA_OUTPUT_DIR = os.environ.get(
 )
 os.makedirs(LORA_OUTPUT_DIR, exist_ok=True)
 
-DEFAULT_SD15_TRAIN_CKPT = os.environ.get(
+DEFAULT_SD15_TRAIN_CKPT = resolve_model_path(
     "JINXAI_SD15_TRAIN_CKPT",
+    [
+        os.path.join("models", "checkpoints", "v1-5-pruned-emaonly-fp16.safetensors"),
+        os.path.join("models", "v1-5-pruned-emaonly-fp16.safetensors"),
+    ],
     r"F:\COMFYUI\models\checkpoints\v1-5-pruned-emaonly-fp16.safetensors",
 )
-WORKER_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "train_sd15_lora_worker.py")
+WORKER_SCRIPT = resolve_path(
+    "JINXAI_TRAIN_WORKER_SCRIPT",
+    [
+        os.path.join("jinxai_core", "train_sd15_lora_worker.py"),
+        os.path.join("vendor", "train_sd15_lora_worker.py"),
+    ],
+    [os.path.join(os.path.dirname(os.path.abspath(__file__)), "train_sd15_lora_worker.py")],
+)
 SSD_DIFFUSERS_CACHE_DIR = os.path.join(DATA_DIR, "diffusers_cache")
 os.makedirs(SSD_DIFFUSERS_CACHE_DIR, exist_ok=True)
 
@@ -80,8 +92,12 @@ def discover_best_trainer_python() -> Tuple[str, str, Optional[str]]:
         r"C:\Python311\python.exe",
         r"C:\Python312\python.exe",
         os.path.join(REPO_ROOT, ".venv", "Scripts", "python.exe"),
-        sys.executable,
     ]
+    which_py = shutil.which("python")
+    if which_py:
+        candidates.append(which_py)
+    if not is_frozen():
+        candidates.append(sys.executable)
 
     best_cpu: Optional[Tuple[str, str, Optional[str]]] = None
     seen = set()

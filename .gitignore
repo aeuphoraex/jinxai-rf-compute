@@ -18,3 +18,8 @@ Thumbs.db
 
 # Local SQLite session logs, spill store, memory DB, and cloud accel credentials
 jinxai_data/
+
+# PyInstaller build and distribution outputs
+build/
+dist/
+dist_release/

@@ -21,9 +21,10 @@ import time
 from typing import Dict, List, Optional
 
 from jinxai_core.guardrails import scrub_secrets
+from jinxai_core.runtime_paths import app_root
 from jinxai_core.session_log import DB_PATH
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_ROOT = app_root()
 
 
 class MemoryOS:
