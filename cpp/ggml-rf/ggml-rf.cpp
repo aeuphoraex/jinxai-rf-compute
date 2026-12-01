@@ -40,7 +40,25 @@ inline int32_t freq_khz_to_channel(uint32_t freq_khz) {
     if (mhz >= 5000u && mhz <= 5900u) {
         return static_cast<int32_t>((mhz - 5000u) / 5u);
     }
+    // 6 GHz (Wi-Fi 6E / Wi-Fi 7: 5955..7115 MHz)
+    if (mhz >= 5955u && mhz <= 7115u) {
+        return static_cast<int32_t>((mhz - 5950u) / 5u);
+    }
     return 0;
+}
+
+inline int freq_channel_to_band3(uint32_t freq_khz, int32_t channel) {
+    const uint32_t mhz = freq_khz / 1000u;
+    if (mhz >= 5925u) {
+        // 6 GHz Wi-Fi 6E/7 tri-band split
+        return (mhz < 6325u) ? 0 : (mhz < 6725u ? 1 : 2);
+    }
+    if (mhz >= 4900u) {
+        // 5 GHz UNII-1/2A vs UNII-2C vs UNII-3
+        return (mhz < 5350u) ? 0 : (mhz < 5725u ? 1 : 2);
+    }
+    // 2.4 GHz (RT5370 default): Ch 1-4 / Ch 5-8 / Ch 9-14
+    return (channel <= 4) ? 0 : (channel <= 8 ? 1 : 2);
 }
 
 inline float freq_khz_to_wavelength_cm(uint32_t freq_khz) {
@@ -147,7 +165,16 @@ public:
         if (running_.load(std::memory_order_acquire)) {
             return hw_ready_.load(std::memory_order_acquire);
         }
-        target_substr_ = (target_substring && target_substring[0] != '\0') ? target_substring : "802.11n";
+        const char * env_iface = std::getenv("JINXAI_RF_INTERFACE");
+        if (target_substring && target_substring[0] != '\0') {
+            target_substr_ = target_substring;
+        } else if (env_iface && env_iface[0] != '\0') {
+            target_substr_ = env_iface;
+        } else {
+            // Default preferred adapter on this PC (TP-Link / Ralink RT5370 802.11n USB),
+            // with automatic universal fallback to any common PC Wi-Fi (Intel/Realtek/MediaTek/Qualcomm/Broadcom).
+            target_substr_ = "802.11n";
+        }
 
 #ifdef _WIN32
         if (!open_wlan_locked()) {
@@ -273,11 +300,11 @@ public:
             char buf[256];
             std::snprintf(
                 buf, sizeof(buf),
-                "TP-Link RT5370 RF Physics Engine (%s, %d live emitters, %.1f dBm peak)",
+                "RF0 Physics Engine (%s, %d live emitters, %.1f dBm peak)",
                 snap.interface_desc, snap.num_emitters, snap.primary_rssi_dbm);
             return std::string(buf);
         }
-        return "TP-Link RT5370 2.4GHz RF Physics Engine (Wi-Fi 2, read-only wlanapi.dll)";
+        return "RF0 Universal PC Wi-Fi Physics Engine (RT5370 default, read-only wlanapi.dll)";
     }
 
 private:
@@ -317,7 +344,16 @@ private:
             return false;
         }
 
+        // Ranked universal Windows Wi-Fi selection (strictly read-only wlanapi.dll, never touches Ethernet):
+        //   Tier 4: Explicit target_substr_ / JINXAI_RF_INTERFACE match (default: current RT5370 "802.11n")
+        //   Tier 3: TP-Link / Ralink / RT5370 USB adapter (keeps current Wi-Fi as default on this system)
+        //   Tier 2: Any secondary / USB / common PC Wi-Fi (Intel, Realtek, MediaTek, Qualcomm, Killer, Broadcom, Wi-Fi 6/6E/7)
+        //   Tier 1: First available WLAN interface reported by Windows
         DWORD chosen = 0;
+        int best_score = -1;
+        std::string lower_sub(target_substr_);
+        std::transform(lower_sub.begin(), lower_sub.end(), lower_sub.begin(), ::tolower);
+
         for (DWORD i = 0; i < pList->dwNumberOfItems; ++i) {
             char desc_utf8[256] = {};
             WideCharToMultiByte(
@@ -325,12 +361,35 @@ private:
                 pList->InterfaceInfo[i].strInterfaceDescription, -1,
                 desc_utf8, sizeof(desc_utf8), nullptr, nullptr);
             std::string lower_desc(desc_utf8);
-            std::string lower_sub(target_substr_);
             std::transform(lower_desc.begin(), lower_desc.end(), lower_desc.begin(), ::tolower);
-            std::transform(lower_sub.begin(), lower_sub.end(), lower_sub.begin(), ::tolower);
-            if (lower_desc.find(lower_sub) != std::string::npos) {
+
+            int score = 10;
+            if (!lower_sub.empty() && lower_desc.find(lower_sub) != std::string::npos) {
+                score = 100;
+            } else if (lower_desc.find("rt5370") != std::string::npos ||
+                       lower_desc.find("ralink") != std::string::npos ||
+                       lower_desc.find("tp-link") != std::string::npos ||
+                       lower_desc.find("802.11n") != std::string::npos) {
+                score = 80;
+            } else if (lower_desc.find("usb") != std::string::npos) {
+                score = 60;
+            } else if (lower_desc.find("intel") != std::string::npos ||
+                       lower_desc.find("realtek") != std::string::npos ||
+                       lower_desc.find("mediatek") != std::string::npos ||
+                       lower_desc.find("qualcomm") != std::string::npos ||
+                       lower_desc.find("killer") != std::string::npos ||
+                       lower_desc.find("broadcom") != std::string::npos ||
+                       lower_desc.find("wi-fi") != std::string::npos ||
+                       lower_desc.find("wireless") != std::string::npos) {
+                score = 50;
+            }
+            // Prefer ready/connected or disconnected adapters over not_ready interfaces
+            if (pList->InterfaceInfo[i].isState == wlan_interface_state_not_ready) {
+                score -= 25;
+            }
+            if (score > best_score) {
+                best_score = score;
                 chosen = i;
-                break;
             }
         }
 
@@ -551,11 +610,11 @@ private:
         next.perturbation_l2_db  = static_cast<float>(std::sqrt(sq_sum));
         next.perturbation_max_db = static_cast<float>(max_abs);
 
-        // 3. Build 3x3 orthogonal 2.4 GHz band matrix H_band(t) (Ch 1, Ch 6, Ch 11)
+        // 3. Build 3x3 orthogonal tri-band matrix H_band(t) (2.4 GHz Ch1/6/11 + 5 GHz + 6 GHz auto-folding)
         std::array<std::vector<float>, 3> band_amps;
         std::array<std::vector<float>, 3> band_deltas;
         for (const auto & e : emitters) {
-            const int band_idx = (e.channel <= 3) ? 0 : (e.channel <= 8 ? 1 : 2);
+            const int band_idx = freq_channel_to_band3(e.freq_khz, e.channel);
             const float amp_norm = std::pow(10.0f, (static_cast<float>(e.rssi_dbm) + 75.0f) / 20.0f) / 100.0f;
             auto bit = baseline_dbm_.find(e.bssid);
             const float bval = (bit != baseline_dbm_.end()) ? bit->second : static_cast<float>(e.rssi_dbm);

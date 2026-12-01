@@ -1648,7 +1648,7 @@ print('Live RT5370 SVD:', result)</textarea>
   <!-- High-Precision Hardware Telemetry Footer -->
   <footer class="hud-footer">
     <div class="footer-metrics">
-      <div class="metric-token"><span>HARDWARE:</span> <b>TP-Link RT5370 (Wi-Fi 2, 1T1R)</b></div>
+      <div class="metric-token"><span>HARDWARE:</span> <b id="footerWifiHw">TP-Link RT5370 (Default / Universal PC Wi-Fi)</b></div>
       <div class="metric-token"><span>GPU:</span> <b>GTX 1050 Ti (Vulkan0)</b></div>
       <div class="metric-token"><span>SEQLOCK:</span> <b>~52 ns</b></div>
       <div class="metric-token"><span>ETH:</span> <b style="color:var(--biolum-emerald)">UNTOUCHED</b></div>
@@ -1823,6 +1823,8 @@ function renderRF(rf, visionReady) {
   document.getElementById('headEntropy').textContent = `${ent.toFixed(2)} bits`;
   document.getElementById('sweepTag').textContent = `SWEEP #${rf.sweep_seq}`;
   document.getElementById('wavePerturb').textContent = `${pert.toFixed(2)} dB`;
+  const hwEl = document.getElementById('footerWifiHw');
+  if (hwEl && rf.interface_desc) hwEl.textContent = `${rf.interface_desc} (Read-Only WLAN)`;
 
   // Circular Gauges (circumference = 2*pi*30 = 188.5)
   const entFrac = Math.max(0.05, Math.min(1.0, ent / 2.2));

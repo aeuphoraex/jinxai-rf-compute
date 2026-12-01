@@ -242,7 +242,7 @@ class WarmSDServerManager:
             "--lora-model-dir", SD_LORA_DIR,
             "--lora-apply-mode", "at_runtime" if model_path.lower().endswith(".gguf") else "auto",
             "--backend", "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0",
-            "--offload-to-cpu",
+            "--params-backend", "diffusion=Vulkan0,te=cpu,vae=Vulkan0",
             "--flash-attn", "off,diffusion=on",
             "--vae-tiling",
         ]
@@ -579,6 +579,7 @@ def generate_rf_image(
     rf_lora_mix: bool = False,
     auto_batch: bool = True,
     batch_count: Optional[int] = None,
+    before_local_vram_hook=None,
 ) -> Dict:
     """
     Runs native stable-diffusion.cpp on Vulkan GTX 1050 Ti (persistent warm sd-server.exe
@@ -676,9 +677,9 @@ def generate_rf_image(
             target_variants = 1
             auto_batched = False
 
-        # Co-resident 4 GB VRAM safety guard (llama-rf-pipeline holds ~2.25 GB on Vulkan0):
-        # run 1-at-a-time warm bursts at 512px (2-at-a-time at <=384px) so workspace never OOMs!
-        safe_vram_chunk = 2 if max(width, height) <= 384 else 1
+        # With 4 GB VRAM arbitration (LLM parked during local SD), GTX 1050 Ti has ~3.5 GB clean VRAM:
+        # batch_size=2 at 512px (and up to 4 at <=384px) fits cleanly with --flash-attn + --vae-tiling!
+        safe_vram_chunk = 4 if max(width, height) <= 384 else 2
         variants_out: List[Dict] = []
 
         # Tier-1 First Mode: GCloud / cGPU primary when operator selects gcloud_cgpu_first
@@ -706,9 +707,11 @@ def generate_rf_image(
                 variants_out = []
                 img_b64 = None
 
-        # Primary local path: Warm persistent Vulkan sd-server.exe with VRAM-safe chunked batching!
+        # Primary local path: Warm persistent Vulkan sd-server.exe with VRAM arbitration + chunked batching!
         if img_b64 is None and _warm_sd.is_available():
             try:
+                if before_local_vram_hook is not None:
+                    before_local_vram_hook()
                 if _warm_sd.ensure_loaded(profile["model"], vae_tiling=needs_vae_tiling):
                     rem = target_variants
                     chunk_idx = 0
@@ -749,6 +752,11 @@ def generate_rf_image(
         # Local fallback path: direct Vulkan sd-cli.exe subprocess with step-aware dynamic timeout
         local_err: Optional[Exception] = None
         if img_b64 is None and os.path.exists(SD_CLI_EXE):
+            if before_local_vram_hook is not None:
+                try:
+                    before_local_vram_hook()
+                except Exception:
+                    pass
             cli_prompt = prompt
             if resolved_loras:
                 tags = " ".join(f"<lora:{os.path.splitext(l['path'])[0]}:{l['multiplier']}>" for l in resolved_loras)
@@ -758,7 +766,7 @@ def generate_rf_image(
                 "-m", profile["model"],
                 "--lora-model-dir", SD_LORA_DIR,
                 "--backend", "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0",
-                "--offload-to-cpu",
+                "--params-backend", "diffusion=Vulkan0,te=cpu,vae=Vulkan0",
                 "--flash-attn", "off,diffusion=on",
                 "--vae-tiling",
                 "-p", cli_prompt,

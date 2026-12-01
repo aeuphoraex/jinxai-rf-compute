@@ -232,6 +232,23 @@ class JinxAIRFDaemon:
         with self._lock:
             self._stop_locked()
 
+    def park_for_vram(self) -> None:
+        """Temporarily parks llama-rf-pipeline.exe (~0.2s) to hand full 4 GB GTX 1050 Ti VRAM to local SD/LoRA."""
+        with self._lock:
+            if self._ready and self._proc and self._proc.poll() is None:
+                try:
+                    self._last_rf = self._cmd_state_locked()
+                except Exception:
+                    pass
+                self._stop_locked()
+
+    def ensure_started(self) -> None:
+        """Automatically releases warm sd-server.exe VRAM and resumes llama-rf-pipeline.exe if parked."""
+        if self._ready and self._proc and self._proc.poll() is None:
+            return
+        stop_warm_sd_server()
+        self.start()
+
     def _cmd_state_locked(self) -> Dict:
         assert self._proc and self._proc.stdin and self._proc.stdout
         self._proc.stdin.write("STATE\n")
@@ -260,6 +277,7 @@ class JinxAIRFDaemon:
             self._lock.release()
 
     def calibrate_baseline(self) -> Dict:
+        self.ensure_started()
         with self._lock:
             assert self._proc and self._proc.stdin and self._proc.stdout
             self._proc.stdin.write("CALIBRATE\n")
@@ -278,6 +296,7 @@ class JinxAIRFDaemon:
 
     def set_text_loras(self, loras: List[Dict]) -> Dict:
         """Hot-swaps one or more .gguf text/VL LoRAs in llama-rf-pipeline.exe with zero daemon restart."""
+        self.ensure_started()
         with self._lock:
             if not self._ready or not self._proc or self._proc.poll() is not None:
                 raise RuntimeError("Daemon not running")
@@ -306,6 +325,7 @@ class JinxAIRFDaemon:
 
     def set_control_vector(self, path: str, scale: float = 1.0, il_start: int = 8, il_end: int = 24) -> Dict:
         """Hot-swaps a .gguf RepE Control Vector directly onto transformer layers [il_start, il_end]."""
+        self.ensure_started()
         with self._lock:
             if not self._ready or not self._proc or self._proc.poll() is not None:
                 raise RuntimeError("Daemon not running")
@@ -399,6 +419,7 @@ class JinxAIRFDaemon:
     ) -> Generator[Dict, None, None]:
         saved_paths: List[str] = []
         try:
+            self.ensure_started()
             for durl in image_data_urls[:4]:
                 if durl:
                     saved_paths.append(_save_data_url_image(durl))
@@ -527,6 +548,7 @@ def api_imagine():
             rf_lora_mix=bool(data.get("rf_lora_mix", False)),
             auto_batch=bool(data.get("auto_batch", True)),
             batch_count=int(data["batch_count"]) if data.get("batch_count") not in (None, "", 0, "auto") else None,
+            before_local_vram_hook=daemon.park_for_vram,
         )
         res["preset_id"] = preset.get("id", "custom") if same_profile else "custom"
         sid = str(data.get("session_id") or "main")
@@ -1198,6 +1220,7 @@ def openai_images_generations():
             steps=int(d["steps"]) if d.get("steps") is not None else 1,
             auto_batch=(n_imgs == 1 and bool(d.get("auto_batch", False))),
             batch_count=n_imgs if n_imgs > 1 else None,
+            before_local_vram_hook=daemon.park_for_vram,
         )
         data_items = [
             {"b64_json": v["image_data_url"].split(",", 1)[-1], "revised_prompt": prompt}
@@ -1360,6 +1383,7 @@ def api_lora_image_unlink(image_id: str):
 def api_lora_auto_caption(lib_id: str):
     d = request.get_json(force=True, silent=True) or {}
     overwrite = bool(d.get("overwrite", False))
+    daemon.ensure_started()
     if not daemon._vision_ready:
         return jsonify({"error": "Local Qwen2-VL vision encoder (mmproj) is not loaded."}), 400
 
@@ -1410,12 +1434,16 @@ def api_lora_train(lib_id: str):
         )
         if k in d and d[k] is not None
     }
+    def _release_all_gpu_vram() -> None:
+        stop_warm_sd_server()
+        daemon.park_for_vram()
+
     try:
         job = lora_studio.start_training_job(
             library_id=lib_id,
             backend=backend,
             overrides=overrides,
-            before_local_gpu_hook=stop_warm_sd_server if backend == "local_sd15_peft" else None,
+            before_local_gpu_hook=_release_all_gpu_vram if backend == "local_sd15_peft" else None,
         )
         session_log.append_event(
             "main",
@@ -1609,6 +1637,7 @@ def api_curate_variants():
     auto_save = bool(d.get("auto_save", True))
     if not variants:
         return jsonify({"error": "variants array is required"}), 400
+    daemon.ensure_started()
     if not daemon._vision_ready:
         return jsonify({"error": "Local Qwen2-VL vision encoder (mmproj) is not loaded."}), 400
 

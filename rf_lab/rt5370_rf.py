@@ -14,6 +14,7 @@ from __future__ import annotations
 import ctypes
 import ctypes.wintypes as wt
 import math
+import os
 import threading
 import time
 from dataclasses import dataclass, asdict
@@ -134,6 +135,7 @@ PHY_TYPES = {
     8: "802.11ac",
     9: "802.11ad",
     10: "802.11ax",
+    11: "802.11be",
 }
 
 
@@ -145,6 +147,8 @@ def freq_khz_to_channel(freq_khz: int) -> int:
         return (mhz - 2407) // 5
     if 5000 <= mhz <= 5900:
         return (mhz - 5000) // 5
+    if 5955 <= mhz <= 7115:
+        return (mhz - 5950) // 5
     return 0
 
 
@@ -282,17 +286,28 @@ class RT5370Sampler:
 
             array_offset = WLAN_INTERFACE_INFO_LIST.InterfaceInfo.offset
             chosen = None
-            all_ifaces = []
+            best_score = -1
+            env_sub = (os.environ.get("JINXAI_RF_INTERFACE") or "").strip().lower() if "os" in globals() else ""
+            want = env_sub or (target_substring or "802.11n").strip().lower()
             for i in range(n):
                 info = WLAN_INTERFACE_INFO.from_address(p_list.value + array_offset + i * ctypes.sizeof(WLAN_INTERFACE_INFO))
                 desc = info.strInterfaceDescription
+                low = desc.lower()
                 guid = GUID(info.InterfaceGuid.Data1, info.InterfaceGuid.Data2, info.InterfaceGuid.Data3, info.InterfaceGuid.Data4)
-                all_ifaces.append((guid, desc))
-                if target_substring.lower() in desc.lower():
+                score = 10
+                if want and want in low:
+                    score = 100
+                elif any(k in low for k in ("rt5370", "ralink", "tp-link", "802.11n")):
+                    score = 80
+                elif "usb" in low:
+                    score = 60
+                elif any(k in low for k in ("intel", "realtek", "mediatek", "qualcomm", "killer", "broadcom", "wi-fi", "wireless")):
+                    score = 50
+                if info.isState == 0:  # wlan_interface_state_not_ready
+                    score -= 25
+                if score > best_score:
+                    best_score = score
                     chosen = (guid, desc)
-                    break
-            if chosen is None:
-                chosen = all_ifaces[0]
             return chosen
         finally:
             self._wlan.WlanFreeMemory(p_list)
