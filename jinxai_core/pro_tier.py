@@ -59,6 +59,14 @@ PRO_CATALOG: List[Dict[str, Any]] = [
         "tier": "pro",
         "price_monthly_usd": 19,
     },
+    {
+        "id": "pro_bio_brain_deep",
+        "category": "Bio-Brain",
+        "name": "Bio-Latent Brain Deep Plasticity (Up to 200 Wake Ticks + Rapid GGUF Distillation)",
+        "summary": "Unlocks extended 3-factor local plasticity bursts, multi-cycle hippocampal replay, and permanent GGUF v3 Q4_0 skill spawning.",
+        "tier": "pro",
+        "price_monthly_usd": 19,
+    },
 ]
 
 

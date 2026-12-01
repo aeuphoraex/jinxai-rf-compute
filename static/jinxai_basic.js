@@ -11,7 +11,8 @@
     audio: 'speech',
     code: 'generate',
     superagent: 'verified-answer',
-    engineer: 'standard'
+    engineer: 'standard',
+    biobrain: 'think'
   };
 
   var PLACEHOLDERS = {
@@ -22,7 +23,8 @@
     engineer:   'Enter a software title & goal \u2014 continuous predictive Complete \u2192 Over-Complete \u2192 Innovate',
     image:      'Describe the image you want',
     video:      'Describe the motion clip you want',
-    audio:      'Enter speech text for TTS, or describe an ambient pad, beat, or sci-fi SFX'
+    audio:      'Enter speech text for TTS, or describe an ambient pad, beat, or sci-fi SFX',
+    biobrain:   'Send a sensory stimulus to the Biologically-Wired Latent GGUF v3 Brain (or run Wake/Sleep)'
   };
 
   var SUB_CHIPS = {
@@ -55,6 +57,12 @@
     engineer: [
       { id: 'standard',   label: 'Continuous Cycles',  pro: false },
       { id: 'infinite_pro', label: 'Uncapped Pro Swarm', pro: true, feature: 'pro_code_suite' }
+    ],
+    biobrain: [
+      { id: 'think',     label: 'RF-Sensory Think',       pro: false },
+      { id: 'wake',      label: 'Wake Cycle (15 ticks)',  pro: false },
+      { id: 'sleep',     label: 'Sleep Consolidate GGUF', pro: false },
+      { id: 'wake_pro',  label: 'Deep Plasticity (60t)',  pro: true, feature: 'pro_bio_brain_deep' }
     ]
   };
 
@@ -95,7 +103,7 @@
   window.setBasicIntent = function (name, focus) {
     if (!PLACEHOLDERS[name]) name = 'chat';
     intent = name;
-    ['chat', 'agentic', 'code', 'superagent', 'engineer', 'image', 'video', 'audio'].forEach(function (k) {
+    ['chat', 'agentic', 'code', 'superagent', 'engineer', 'image', 'video', 'audio', 'biobrain'].forEach(function (k) {
       var p = el('intPill-' + k);
       if (p) p.classList.toggle('active', k === name);
     });
@@ -245,6 +253,54 @@
     }
   };
 
+  window.runBioBrain = async function (promptText) {
+    if (typeof busy !== 'undefined' && busy) return;
+    var mode = subOption.biobrain || 'think';
+    busy = true;
+    setBusyUI(true, 'BIO-LATENT BRAIN...');
+    appendPacket('HUMAN OPERATOR', '/biobrain [' + mode + '] ' + (promptText || '(autonomous cycle)'), 'user-origin');
+    var bot = appendPacket('JINXAI BIO-LATENT BRAIN (GGUF v3 Q4_0)', 'Running biological cycle\u2026', 'xeno-origin');
+    try {
+      var url = '/api/bio-brain/think';
+      var payload = { prompt: promptText || 'sensory pulse', ticks: 6, use_rf: true };
+      if (mode === 'wake') { url = '/api/bio-brain/wake'; payload = { steps: 15, use_rf: true }; }
+      else if (mode === 'wake_pro') { url = '/api/bio-brain/wake'; payload = { steps: 60, use_rf: true }; }
+      else if (mode === 'sleep') { url = '/api/bio-brain/sleep'; payload = { replay_steps: 35 }; }
+      var res = await fetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      var d = await res.json();
+      if (res.status === 402 && d.requires_pro) {
+        bot.content.textContent = d.error;
+        if (window.jinxaiPro) window.jinxaiPro.openModal(d.pro_feature_id);
+        return;
+      }
+      if (!res.ok) throw new Error(d.error || 'Bio-Brain call failed');
+      if (d.consolidated_skill) {
+        var sk = d.consolidated_skill;
+        bot.content.textContent = 'SLEEP CONSOLIDATION COMPLETE \u00B7 Distilled permanent GGUF v3 Q4_0 skill: ' +
+          sk.filename + ' (' + sk.size_bytes + ' bytes, ' + sk.segment_id + ') from ' + sk.replayed_episodes +
+          ' hippocampal episodes in ' + sk.elapsed_ms + 'ms. Active GGUFs: ' + d.active_gguf_count + '.';
+      } else if (d.run) {
+        var r = d.run;
+        bot.content.textContent = 'WAKE CYCLE (' + r.steps + ' ticks) \u00B7 surprise ' + r.start_surprise + ' \u2192 ' +
+          r.end_surprise + ' \u00B7 avg_reward=' + r.avg_reward + ' \u00B7 active GGUFs=' + d.active_gguf_count +
+          ' \u00B7 hippocampus=' + d.hippocampus_episodes + ' \u00B7 winners=' + (d.last_winners || []).join(', ');
+      } else if (d.thought) {
+        var th = d.thought;
+        bot.content.textContent = 'RF-SENSORY THINK (' + th.ticks + ' ticks) \u00B7 surprise=' + th.final_surprise +
+          ' \u00B7 reward=' + th.avg_reward + ' \u00B7 action_rms=' + th.action_bus_rms +
+          ' \u00B7 winners=[' + (th.winning_gguf_segments || []).join(', ') + '] \u00B7 latent_z=' +
+          JSON.stringify(th.latent_z_preview);
+      }
+    } catch (err) {
+      bot.content.textContent = '[Bio-Brain error: ' + err.message + ']';
+    } finally {
+      busy = false; setBusyUI(false, 'ONLINE');
+    }
+  };
+
   window.basicHyperVideo = function () {
     var inp = el('userInput');
     var txt = inp ? inp.value.trim() : '';
@@ -267,6 +323,7 @@
           inp.value = ''; return window.runAgentPipelineUI('swarm', txt);
         }
         if (intent === 'superagent') { inp.value = ''; return window.runSuperAgent(txt); }
+        if (intent === 'biobrain') { inp.value = ''; return window.runBioBrain(txt); }
         if (intent === 'audio') { inp.value = ''; return window.runAudio(txt); }
         if (intent === 'image') { inp.value = ''; return window.runImagine(txt); }
         if (intent === 'video') { inp.value = ''; return window.runVideo(txt); }

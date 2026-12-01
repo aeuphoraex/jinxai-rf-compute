@@ -2020,6 +2020,50 @@ def api_superagents_run():
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
+@app.route("/api/bio-brain/status", methods=["GET"])
+def api_bio_brain_status():
+    from jinxai_core.bio_latent_brain import get_bio_brain
+    return jsonify(get_bio_brain().status())
+
+
+@app.route("/api/bio-brain/wake", methods=["POST"])
+def api_bio_brain_wake():
+    from jinxai_core import pro_tier
+    from jinxai_core.bio_latent_brain import get_bio_brain
+    d = request.get_json(force=True, silent=True) or {}
+    steps = int(d.get("steps", 15))
+    use_rf = bool(d.get("use_rf", True))
+    is_pro = pro_tier.is_pro_enabled()
+    if steps > 30 and not is_pro:
+        return jsonify({
+            "ok": False,
+            "requires_pro": True,
+            "pro_feature_id": "pro_bio_brain_deep",
+            "error": "Deep Plasticity (>30 Wake ticks / batch) requires JINXAI Pro Tier.",
+        }), 402
+    rf_state = daemon.get_rf_state() if use_rf else None
+    return jsonify(get_bio_brain().run_wake(steps=steps, rf_state=rf_state))
+
+
+@app.route("/api/bio-brain/sleep", methods=["POST"])
+def api_bio_brain_sleep():
+    from jinxai_core.bio_latent_brain import get_bio_brain
+    d = request.get_json(force=True, silent=True) or {}
+    replay_steps = int(d.get("replay_steps", 35))
+    return jsonify(get_bio_brain().run_sleep(replay_steps=replay_steps))
+
+
+@app.route("/api/bio-brain/think", methods=["POST"])
+def api_bio_brain_think():
+    from jinxai_core.bio_latent_brain import get_bio_brain
+    d = request.get_json(force=True, silent=True) or {}
+    prompt = str(d.get("prompt") or "").strip()
+    ticks = int(d.get("ticks", 5))
+    use_rf = bool(d.get("use_rf", True))
+    rf_state = daemon.get_rf_state() if use_rf else None
+    return jsonify(get_bio_brain().think(prompt=prompt, rf_state=rf_state, ticks=ticks))
+
+
 @app.route("/api/proprietary/status", methods=["GET"])
 def api_proprietary_status():
     """
