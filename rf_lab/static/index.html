@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RT5370 RF Physics Compute Lab</title>
+<style>
+  :root {
+    --bg: #0a0e14;
+    --panel: #111822;
+    --panel-alt: #161f2d;
+    --border: #223044;
+    --text: #e2ecf8;
+    --muted: #8ca0b8;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #a78bfa;
+    --mono: 'Cascadia Code', 'Consolas', 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    line-height: 1.45;
+  }
+  header {
+    padding: 14px 22px;
+    background: linear-gradient(90deg, #0d1520, #131e2e);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .title-group h1 {
+    margin: 0;
+    font-size: 18px;
+    letter-spacing: 0.4px;
+    color: #f8fafc;
+  }
+  .title-group .sub {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .badge {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel-alt);
+  }
+  .badge.ok { border-color: #166534; color: #86efac; background: #052e16; }
+  .badge.live { border-color: #0369a1; color: #7dd3fc; background: #082f49; }
+  .badge.warn { border-color: #92400e; color: #fcd34d; background: #451a03; }
+
+  .banner {
+    margin: 12px 20px 0;
+    padding: 10px 14px;
+    background: #101926;
+    border: 1px solid #263954;
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    font-size: 12.5px;
+    color: #cbd5e1;
+  }
+  .banner strong { color: #f8fafc; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 14px;
+    padding: 14px 20px 28px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .span-7 { grid-column: span 7; }
+  .span-5 { grid-column: span 5; }
+  .span-6 { grid-column: span 6; }
+  .span-12 { grid-column: span 12; }
+  @media (max-width: 1100px) {
+    .span-7, .span-5, .span-6 { grid-column: span 12; }
+  }
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+  .card-head h2 {
+    margin: 0;
+    font-size: 14.5px;
+    color: #f1f5f9;
+  }
+  .tag {
+    font-size: 10.5px;
+    font-family: var(--mono);
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: #1e293b;
+    color: var(--accent);
+  }
+  .tag.phys { background: #052e16; color: #86efac; }
+  .tag.hybrid { background: #2e1065; color: #ddd6fe; }
+
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
+  }
+  .kpi {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .kpi .lbl { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi .val { font-size: 18px; font-weight: 700; font-family: var(--mono); margin-top: 2px; color: #f8fafc; }
+
+  canvas {
+    width: 100%;
+    background: #070b10;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: block;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+  th, td {
+    padding: 5px 7px;
+    border-bottom: 1px solid #1b2636;
+    text-align: left;
+  }
+  th { color: var(--muted); font-weight: 600; font-size: 10.5px; text-transform: uppercase; }
+  tr:hover td { background: #141e2c; }
+
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button {
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  button:hover { background: #28364c; border-color: var(--accent); }
+  button.primary { background: #0369a1; border-color: #0284c7; color: #fff; }
+  button.primary:hover { background: #0284c7; }
+  button.green { background: #15803d; border-color: #16a34a; color: #fff; }
+  button.green:hover { background: #16a34a; }
+  button.danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
+
+  select, input[type="text"], input[type="number"] {
+    background: #0c121b;
+    color: #f1f5f9;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 6px 9px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .math-box {
+    background: #0b111a;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .muted { color: var(--muted); font-size: 12px; }
+  .pill-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #1a2434;
+    border: 1px solid #2b3c55;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .pred-banner {
+    padding: 12px;
+    border-radius: 8px;
+    background: #06281c;
+    border: 1px solid #15803d;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .pred-banner .big { font-size: 20px; font-weight: 700; color: #86efac; font-family: var(--mono); }
+  .matrix-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .cell {
+    background: #0b121c;
+    border: 1px solid #253449;
+    border-radius: 5px;
+    padding: 6px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="title-group">
+    <h1>RT5370 RF Physics Compute Lab</h1>
+    <div class="sub" id="hwLine">Connecting to TP-Link / Ralink RT5370 (Wi-Fi 2)...</div>
+  </div>
+  <div class="badges">
+    <span class="badge ok">ETHERNET UNTOUCHED</span>
+    <span class="badge live" id="sweepBadge">SWEEP #0</span>
+    <span class="badge" id="scanMsBadge">-- ms</span>
+    <span class="badge warn" id="emitterBadge">0 EMITTERS</span>
+  </div>
+</header>
+
+<div class="banner">
+  <strong>Physical Honesty Boundary (TP-Link / Ralink RT5370, 1T1R 2.4 GHz):</strong>
+  Single-antenna 1T1R hardware <em>cannot</em> perform active multi-antenna TX phase beamforming or export Windows NDIS complex OFDM phase CSI.
+  What <strong>IS</strong> executing in real physics right now: <strong>(1)</strong> Speed-of-light 3D room multipath wave superposition across all live ambient 2.4 GHz transmitters,
+  <strong>(2)</strong> Hardware analog logarithmic RSSI detection inside the RT5370 front-end (converting Beer-Lambert RF power multiplication into analog dB addition), and
+  <strong>(3)</strong> Zero-CPU physical RF reservoir sensing ($y = W \Phi_{\text{RF}}$).
+</div>
+
+<div class="grid">
+  <!-- MODULE 1: 3D ROOM SCATTERING MATRIX H(t) & SVD -->
+  <section class="card span-7">
+    <div class="card-head">
+      <h2>1. 3D Room Scattering Matrix H(t) &amp; Live SVD Eigenmodes</h2>
+      <div class="row">
+        <span class="tag phys">REAL RF MULTIPATH</span>
+        <button onclick="recalibrateBaseline()">Calibrate Baseline</button>
+      </div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><div class="lbl">Perturbation ||dH||</div><div class="val" id="kpiPerturb">0.00 dB</div></div>
+      <div class="kpi"><div class="lbl">Max Channel Shift</div><div class="val" id="kpiMaxShift">0.0 dB</div></div>
+      <div class="kpi"><div class="lbl">Top Mode Energy</div><div class="val" id="kpiMode1">-- %</div></div>
+      <div class="kpi"><div class="lbl">Spectral Entropy</div><div class="val" id="kpiEntropy">-- bits</div></div>
+    </div>
+    <div class="muted">Heatmap of live hardware RSSI (rows = physical RF transmitters, columns = consecutive hardware sweeps). Wave your hand or hold foil near the TP-Link USB dongle to perturb the 3D room matrix:</div>
+    <canvas id="heatmapCanvas" height="210"></canvas>
+    <div class="muted">SVD Singular Value Spectrum of zero-mean room scattering perturbations &Delta;H:</div>
+    <canvas id="svdCanvas" height="90"></canvas>
+  </section>
+
+  <!-- MODULE 2: HARDWARE ANALOG LOG-DOMAIN MULTIPLIER -->
+  <section class="card span-5">
+    <div class="card-head">
+      <h2>2. Analog Log-Domain / Beer-Lambert RF Multiplier</h2>
+      <span class="tag phys">ANALOG LOG-SILICON + RF</span>
+    </div>
+    <div class="muted">
+      Computes <strong>a &times; b = 10<sup>(&Delta;A<sub>dB</sub> + &Delta;B<sub>dB</sub>)/10</sup></strong> via cascaded physical RF attenuation in air + the RT5370's hardware analog log-RSSI detector.
+    </div>
+    <div class="row">
+      <label class="muted">RF Source:</label>
+      <select id="multEmitterSelect" onchange="selectMultEmitter()"></select>
+      <button class="danger" onclick="captureMult('reset')">Reset</button>
+    </div>
+    <div class="row">
+      <button class="primary" onclick="captureMult('baseline')">1. Baseline P0</button>
+      <button onclick="captureMult('factor_a')">2. Factor A (Obj A)</button>
+      <button onclick="captureMult('factor_b')">3. Factor B (Obj B)</button>
+      <button class="green" onclick="captureMult('combined')">4. Multiply (A + B)</button>
+    </div>
+    <div class="math-box" id="multReadout">
+      Waiting for baseline capture...<br/>
+      Tip: Use the strongest local router (-35 dBm) and test with hand / water bottle / foil sheets!
+    </div>
+    <div class="muted">
+      Note: At 2.4 GHz (&lambda; &approx; 12.4 cm), multipath reflections around small objects add real physical diffraction interference on top of pure Beer-Lambert attenuation — you will see both the linear product and the multipath residual error live!
+    </div>
+  </section>
+
+  <!-- MODULE 3: PHYSICAL RF RESERVOIR COMPUTER -->
+  <section class="card span-6">
+    <div class="card-head">
+      <h2>3. Physical RF Reservoir Classifier (y = W &middot; &Phi;<sub>RF</sub>)</h2>
+      <span class="tag phys">3D ROOM FEATURE MAP</span>
+    </div>
+    <div class="muted">
+      The 3D room maps physical states (hand position, body stance, reflector placement) into multi-frequency RF interference at light speed. Record 2+ physical states (4 sweeps each), then train the linear matrix readout W:
+    </div>
+    <div class="row">
+      <input type="text" id="resLabelInput" placeholder="State name (e.g. Empty, Hand Near, Foil)" value="Empty Room" style="flex:1" />
+      <input type="number" id="resCountInput" value="4" min="2" max="12" style="width:64px" title="Sweeps to record" />
+      <button class="primary" onclick="recordState()">Record State</button>
+    </div>
+    <div class="row">
+      <button onclick="quickRecord('Empty Room')">+ Empty Room</button>
+      <button onclick="quickRecord('Hand Near Dongle')">+ Hand Near Dongle</button>
+      <button onclick="quickRecord('Foil Shield')">+ Foil Shield</button>
+      <button class="green" onclick="trainReservoir()">Train Readout W</button>
+      <button class="danger" onclick="clearReservoir()">Clear</button>
+    </div>
+    <div id="resStatus" class="muted">No states recorded yet.</div>
+    <div class="pill-list" id="resPills"></div>
+    <div id="resPredBox"></div>
+  </section>
+
+  <!-- MODULE 4: LIVE 3x3 ROOM-WEIGHT MATRIX PROJECTION -->
+  <section class="card span-6">
+    <div class="card-head">
+      <h2>4. Live 3&times;3 Room-Weight Matrix (y = H<sub>live</sub>(t) &middot; x)</h2>
+      <span class="tag hybrid">PHYSICAL WEIGHTS + DUAL-RAIL</span>
+    </div>
+    <div class="muted">
+      Matrix entries H<sub>live</sub>(t) are populated directly from your room's 3 orthogonal 2.4 GHz bands (Ch 1 / Ch 6 / Ch 11). Moving objects near the RT5370 physically tunes H<sub>live</sub>(t) in real time; signed inputs use dual-rail encoding (x = x<sub>+</sub> &minus; x<sub>&minus;</sub>).
+    </div>
+    <div class="row">
+      <label class="muted">x<sub>1</sub> (Ch 1):</label>
+      <input type="number" step="0.25" id="x0" value="1.0" style="width:74px" />
+      <label class="muted">x<sub>2</sub> (Ch 6):</label>
+      <input type="number" step="0.25" id="x1" value="-0.5" style="width:74px" />
+      <label class="muted">x<sub>3</sub> (Ch 11):</label>
+      <input type="number" step="0.25" id="x2" value="0.75" style="width:74px" />
+      <button class="primary" onclick="updateInputX()">Set x</button>
+    </div>
+    <div class="matrix-grid" id="matrixGrid"></div>
+    <div class="math-box" id="matrixOut">Waiting for live RF weights...</div>
+  </section>
+
+  <!-- LIVE HARDWARE EMITTER TABLE -->
+  <section class="card span-12">
+    <div class="card-head">
+      <h2>Live RT5370 Hardware RF Emitter Table (Direct wlanapi.dll BSS Readout)</h2>
+      <span class="tag">2.4 GHz MULTI-FREQUENCY ARRAY</span>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>BSSID</th>
+            <th>SSID</th>
+            <th>Ch</th>
+            <th>Freq / &lambda;</th>
+            <th>RSSI (dBm)</th>
+            <th>&Delta; Base</th>
+            <th>Linear Power (mW)</th>
+            <th>Mean &plusmn; &sigma;</th>
+            <th>SVD Mode 1</th>
+            <th>AP TSF (&mu;s)</th>
+          </tr>
+        </thead>
+        <tbody id="emitterTbody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+let lastState = null;
+
+async function postJson(url, body = {}) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) alert(data.error || 'Request failed');
+  return data;
+}
+
+async function recalibrateBaseline() {
+  await postJson('/api/baseline');
+  await refresh();
+}
+async function selectMultEmitter() {
+  const bssid = document.getElementById('multEmitterSelect').value;
+  if (bssid) await postJson('/api/multiplier/select', { bssid });
+  await refresh();
+}
+async function captureMult(stage) {
+  await postJson('/api/multiplier/capture', { stage });
+  await refresh();
+}
+async function recordState() {
+  const label = document.getElementById('resLabelInput').value.trim();
+  const num_sweeps = parseInt(document.getElementById('resCountInput').value || '4', 10);
+  if (!label) return alert('Enter a state label');
+  await postJson('/api/reservoir/record', { label, num_sweeps });
+  await refresh();
+}
+async function quickRecord(label) {
+  document.getElementById('resLabelInput').value = label;
+  await recordState();
+}
+async function trainReservoir() {
+  await postJson('/api/reservoir/train', { ridge_lambda: 1.0 });
+  await refresh();
+}
+async function clearReservoir() {
+  await postJson('/api/reservoir/clear');
+  await refresh();
+}
+async function updateInputX() {
+  const x = [
+    parseFloat(document.getElementById('x0').value || '0'),
+    parseFloat(document.getElementById('x1').value || '0'),
+    parseFloat(document.getElementById('x2').value || '0'),
+  ];
+  await postJson('/api/matrix/input', { x });
+  await refresh();
+}
+
+function rssiColor(dbm) {
+  const t = Math.max(0, Math.min(1, (dbm + 90) / 55));
+  const r = Math.round(18 + 235 * Math.pow(t, 1.4));
+  const g = Math.round(32 + 190 * Math.sin(t * Math.PI * 0.85));
+  const b = Math.round(110 + 135 * (1 - t));
+  return `rgb(${r},${g},${b})`;
+}
+
+function drawHeatmap(scattering) {
+  const canvas = document.getElementById('heatmapCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width = canvas.clientWidth || 640;
+  const H = canvas.height = 210;
+  ctx.fillStyle = '#070b10';
+  ctx.fillRect(0, 0, W, H);
+
+  if (!scattering.ready || !scattering.H_dbm_recent.length) return;
+  const mat = scattering.H_dbm_recent;
+  const rows = mat.length;
+  const cols = mat[0].length;
+  const leftPad = 128;
+  const cellW = (W - leftPad - 8) / Math.max(1, cols);
+  const cellH = (H - 12) / Math.max(1, rows);
+
+  ctx.font = '10px Consolas, monospace';
+  for (let r = 0; r < rows; r++) {
+    const em = scattering.emitters[r];
+    ctx.fillStyle = '#94a3b8';
+    const name = (em.ssid === '<hidden>' ? em.bssid.slice(-8) : em.ssid).slice(0, 16);
+    ctx.fillText(`Ch${String(em.channel).padStart(2,' ')} ${name}`, 6, 8 + r * cellH + cellH * 0.68);
+    for (let c = 0; c < cols; c++) {
+      const val = mat[r][c];
+      ctx.fillStyle = rssiColor(val);
+      ctx.fillRect(leftPad + c * cellW, 6 + r * cellH, Math.max(1, cellW - 1.5), Math.max(1, cellH - 1.5));
+    }
+  }
+}
+
+function drawSVD(scattering) {
+  const canvas = document.getElementById('svdCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width = canvas.clientWidth || 640;
+  const H = canvas.height = 90;
+  ctx.fillStyle = '#070b10';
+  ctx.fillRect(0, 0, W, H);
+
+  const vals = scattering.mode_energy_pct || [];
+  if (!vals.length) return;
+  const barW = (W - 30) / vals.length;
+  ctx.font = '11px Consolas, monospace';
+  vals.forEach((pct, i) => {
+    const bh = Math.max(2, (pct / 100) * (H - 28));
+    const x = 16 + i * barW;
+    ctx.fillStyle = i === 0 ? '#38bdf8' : '#6366f1';
+    ctx.fillRect(x + 6, H - 18 - bh, barW - 14, bh);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(`σ${i+1}: ${pct.toFixed(1)}%`, x + 6, H - 4);
+  });
+}
+
+function render(state) {
+  lastState = state;
+  const hw = state.hardware;
+  document.getElementById('hwLine').textContent = `${hw.chipset} | GUID ${hw.guid}`;
+  document.getElementById('sweepBadge').textContent = `SWEEP #${hw.sweep_seq}`;
+  document.getElementById('scanMsBadge').textContent = hw.last_scan_ms ? `${hw.last_scan_ms} ms/sweep` : '-- ms';
+
+  const sc = state.scattering;
+  document.getElementById('emitterBadge').textContent = `${sc.num_emitters || 0} LIVE EMITTERS`;
+
+  if (sc.ready) {
+    document.getElementById('kpiPerturb').textContent = `${sc.perturbation_l2_db.toFixed(2)} dB`;
+    document.getElementById('kpiMaxShift').textContent = `${sc.perturbation_max_db.toFixed(1)} dB`;
+    document.getElementById('kpiMode1').textContent = sc.mode_energy_pct.length ? `${sc.mode_energy_pct[0]}%` : '-- %';
+    document.getElementById('kpiEntropy').textContent = `${sc.spectral_entropy_bits.toFixed(2)} bits`;
+    drawHeatmap(sc);
+    drawSVD(sc);
+
+    // Populate emitter dropdown once or preserve choice
+    const sel = document.getElementById('multEmitterSelect');
+    const prev = sel.value || state.log_multiplier.target_bssid;
+    sel.innerHTML = sc.emitters.map(e =>
+      `<option value="${e.bssid}">${e.rssi_dbm} dBm | Ch${e.channel} | ${e.ssid} (${e.bssid.slice(-8)})</option>`
+    ).join('');
+    if (prev) sel.value = prev;
+
+    // Emitter table
+    document.getElementById('emitterTbody').innerHTML = sc.emitters.map(e => {
+      const dColor = Math.abs(e.delta_from_baseline_db) >= 3 ? '#f59e0b' : '#94a3b8';
+      return `<tr>
+        <td>${e.bssid}</td>
+        <td>${e.ssid}</td>
+        <td>${e.channel}</td>
+        <td>${e.freq_mhz} MHz / ${e.wavelength_cm} cm</td>
+        <td><strong>${e.rssi_dbm} dBm</strong></td>
+        <td style="color:${dColor}">${e.delta_from_baseline_db >= 0 ? '+' : ''}${e.delta_from_baseline_db} dB</td>
+        <td>${e.power_mw.toExponential(3)}</td>
+        <td>${e.mean_dbm} &plusmn; ${e.std_db}</td>
+        <td>${e.mode1_loading.toFixed(3)}</td>
+        <td>${e.tsf_us}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Module 2: Log Multiplier
+  const m = state.log_multiplier;
+  let mHtml = `Target: <strong>${m.target_ssid || '--'}</strong> (${m.target_bssid || '--'})<br/>`;
+  mHtml += `P0 Baseline : ${m.baseline_dbm !== null ? m.baseline_dbm + ' dBm (w = 1.000)' : 'not captured'}<br/>`;
+  mHtml += `Factor A    : ${m.factor_a_dbm !== null ? `${m.factor_a_dbm} dBm (&Delta;=${m.factor_a_delta_db} dB &rArr; wA = ${m.factor_a_linear})` : 'not captured'}<br/>`;
+  mHtml += `Factor B    : ${m.factor_b_dbm !== null ? `${m.factor_b_dbm} dBm (&Delta;=${m.factor_b_delta_db} dB &rArr; wB = ${m.factor_b_linear})` : 'not captured'}<br/>`;
+  if (m.combined_dbm !== null) {
+    mHtml += `<hr style="border-color:#223044"/>`;
+    mHtml += `<strong>PHYSICS RESULT (A+B):</strong> ${m.combined_dbm} dBm (&Delta;=${m.combined_delta_db} dB) &rArr; <strong>${m.combined_linear_measured}</strong><br/>`;
+    mHtml += `<strong>EXACT PRODUCT (wA&times;wB):</strong> &Delta;sum=${m.expected_delta_db_sum} dB &rArr; <strong>${m.expected_linear_product}</strong><br/>`;
+    mHtml += `Residual: |&Delta;dB err| = ${m.abs_error_db} dB (${m.rel_error_pct}% linear multipath diff)`;
+  }
+  document.getElementById('multReadout').innerHTML = mHtml;
+
+  // Module 3: Physical RF Reservoir
+  const res = state.reservoir;
+  if (res.recording_label) {
+    document.getElementById('resStatus').innerHTML =
+      `<strong style="color:#fcd34d">RECORDING "${res.recording_label}" — ${res.recording_remaining} sweeps remaining (~${res.recording_remaining * 2.5}s)... Hold physical state!</strong>`;
+  } else if (res.trained) {
+    document.getElementById('resStatus').innerHTML =
+      `<span style="color:#86efac">Readout matrix W trained | Honest LOO-CV Accuracy: <strong>${res.loo_accuracy_pct}%</strong></span>`;
+  } else {
+    document.getElementById('resStatus').textContent = 'Record 2+ physical room states, then click Train Readout W.';
+  }
+  document.getElementById('resPills').innerHTML = Object.entries(res.recorded_counts || {})
+    .map(([k, v]) => `<span class="pill">${k}: ${v} sweeps</span>`).join('');
+
+  if (res.prediction) {
+    const p = res.prediction;
+    const scoreLines = Object.entries(p.scores)
+      .map(([k, s]) => `${k}: ${s.prob_pct}% (logit ${s.logit})`).join(' | ');
+    document.getElementById('resPredBox').innerHTML = `
+      <div class="pred-banner">
+        <div>
+          <div class="muted">LIVE PHYSICAL ROOM STATE</div>
+          <div class="big">${p.predicted_class}</div>
+          <div class="muted" style="font-family:var(--mono);font-size:11px;margin-top:3px">${scoreLines}</div>
+        </div>
+        <div class="big">${p.confidence_pct}%</div>
+      </div>`;
+  } else {
+    document.getElementById('resPredBox').innerHTML = '';
+  }
+
+  // Module 4: 3x3 Live Room Matrix
+  const rm = state.room_matrix;
+  if (rm.ready) {
+    let cells = '';
+    rm.H.forEach((row, ri) => {
+      row.forEach((val, ci) => {
+        cells += `<div class="cell"><div style="font-size:10px;color:#64748b">H[${ri},${ci}] ${rm.bands[ci].split(' ')[0]} ${rm.bands[ci].split(' ')[1]}</div><strong>${val}</strong></div>`;
+      });
+    });
+    document.getElementById('matrixGrid').innerHTML = cells;
+    document.getElementById('matrixOut').innerHTML =
+      `x = [${rm.x.join(', ')}] = x+ [${rm.x_pos.join(', ')}] &minus; x&minus; [${rm.x_neg.join(', ')}]<br/>` +
+      `<strong>y = H<sub>live</sub>(t) &middot; x = [${rm.y.join(', ')}]</strong><br/>` +
+      `<span class="muted">y+ = [${rm.y_pos.join(', ')}] | y&minus; = [${rm.y_neg.join(', ')}]</span>`;
+  }
+}
+
+async function refresh() {
+  try {
+    const res = await fetch('/api/state');
+    const data = await res.json();
+    render(data);
+  } catch (e) {
+    document.getElementById('hwLine').textContent = 'Reconnecting to server...';
+  }
+}
+
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

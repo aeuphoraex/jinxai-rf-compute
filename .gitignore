@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.gguf
+*.bin
+*.exe
+*.dll
+*.lib
+*.pdb
+*.log
+.venv/
+venv/
+uploads/
+.DS_Store
+Thumbs.db
