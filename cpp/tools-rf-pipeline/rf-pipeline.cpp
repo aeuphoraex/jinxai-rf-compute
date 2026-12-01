@@ -63,7 +63,9 @@ static bool rf_eval_callback(struct ggml_tensor * t, bool ask, void * user_data)
     }
 
     const int64_t ne = ggml_nelements(t);
-    if (ne <= 0 || ne > (1LL << 24)) {
+    // Keep bulk prefill batches (ne > 16384) zero-copy on Vulkan GPU; inject live RT5370
+    // RF physics on every single decode step (ne = n_embd ~ 1536-2048 floats = ~6-8 KB)!
+    if (ne <= 0 || ne > 16384) {
         return true;
     }
 
@@ -253,7 +255,10 @@ static void print_usage(const char * prog) {
         "  -n, --n-predict <int>      Max tokens to generate (default: 64)\n"
         "  -c, --ctx-size <int>       Context size (default: 2048)\n"
         "  -t, --threads <int>        CPU threads (default: 4)\n"
-        "  -ngl, --gpu-layers <int>   GPU layers (default: 0)\n"
+        "  -ngl, --gpu-layers <int>   GPU layers (default: 0; e.g. 28 for full Qwen2-VL-2B Vulkan offload)\n"
+        "  --flash-attn               Enable Flash Attention (default: ON when -ngl > 0)\n"
+        "  --no-flash-attn            Disable Flash Attention\n"
+        "  --kv-q8                    Use Q8_0 quantized KV cache (halves KV VRAM & bandwidth)\n"
         "  --temp <float>             Base temperature (default: 0.7)\n"
         "  --rf-alpha <float>         cb_eval 3-band RF residual projection strength (default: 0.015)\n"
         "  --rf-log-beta <float>      cb_eval analog log-RSSI gain coupling (default: 0.02)\n"
@@ -389,6 +394,9 @@ static void run_daemon_loop(
     std::printf("{\"type\":\"ready\",\"vision_ready\":%s}\n", mtmd_ctx ? "true" : "false");
     std::fflush(stdout);
 
+    // P-THR-02: Longest-Common-Prefix KV-cache reuse across consecutive text turns
+    std::vector<llama_token> cached_tokens;
+
     std::string line;
     while (std::getline(std::cin, line)) {
         if (!line.empty() && line.back() == '\r') {
@@ -447,8 +455,6 @@ static void run_daemon_loop(
             const std::vector<std::string> img_paths = split_semicolon(unescape_prompt(parts[9]));
             const std::string prompt = unescape_prompt(parts[10]);
 
-            llama_memory_clear(llama_get_memory(ctx), true);
-
             hook_state.residual_alpha = rf_alpha;
             hook_state.log_gain_beta  = rf_log_b;
             hook_state.enabled        = (rf_alpha != 0.0f || rf_log_b != 0.0f);
@@ -456,12 +462,16 @@ static void run_daemon_loop(
             hook_state.rel_delta_sum  = 0.0;
             hook_state.rel_delta_max  = 0.0;
 
-            int32_t   n_prompt = 0;
-            llama_pos n_past   = 0;
-            bool      ok       = true;
+            int32_t   n_prompt   = 0;
+            int32_t   kv_reused  = 0;
+            llama_pos n_past     = 0;
+            bool      ok         = true;
             const auto t_p0 = std::chrono::steady_clock::now();
 
             if (!img_paths.empty()) {
+                llama_memory_clear(llama_get_memory(ctx), true);
+                cached_tokens.clear();
+
                 if (!mtmd_ctx) {
                     std::printf("{\"type\":\"error\",\"message\":\"Vision projector (--mmproj) is not loaded for this model\"}\n");
                     std::fflush(stdout);
@@ -524,27 +534,56 @@ static void run_daemon_loop(
                 n_prompt = llama_tokenize(
                     vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
                     tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
-                if (n_prompt < 0) {
+                if (n_prompt <= 0) {
                     std::printf("{\"type\":\"error\",\"message\":\"Tokenization failed\"}\n");
                     std::fflush(stdout);
                     continue;
                 }
                 tokens.resize(static_cast<size_t>(n_prompt));
 
-                for (int32_t offset = 0; offset < n_prompt; offset += 512) {
+                // Compute Longest Common Prefix (LCP) with resident KV cache (keep at least 1 token to decode)
+                int32_t lcp = 0;
+                const int32_t max_lcp = std::min<int32_t>(static_cast<int32_t>(cached_tokens.size()), n_prompt - 1);
+                while (lcp < max_lcp && cached_tokens[static_cast<size_t>(lcp)] == tokens[static_cast<size_t>(lcp)]) {
+                    ++lcp;
+                }
+
+                if (lcp > 0) {
+                    if (!llama_memory_seq_rm(llama_get_memory(ctx), 0, lcp, -1)) {
+                        llama_memory_clear(llama_get_memory(ctx), true);
+                        lcp = 0;
+                    }
+                } else {
+                    llama_memory_clear(llama_get_memory(ctx), true);
+                }
+                kv_reused = lcp;
+
+                llama_batch pbatch = llama_batch_init(512, 0, 1);
+                for (int32_t offset = lcp; offset < n_prompt; offset += 512) {
                     const int32_t chunk = std::min<int32_t>(512, n_prompt - offset);
-                    llama_batch b = llama_batch_get_one(tokens.data() + offset, chunk);
-                    if (llama_decode(ctx, b) != 0) {
+                    pbatch.n_tokens = chunk;
+                    for (int32_t j = 0; j < chunk; ++j) {
+                        pbatch.token[j]     = tokens[static_cast<size_t>(offset + j)];
+                        pbatch.pos[j]       = offset + j;
+                        pbatch.n_seq_id[j]  = 1;
+                        pbatch.seq_id[j][0] = 0;
+                        pbatch.logits[j]    = (offset + j == n_prompt - 1) ? 1 : 0;
+                    }
+                    if (llama_decode(ctx, pbatch) != 0) {
                         ok = false;
                         break;
                     }
                 }
+                llama_batch_free(pbatch);
                 n_past = n_prompt;
                 if (!ok) {
+                    llama_memory_clear(llama_get_memory(ctx), true);
+                    cached_tokens.clear();
                     std::printf("{\"type\":\"error\",\"message\":\"Prompt decode failed\"}\n");
                     std::fflush(stdout);
                     continue;
                 }
+                cached_tokens = tokens;
             }
 
             const auto t_p1 = std::chrono::steady_clock::now();
@@ -589,6 +628,9 @@ static void run_daemon_loop(
                 if (llama_decode(ctx, gen_batch) != 0) {
                     break;
                 }
+                if (img_paths.empty()) {
+                    cached_tokens.push_back(tok);
+                }
                 ++n_gen;
             }
             const auto t_g1 = std::chrono::steady_clock::now();
@@ -605,9 +647,9 @@ static void run_daemon_loop(
             ggml_rf_get_snapshot(&snap);
 
             std::printf(
-                "{\"type\":\"done\",\"n_prompt\":%d,\"n_gen\":%d,\"n_images\":%zu,\"prompt_ms\":%.1f,\"gen_ms\":%.1f,"
+                "{\"type\":\"done\",\"n_prompt\":%d,\"kv_reused\":%d,\"n_gen\":%d,\"n_images\":%zu,\"prompt_ms\":%.1f,\"gen_ms\":%.1f,"
                 "\"tok_s\":%.2f,\"hooks_fired\":%llu,\"mean_rel_delta\":%.5f,\"max_rel_delta\":%.5f,\"rf\":%s}\n",
-                n_prompt, n_gen, img_paths.size(), prompt_ms, gen_ms, tok_s,
+                n_prompt, kv_reused, n_gen, img_paths.size(), prompt_ms, gen_ms, tok_s,
                 static_cast<unsigned long long>(hook_state.hooks_fired),
                 mean_dh, hook_state.rel_delta_max,
                 rf_snapshot_to_json(snap).c_str());
@@ -626,6 +668,8 @@ int main(int argc, char ** argv) {
     int32_t n_ctx      = 2048;
     int32_t n_threads  = 4;
     int32_t n_gpu_layers = 0;
+    int     flash_attn_opt = -1; // -1 = auto (enabled when ngl > 0)
+    bool    kv_q8      = true;
     float   base_temp  = 0.7f;
     float   rf_ent_c   = 0.15f;
     float   rf_pert_c  = 0.10f;
@@ -664,6 +708,14 @@ int main(int argc, char ** argv) {
             n_threads = std::stoi(next_val(arg.c_str()));
         } else if (arg == "-ngl" || arg == "--gpu-layers") {
             n_gpu_layers = std::stoi(next_val(arg.c_str()));
+        } else if (arg == "--flash-attn") {
+            flash_attn_opt = 1;
+        } else if (arg == "--no-flash-attn") {
+            flash_attn_opt = 0;
+        } else if (arg == "--kv-q8") {
+            kv_q8 = true;
+        } else if (arg == "--no-kv-q8") {
+            kv_q8 = false;
         } else if (arg == "--temp") {
             base_temp = std::stof(next_val(arg.c_str()));
         } else if (arg == "--rf-alpha") {
@@ -778,8 +830,16 @@ int main(int argc, char ** argv) {
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx           = static_cast<uint32_t>(n_ctx);
     cparams.n_batch         = 512;
+    cparams.n_ubatch        = 512;
     cparams.n_threads       = n_threads;
     cparams.n_threads_batch = n_threads;
+    cparams.offload_kqv     = (n_gpu_layers > 0);
+    const bool use_fa = (flash_attn_opt == 1) || (flash_attn_opt < 0 && (n_gpu_layers > 0 || kv_q8));
+    cparams.flash_attn_type = use_fa ? LLAMA_FLASH_ATTN_TYPE_ENABLED : LLAMA_FLASH_ATTN_TYPE_DISABLED;
+    if (kv_q8 && use_fa) {
+        cparams.type_k = GGML_TYPE_Q8_0;
+        cparams.type_v = GGML_TYPE_Q8_0;
+    }
     if (hook_state.enabled || daemon_mode) {
         cparams.cb_eval           = rf_eval_callback;
         cparams.cb_eval_user_data = &hook_state;

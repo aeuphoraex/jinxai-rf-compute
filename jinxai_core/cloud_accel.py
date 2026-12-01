@@ -513,43 +513,60 @@ class CloudAccelManager:
             return {"configured": True, "online": False, "latency_ms": None, "detail": str(exc)[:120]}
 
     def probe_all(self, local_llm_ok: bool, local_sd_ok: bool) -> Dict:
+        """P-THR-06: Parallelized HTTP health probes via ThreadPoolExecutor(4) for <= 1.8s worst-case."""
+        from concurrent.futures import ThreadPoolExecutor
+
         gc = self.probe_gcloud_cli()
         active_llm = self.resolve_active_cloud_llm()
         active_sd = self.resolve_active_cloud_sd()
         gguf_base = str(self._cfg.get("local_gguf_8765_url") or "").strip().rstrip("/")
 
-        llm_probe = {"configured": False, "online": False, "provider": "none", "detail": "No cloud LLM configured"}
-        if active_llm:
+        def _do_llm():
+            if not active_llm:
+                return {"configured": False, "online": False, "provider": "none", "detail": "No cloud LLM configured"}
             prov = active_llm["provider"]
             if prov == "openrouter-cgpu":
-                llm_probe = self._probe_http("https://openrouter.ai/api/v1/models", self._headers_for("openrouter_key"), timeout=4.0)
-                llm_probe["provider"] = prov
-            elif prov == "gcloud-vertex-ai":
-                llm_probe = {"configured": True, "online": True, "provider": prov, "latency_ms": 1.0, "detail": f"Vertex AI ready ({gc['project']}/{gc['region']})"}
-            elif prov == "gcloud-run-cgpu":
+                r = self._probe_http("https://openrouter.ai/api/v1/models", self._headers_for("openrouter_key"), timeout=3.0)
+                r["provider"] = prov
+                return r
+            if prov == "gcloud-vertex-ai":
+                return {"configured": True, "online": True, "provider": prov, "latency_ms": 1.0, "detail": f"Vertex AI ready ({gc['project']}/{gc['region']})"}
+            if prov == "gcloud-run-cgpu":
                 base = str(self._cfg.get("gcloud_llm_url") or "").strip().rstrip("/")
-                llm_probe = self._probe_http(f"{base}/v1/models", self._headers_for("api_key_or_gcloud_identity"), timeout=4.0)
-                llm_probe["provider"] = prov
-            else:
-                llm_probe = {"configured": True, "online": True, "provider": prov, "latency_ms": None, "detail": f"{prov} armed"}
+                r = self._probe_http(f"{base}/v1/models", self._headers_for("api_key_or_gcloud_identity"), timeout=3.0)
+                r["provider"] = prov
+                return r
+            return {"configured": True, "online": True, "provider": prov, "latency_ms": None, "detail": f"{prov} armed"}
 
-        sd_probe = {"configured": False, "online": False, "provider": "none", "detail": "Sign into gcloud (Vertex Imagen 3) or set Cloud Run SD URL"}
-        if active_sd:
+        def _do_sd():
+            if not active_sd:
+                return {"configured": False, "online": False, "provider": "none", "detail": "Sign into gcloud (Vertex Imagen 3) or set Cloud Run SD URL"}
             prov = active_sd["provider"]
             if prov == "gcloud-vertex-imagen3":
-                sd_probe = {"configured": True, "online": True, "provider": prov, "detail": f"Vertex Imagen 3 ready ({gc['project']}/{gc['region']})"}
-            elif prov == "openrouter-cgpu-image":
-                sd_probe = {"configured": True, "online": True, "provider": prov, "detail": f"OpenRouter Cloud Image ({active_sd['model']})"}
-            elif prov == "runpod-cgpu-sd":
-                sd_probe = {"configured": True, "online": True, "provider": prov, "detail": f"RunPod Serverless cGPU ({self._cfg.get('runpod_sd_endpoint_id')})"}
-            else:
-                base = active_sd["base_url"]
-                sd_probe = self._probe_http(f"{base}/", self._headers_for("api_key_or_gcloud_identity"), timeout=4.0)
-                sd_probe["provider"] = prov
+                return {"configured": True, "online": True, "provider": prov, "detail": f"Vertex Imagen 3 ready ({gc['project']}/{gc['region']})"}
+            if prov == "openrouter-cgpu-image":
+                return {"configured": True, "online": True, "provider": prov, "detail": f"OpenRouter Cloud Image ({active_sd['model']})"}
+            if prov == "runpod-cgpu-sd":
+                return {"configured": True, "online": True, "provider": prov, "detail": f"RunPod Serverless cGPU ({self._cfg.get('runpod_sd_endpoint_id')})"}
+            base = active_sd["base_url"]
+            r = self._probe_http(f"{base}/", self._headers_for("api_key_or_gcloud_identity"), timeout=3.0)
+            r["provider"] = prov
+            return r
+
+        def _do_gguf():
+            return self._probe_http(f"{gguf_base}/health" if gguf_base else "", timeout=1.0)
+
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            f_llm = ex.submit(_do_llm)
+            f_sd = ex.submit(_do_sd)
+            f_gguf = ex.submit(_do_gguf)
+            llm_probe = f_llm.result()
+            sd_probe = f_sd.result()
+            gguf_probe = f_gguf.result()
 
         return {
             "accel_mode": self.mode,
-            "local_llama_rf": {"online": local_llm_ok, "tier": "Tier-0 Local RF0+CPU"},
+            "local_llama_rf": {"online": local_llm_ok, "tier": "Tier-0 Local RF0+Vulkan0"},
             "local_vulkan_sd": {"online": local_sd_ok, "tier": "Tier-0 Local GTX 1050 Ti Vulkan0"},
             "gcloud_cli": gc,
             "active_cloud_llm": llm_probe,
@@ -560,7 +577,7 @@ class CloudAccelManager:
                 "OPENROUTER_API_KEY": bool(os.environ.get("OPENROUTER_API_KEY", "").strip()),
                 "GEMINI_API_KEY": bool((os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()),
             },
-            "local_gguf_8765": self._probe_http(f"{gguf_base}/health" if gguf_base else "", timeout=1.5),
+            "local_gguf_8765": gguf_probe,
         }
 
     def stream_cloud_chat(

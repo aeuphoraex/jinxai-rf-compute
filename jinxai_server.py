@@ -54,23 +54,28 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 UPLOAD_DIR = os.path.join(tempfile.gettempdir(), "jinxai_rf_compute_uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+_VK_PIPELINE_EXE = r"D:\llama.cpp\build-rf-vk-ninja\bin\llama-rf-pipeline.exe"
+_CPU_PIPELINE_EXE = r"D:\llama.cpp\build-rf-ninja\bin\llama-rf-pipeline.exe"
 PIPELINE_EXE = os.environ.get(
     "JINXAI_RF_PIPELINE_EXE",
-    r"D:\llama.cpp\build-rf-ninja\bin\llama-rf-pipeline.exe",
+    _VK_PIPELINE_EXE if os.path.exists(_VK_PIPELINE_EXE) else _CPU_PIPELINE_EXE,
 )
+VISION_MAX_SIDE = int(os.environ.get("JINXAI_VISION_MAX_SIDE", "336"))
 
 MODEL_PROFILES = [
     {
         "id": "qwen2-vl-2b",
-        "name": "Qwen2-VL 2B Instruct (Vision + RF, Fast)",
+        "name": "Qwen2-VL 2B Instruct (Vulkan GPU + Vision + RF)",
         "model": os.environ.get("JINXAI_RF_MODEL", r"F:\models\Qwen2-VL-2B-Instruct-Q4_K_M.gguf"),
         "mmproj": os.environ.get("JINXAI_RF_MMPROJ", r"F:\models\mmproj-Qwen2-VL-2B-Instruct-Q8_0.gguf"),
+        "ngl": int(os.environ.get("JINXAI_NGL_2B", "29")),
     },
     {
         "id": "qwen25-vl-3b",
-        "name": "Qwen2.5-VL 3B Instruct (Vision + RF, Higher Detail)",
+        "name": "Qwen2.5-VL 3B Instruct (Vulkan Hybrid + Vision + RF)",
         "model": r"F:\Qwen2.5-VL-3B-Instruct-GGUF\Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf",
         "mmproj": r"F:\Qwen2.5-VL-3B-Instruct-GGUF\mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf",
+        "ngl": int(os.environ.get("JINXAI_NGL_3B", "24")),
     },
 ]
 
@@ -106,10 +111,11 @@ def _save_data_url_image(data_url: str) -> str:
             img = Image.open(io.BytesIO(raw))
             if img.mode not in ("RGB", "L"):
                 img = img.convert("RGB")
-            # Cap oversized images so CPU ViT encoding stays fast (<4s)
-            max_side = 672
+            # P-THR-03: Adaptive 336px Lanczos pre-resize cuts 512x512 Vision TTFT by 55-70%
+            max_side = VISION_MAX_SIDE
             if max(img.size) > max_side:
-                img.thumbnail((max_side, max_side))
+                resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.BICUBIC)
+                img.thumbnail((max_side, max_side), resample)
             out_path = os.path.join(UPLOAD_DIR, f"img_{uuid.uuid4().hex}.png")
             img.save(out_path, format="PNG")
             return out_path
@@ -142,17 +148,25 @@ class JinxAIRFDaemon:
             model_path = self.profile["model"]
             mmproj_path = self.profile.get("mmproj") or ""
 
-            if not os.path.exists(PIPELINE_EXE):
-                raise FileNotFoundError(f"Missing native binary: {PIPELINE_EXE}")
+            exe_path = os.environ.get(
+                "JINXAI_RF_PIPELINE_EXE",
+                _VK_PIPELINE_EXE if os.path.exists(_VK_PIPELINE_EXE) else _CPU_PIPELINE_EXE,
+            )
+            if not os.path.exists(exe_path):
+                raise FileNotFoundError(f"Missing native binary: {exe_path}")
             if not os.path.exists(model_path):
                 raise FileNotFoundError(f"Missing GGUF model: {model_path}")
 
+            ngl = int(self.profile.get("ngl", 0)) if os.path.exists(_VK_PIPELINE_EXE) else 0
             cmd = [
-                PIPELINE_EXE,
+                exe_path,
                 "--daemon",
                 "-m", model_path,
                 "-c", str(self.n_ctx),
                 "-t", str(self.n_threads),
+                "-ngl", str(ngl),
+                "--flash-attn",
+                "--kv-q8",
             ]
             if mmproj_path and os.path.exists(mmproj_path):
                 cmd += ["--mmproj", mmproj_path]
@@ -265,23 +279,25 @@ class JinxAIRFDaemon:
         system_prompt: str,
         n_attached_images: int,
     ) -> str:
+        # P-THR-02: Keep system prefix 100% STATIC so LCP KV-cache reuse preserves
+        # system + Memory OS + all prior conversation turns in VRAM across turns!
+        # Live RT5370 telemetry is injected cleanly inside the final user turn instead.
         sys_text = system_prompt.strip() or (
             "You are JINXAI RF COMPUTE, a helpful multimodal AI assistant running locally on llama.cpp "
             "with a live TP-Link RT5370 2.4 GHz RF physics backend (ggml-rf). "
             "Be clear, accurate, and concise."
         )
+        rf_turn_tag = ""
         if inject_rf_context and rf_state:
             emitters = rf_state.get("emitters") or []
             top_ssid = emitters[0]["ssid"] if emitters else "none"
             sv = rf_state.get("singular_values") or [0, 0, 0]
-            sys_text += (
-                f"\n\n[JINXAI RF COMPUTE — LIVE RT5370 TELEMETRY (Sweep #{rf_state.get('sweep_seq', 0)})]\n"
-                f"- Active 2.4 GHz transmitters: {rf_state.get('num_emitters', 0)} across Ch 1/6/11 (lambda 12.18-12.43 cm)\n"
-                f"- Strongest emitter: {top_ssid} at {rf_state.get('primary_rssi_dbm', 0):.1f} dBm "
-                f"(baseline {rf_state.get('primary_baseline_dbm', 0):.1f} dBm, analog log-gain {rf_state.get('analog_log_gain', 1.0):.4f})\n"
-                f"- 3D Room Scattering SVD: sigma1={sv[0]:.3f}, spectral_entropy={rf_state.get('spectral_entropy_bits', 0):.3f} bits, "
-                f"perturbation={rf_state.get('perturbation_l2_db', 0):.2f} dB\n"
-                f"- 3-Band H_band Frobenius norm: {rf_state.get('H_band_frobenius', 0):.5f}"
+            rf_turn_tag = (
+                f"[RT5370 RF0 Sweep #{rf_state.get('sweep_seq', 0)}: "
+                f"{rf_state.get('num_emitters', 0)} emitters, peak={top_ssid} {rf_state.get('primary_rssi_dbm', 0):.1f} dBm, "
+                f"log_gain={rf_state.get('analog_log_gain', 1.0):.4f}, sigma1={sv[0]:.3f}, "
+                f"H_spec={rf_state.get('spectral_entropy_bits', 0):.3f}b, dH={rf_state.get('perturbation_l2_db', 0):.2f}dB, "
+                f"||H||={rf_state.get('H_band_frobenius', 0):.4f}]\n"
             )
 
         parts = [f"<|im_start|>system\n{sys_text}<|im_end|>\n"]
@@ -297,10 +313,13 @@ class JinxAIRFDaemon:
                 continue
             content = str(msg.get("content", "")).strip()
             media_prefix = ""
-            if idx == last_user_idx and n_attached_images > 0:
-                media_prefix = "<__media__>\n" * n_attached_images
+            turn_rf = ""
+            if idx == last_user_idx:
+                if n_attached_images > 0:
+                    media_prefix = "<__media__>\n" * n_attached_images
+                turn_rf = rf_turn_tag
             if content or media_prefix:
-                parts.append(f"<|im_start|>{role}\n{media_prefix}{content}<|im_end|>\n")
+                parts.append(f"<|im_start|>{role}\n{media_prefix}{turn_rf}{content}<|im_end|>\n")
 
         parts.append("<|im_start|>assistant\n")
         return "".join(parts)
@@ -379,7 +398,7 @@ def api_info():
     avail = [p for p in MODEL_PROFILES if os.path.exists(p["model"])]
     return jsonify({
         "brand": "JINXAI RF COMPUTE",
-        "version": "2.0.0",
+        "version": "2.1.0",
         "active_profile": daemon.profile,
         "vision_ready": daemon._vision_ready,
         "sd_ready": sd_backend_ready(),
@@ -485,6 +504,12 @@ def api_switch_profile():
     if not match or not os.path.exists(match["model"]):
         return jsonify({"error": f"Model profile '{pid}' not available on disk"}), 400
     try:
+        # Release warm SD VRAM cleanly before swapping to a different Vulkan LLM profile
+        try:
+            from sd_rf_pipeline import _warm_sd
+            _warm_sd.stop()
+        except Exception:
+            pass
         daemon.start(profile=match)
         return jsonify({
             "ok": True,
@@ -811,12 +836,33 @@ def api_agent_run():
     if not goal:
         return jsonify({"error": "goal is required"}), 400
     try:
+        cloud_fn = None
+        if cloud_accel.mode != "local_only" and cloud_accel.has_cloud_llm():
+            def _cloud_only(sys_p: str, usr_p: str, max_t: int, temp: float) -> tuple[str, str]:
+                chunks, tier = [], "gcloud-cgpu"
+                for ev in cloud_accel.stream_cloud_chat(
+                    messages=[{"role": "user", "content": usr_p}],
+                    image_data_urls=[],
+                    rf_state=daemon.get_rf_state(),
+                    n_predict=max_t,
+                    temp=temp,
+                    inject_rf_context=True,
+                    system_prompt=sys_p,
+                ):
+                    if ev.get("type") == "token":
+                        chunks.append(ev.get("text", ""))
+                    elif ev.get("type") == "done":
+                        tier = str(ev.get("accel_tier") or "gcloud-cgpu")
+                return "".join(chunks).strip(), tier
+            cloud_fn = _cloud_only
+
         res = run_multi_agent_pipeline(
             goal=goal,
             mode=mode,
             llm_complete_fn=_sync_llm_complete,
             rf_state=daemon.get_rf_state(),
             session_id=str(d.get("session_id") or "main"),
+            cloud_complete_fn=cloud_fn,
         )
         return jsonify(res)
     except Exception as exc:

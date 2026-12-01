@@ -1479,7 +1479,7 @@ function resizeCanvas() {
 window.addEventListener('resize', resizeCanvas);
 
 function drawHoloWaves() {
-  if (document.body.classList.contains('mode-advanced') && canvas.width > 0) {
+  if (!document.hidden && document.body.classList.contains('mode-advanced') && canvas.width > 0) {
     wctx.clearRect(0, 0, canvas.width, canvas.height);
     const w = canvas.width;
     const h = canvas.height;
@@ -2001,6 +2001,7 @@ async function forkSessionUI() {
 }
 
 async function pollRF() {
+  if (document.hidden || busy) return;
   try {
     const res = await fetch('/api/rf');
     const data = await res.json();
@@ -2306,6 +2307,14 @@ async function sendTransmission() {
     let buf = '';
     const logs = document.getElementById('terminalLogs');
 
+    // P-THR-08: Coalesce SSE token DOM paints into 1 requestAnimationFrame per 16ms frame
+    let paintQueued = false;
+    const flushPaint = () => {
+      paintQueued = false;
+      bot.content.textContent = fullReply;
+      logs.scrollTop = logs.scrollHeight;
+    };
+
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
@@ -2318,22 +2327,28 @@ async function sendTransmission() {
         const ev = JSON.parse(line.slice(5).trim());
         if (ev.type === 'token') {
           fullReply += ev.text;
-          bot.content.textContent = fullReply;
-          logs.scrollTop = logs.scrollHeight;
+          if (!paintQueued) {
+            paintQueued = true;
+            requestAnimationFrame(flushPaint);
+          }
         } else if (ev.type === 'done') {
+          flushPaint();
           if (ev.rf) renderRF(ev.rf);
           const tele = document.createElement('div');
           tele.className = 'subharmonic-telemetry';
           const imgPart = ev.n_images ? `<span>VISION: <b>${ev.n_images} img (${ev.prompt_ms}ms)</b></span>` : '';
+          const kvPart = ev.kv_reused ? `<span>KV: <b>${ev.kv_reused}t reused (${ev.prompt_ms}ms)</b></span>` : `<span>TTFT: <b>${ev.prompt_ms}ms</b></span>`;
           const tierPart = `<span>TIER: <b>${ev.accel_tier || 'local-rf0'}${ev.fallback_triggered ? ' (FALLBACK)' : ''}</b></span>`;
           tele.innerHTML =
             `<span>SPEED: <b>${ev.n_gen} tok @ ${ev.tok_s} tok/s</b></span>` +
+            kvPart +
             tierPart +
             imgPart +
             `<span>cb_eval: <b>${ev.hooks_fired} hooks (||&Delta;h||/||h||=${ev.mean_rel_delta})</b></span>` +
             `<span>RT5370: <b>#${ev.rf?.sweep_seq ?? '?'} (${Number(ev.rf?.primary_rssi_dbm ?? 0).toFixed(1)} dBm)</b></span>`;
           bot.packet.appendChild(tele);
         } else if (ev.type === 'error') {
+          flushPaint();
           bot.content.textContent += `\n[Error: ${ev.message}]`;
         }
       }

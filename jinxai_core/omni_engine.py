@@ -361,13 +361,16 @@ def run_multi_agent_pipeline(
     llm_complete_fn: Callable[[str, str, int, float], tuple[str, str]],
     rf_state: Dict,
     session_id: str = "main",
+    cloud_complete_fn: Optional[Callable[[str, str, int, float], tuple[str, str]]] = None,
 ) -> Dict:
     """
-    Runs a real checkpointed multi-stage agent pipeline over the active brain (Local RF0 or GCloud/cGPU):
+    Runs a real checkpointed multi-stage agent pipeline over the active brain (Local RF0+Vulkan0 or GCloud/cGPU):
       - mode="swarm" : MetaGPT/CrewAI 3-stage SOP (Architect -> Builder -> Verifier) with cAST RAG grounding
-      - mode="lats"  : 2-Branch LATS (Candidate A Conservative vs Candidate B Exploratory -> Self-Critique Synthesizer)
+      - mode="lats"  : P-THR-05 Parallel Hybrid 2-Branch LATS (Local Branch A || Cloud Branch B -> Reflexion Judge)
       - mode="dag"   : Cyclic Active-Inference DAG (Sense RF -> Retrieve Memory/RAG -> Execute -> Reflect)
     """
+    from concurrent.futures import ThreadPoolExecutor
+
     run_id = f"{mode}-{uuid.uuid4().hex[:8]}"
     t0 = time.perf_counter()
     steps: List[Dict] = []
@@ -383,26 +386,48 @@ def run_multi_agent_pipeline(
     rag_ctx = "\n".join(f"[{h['file_path']}:{h['start_line']} {h['symbol']}] {h['content'][:220]}" for h in rag_hits)
 
     if mode == "lats":
-        # Branch A: low-temp precise plan
-        s1_t = time.perf_counter()
-        out_a, tier_a = llm_complete_fn(
-            "You are LATS Branch A (Conservative Engineer). Produce a concise, strictly verified plan in <= 90 words.",
-            f"{mem_ctx}\nGoal: {goal}",
-            128,
-            0.25,
-        )
-        steps.append({"node": "LATS_Branch_A", "tier": tier_a, "ms": round((time.perf_counter() - s1_t) * 1000, 1), "output": out_a})
-        omni_store.save_checkpoint(run_id, 0, "LATS_Branch_A", steps[-1])
+        def _run_a():
+            st = time.perf_counter()
+            out, tier = llm_complete_fn(
+                "You are LATS Branch A (Conservative Engineer). Produce a concise, strictly verified plan in <= 90 words.",
+                f"{mem_ctx}\nGoal: {goal}",
+                128,
+                0.25,
+            )
+            return out, tier, round((time.perf_counter() - st) * 1000, 1)
 
-        # Branch B: higher-temp exploratory branch (RF-seeded!)
-        s2_t = time.perf_counter()
-        out_b, tier_b = llm_complete_fn(
-            "You are LATS Branch B (Exploratory Architect). Propose an innovative alternative approach in <= 90 words.",
-            f"{mem_ctx}\nGoal: {goal}",
-            128,
-            min(1.1, 0.75 + 0.25 * epistemic),
-        )
-        steps.append({"node": "LATS_Branch_B", "tier": tier_b, "ms": round((time.perf_counter() - s2_t) * 1000, 1), "output": out_b})
+        def _run_b():
+            st = time.perf_counter()
+            fn = cloud_complete_fn or llm_complete_fn
+            try:
+                out, tier = fn(
+                    "You are LATS Branch B (Exploratory Architect). Propose an innovative alternative approach in <= 90 words.",
+                    f"{mem_ctx}\nGoal: {goal}",
+                    128,
+                    min(1.1, 0.75 + 0.25 * epistemic),
+                )
+            except Exception:
+                out, tier = llm_complete_fn(
+                    "You are LATS Branch B (Exploratory Architect). Propose an innovative alternative approach in <= 90 words.",
+                    f"{mem_ctx}\nGoal: {goal}",
+                    128,
+                    min(1.1, 0.75 + 0.25 * epistemic),
+                )
+            return out, tier, round((time.perf_counter() - st) * 1000, 1)
+
+        if cloud_complete_fn is not None:
+            with ThreadPoolExecutor(max_workers=2) as ex:
+                fa = ex.submit(_run_a)
+                fb = ex.submit(_run_b)
+                out_a, tier_a, ms_a = fa.result()
+                out_b, tier_b, ms_b = fb.result()
+        else:
+            out_a, tier_a, ms_a = _run_a()
+            out_b, tier_b, ms_b = _run_b()
+
+        steps.append({"node": "LATS_Branch_A", "tier": tier_a, "ms": ms_a, "output": out_a})
+        omni_store.save_checkpoint(run_id, 0, "LATS_Branch_A", steps[-1])
+        steps.append({"node": "LATS_Branch_B", "tier": tier_b, "ms": ms_b, "output": out_b})
         omni_store.save_checkpoint(run_id, 1, "LATS_Branch_B", steps[-1])
 
         # Reflexion Judge & Final Synthesizer

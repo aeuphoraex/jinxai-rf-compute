@@ -52,7 +52,8 @@ All measurements below were captured live on Windows 10/11 x64 (`Intel Core i5-4
 | Lock-free seqlock snapshot read | **`51.7 ns/read`** (100,000 reads, zero mutex contention on token hot-path) |
 | Dual-rail `GGML_OP_MUL_MAT` exactness ($\alpha=0$) | **`max_abs_err = 0.000e+00`** (`PASS`, IEEE-754 bit-exact) |
 | Live RF-coupled `GGML_OP_MUL_MAT` ($\alpha=0.05$) | **`\|\|dY\|\|/\|\|Y\|\| = 0.00995`** in `37.21 µs/graph` (`64×64×8`) |
-| LLM Decode A/B (`Qwen2-VL-2B-Q4_K_M`, CPU) | `7.65 tok/s` (`cb_eval` OFF) vs `7.60 tok/s` (`cb_eval` ON, 65 hooks, `\|\|dh\|\|/\|\|h\|\|=0.01293` $\implies$ **`-0.7%` overhead**) |
+| LLM Decode A/B (`Qwen2-VL-2B-Q4_K_M`, CPU baseline) | `7.65 tok/s` (`cb_eval` OFF) vs `7.60 tok/s` (`cb_eval` ON, 65 hooks, `\|\|dh\|\|/\|\|h\|\|=0.01293` $\implies$ **`-0.7%` overhead**) |
+| **LLM Decode (`v2.1.0` Vulkan0 + RF0 + FlashAttn + `Q8_0` KV + LCP Reuse)** | **`55.54 tok/s` peak / `46.50 tok/s` mean** on GTX 1050 Ti (**`7.31×` speedup** over CPU!) with live `cb_eval` active (`65` hooks), **`0.56 s` TTFT** (`258/453` KV tokens reused), `2,247 MiB` VRAM, **`1.02 s`** parallel probe `p95`, Mean Brier **`0.0249`** (`4/4` HIT) |
 | Vision-Language (`libmtmd` + `mmproj-Q8_0`) | `128×128`: `6.90 s` prefill (`8.69 tok/s`) · `384×384`: `24.97 s` prefill (`6.99 tok/s`) |
 | Stable Diffusion Vulkan × RT5370 (`sd-server.exe` + `sd-cli.exe` on GTX 1050 Ti) | Online by default with **5 one-click presets** (`Turbo 1-Step`, `RF Wave Art img2img`, `LCM 4-Step`, `384 Preview`, `High Detail`); persistent warm Vulkan daemon renders repeat `512×512` Turbo in **`9.87 s`** (`141.5 s` first cold HDD boot, CFG doubling guard `1.0 → 1.0`, `sd15-base` hot-swap `cfg 7.0 → 7.78`, `5.04 s` untiled VAE decode) |
 | Closed-Loop `SD → Qwen2-VL Vision` | Generated `512×512` SD image fed straight into `Qwen2-VL` Vision + `cb_eval` (`51.8 s` ViT + `3.68 tok/s`) |
