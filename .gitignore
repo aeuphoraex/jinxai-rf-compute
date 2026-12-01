@@ -10,5 +10,6 @@ __pycache__/
 .venv/
 venv/
 uploads/
+test_sd_*.png
 .DS_Store
 Thumbs.db

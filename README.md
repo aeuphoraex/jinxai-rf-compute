@@ -40,7 +40,7 @@ Toggling **Basic | Advanced** in the top-right header expands the full engineeri
 
 ## Verified Hardware Measurements & Honest Physics Boundaries
 
-All measurements below were captured live on Windows 10/11 x64 (`Intel Core i5-4460 AVX2`, **TP-Link / Ralink RT5370** on `Wi-Fi 2`, wired Ethernet untouched):
+All measurements below were captured live on Windows 10/11 x64 (`Intel Core i5-4460 AVX2`, `NVIDIA GeForce GTX 1050 Ti Vulkan0`, **TP-Link / Ralink RT5370** on `Wi-Fi 2`, wired Ethernet untouched):
 
 | Subsystem | Verified Measurement |
 |---|---|
@@ -48,8 +48,14 @@ All measurements below were captured live on Windows 10/11 x64 (`Intel Core i5-4
 | Lock-free seqlock snapshot read | **`51.7 ns/read`** (100,000 reads, zero mutex contention on token hot-path) |
 | Dual-rail `GGML_OP_MUL_MAT` exactness ($\alpha=0$) | **`max_abs_err = 0.000e+00`** (`PASS`, IEEE-754 bit-exact) |
 | Live RF-coupled `GGML_OP_MUL_MAT` ($\alpha=0.05$) | **`\|\|dY\|\|/\|\|Y\|\| = 0.00995`** in `37.21 µs/graph` (`64×64×8`) |
-| Live ambient 2.4 GHz RF field | `7–11` active emitters across Ch 1 / 6 / 11 (`-33.0` to `-77.0 dBm`, $\lambda = 12.18\text{–}12.43\text{ cm}$) |
-| Multimodal VL + RF SSE verification (`Qwen2-VL-2B-Q4_K_M` + `mmproj-Q8_0`) | `Vision Ready: True`, recognized red-circle-on-blue test PNG (`"A red dot on a blue background."`), `6.84 tok/s`, `9 cb_eval` hooks (`mean \|\|dh\|\|/\|\|h\|\| = 0.00023`) |
+| LLM Decode A/B (`Qwen2-VL-2B-Q4_K_M`, CPU) | `7.65 tok/s` (`cb_eval` OFF) vs `7.60 tok/s` (`cb_eval` ON, 65 hooks, `\|\|dh\|\|/\|\|h\|\|=0.01293` $\implies$ **`-0.7%` overhead**) |
+| Vision-Language (`libmtmd` + `mmproj-Q8_0`) | `128×128`: `6.90 s` prefill (`8.69 tok/s`) · `384×384`: `24.97 s` prefill (`6.99 tok/s`) |
+| Stable Diffusion Vulkan × RT5370 (`sd-cli.exe` on GTX 1050 Ti) | Online by default with **5 one-click presets** (`Turbo 1-Step`, `RF Wave Art img2img`, `LCM 4-Step`, `384 Preview`, `High Detail`); `44.9 s` warm / `84.6 s` cold (`5.04 s` untiled Vulkan VAE decode), hardware RF seed `0x71242f35f803aa31` |
+| Closed-Loop `SD → Qwen2-VL Vision` | Generated `512×512` SD image fed straight into `Qwen2-VL` Vision + `cb_eval` (`51.8 s` ViT + `3.68 tok/s`) |
+
+See full roofline optimization analysis & bottleneck audit:
+- [`docs/TOK_S_OPTIMIZATION_PREDICTIONS.md`](docs/TOK_S_OPTIMIZATION_PREDICTIONS.md)
+- [`docs/SYSTEM_BOTTLENECK_AUDIT.md`](docs/SYSTEM_BOTTLENECK_AUDIT.md)
 
 ### Honest Hardware Limits (RT5370 1T1R)
 - **What executes in real physics:** (1) Speed-of-light 3D room multipath wave superposition across ambient 2.4 GHz transmitters, (2) hardware analog logarithmic RSSI detection inside the RT5370 RF front-end ($\text{dBm} = 10\log_{10} P$, converting Beer-Lambert attenuation multiplication into analog log addition), and (3) real physical RF thermal/multipath + microsecond AP TSF timing jitter for entropy extraction.

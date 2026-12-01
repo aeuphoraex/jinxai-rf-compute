@@ -445,9 +445,10 @@
 
     <div class="composer-shell">
       <div class="quick-bar">
+        <select id="basicPresetSelect" onchange="applySdPreset(this.value)" title="Stable Diffusion Preset" style="width:auto;padding:4px 9px;border-radius:999px;font-size:11.5px;border-color:#0284c7;background:#0a1c30;color:#bae6fd"></select>
+        <button class="chip" onclick="useImagine('cyberpunk laboratory oscilloscope visualizing golden 2.4 GHz radio waves in 3D space, cinematic lighting')">Generate RF art</button>
         <button class="chip" onclick="usePrompt('Describe what you see in the attached image in clear detail.')">Analyze image</button>
         <button class="chip" onclick="usePrompt('Summarize my room\'s live RT5370 RF scattering field right now.')">Read room RF field</button>
-        <button class="chip" onclick="usePrompt('Explain how JINXAI RF COMPUTE couples a USB Wi-Fi adapter into llama.cpp.')">How it works</button>
         <button class="chip" onclick="clearChat()">New Chat</button>
       </div>
 
@@ -456,7 +457,8 @@
       <div class="composer">
         <input type="file" id="fileInput" accept="image/*" multiple style="display:none" onchange="handleFiles(this.files)" />
         <button class="icon-btn" title="Attach image for VL model" onclick="document.getElementById('fileInput').click()">+ Image</button>
-        <textarea id="promptInput" rows="1" placeholder="Message JINXAI RF COMPUTE... (attach or paste an image anytime)"></textarea>
+        <button class="icon-btn" id="imagineBtn" title="Generate image with Stable Diffusion x RT5370 (or type /imagine ...)" onclick="triggerImagineFromInput()">Imagine</button>
+        <textarea id="promptInput" rows="1" placeholder="Message JINXAI RF COMPUTE, attach an image, or type /imagine <prompt>..."></textarea>
         <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
       </div>
     </div>
@@ -525,12 +527,41 @@
       <label class="check-row"><input type="checkbox" id="cRfCtx" checked /> Ground prompt in live RT5370 telemetry</label>
       <label class="check-row"><input type="checkbox" id="cRfRng" checked /> Hardware RF multipath RNG sampling</label>
     </div>
+
+    <!-- Stable Diffusion x RT5370 Control Box -->
+    <div class="box">
+      <h3>
+        <span>Stable Diffusion &times; RF0</span>
+        <span id="sdBadge" style="font-family:var(--mono);font-size:10px;color:#86efac">VULKAN ONLINE</span>
+      </h3>
+      <div style="font-size:10px;color:var(--muted);font-family:var(--mono)">Quick Preset:</div>
+      <select id="advPresetSelect" onchange="applySdPreset(this.value)"></select>
+      <div style="font-size:10px;color:var(--muted);font-family:var(--mono)">Checkpoint:</div>
+      <select id="sdProfileSelect"></select>
+      <div class="slider-row">
+        <div class="slider-head"><span>SD Steps (0 = Profile Default)</span><span id="vSdSteps">Auto</span></div>
+        <input type="range" id="sSdSteps" min="0" max="24" step="1" value="0" oninput="syncSliders()" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>RF CFG Coupling</span><span id="vSdCfgC">0.15</span></div>
+        <input type="range" id="sSdCfgC" min="0" max="0.6" step="0.05" value="0.15" oninput="syncSliders()" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>RF Wave-Field Strength</span><span id="vSdWaveStr">0.80</span></div>
+        <input type="range" id="sSdWaveStr" min="0.45" max="0.95" step="0.05" value="0.80" oninput="syncSliders()" />
+      </div>
+      <label class="check-row"><input type="checkbox" id="cSdRfSeed" checked /> Physical RT5370 RF entropy noise seed</label>
+      <label class="check-row"><input type="checkbox" id="cSdWaveInit" /> Seed from live 2.4 GHz RF wave-field (img2img)</label>
+    </div>
   </aside>
 </div>
 
 <script>
 const history = [];
 const pendingImages = []; // data URLs
+let sdPresetsList = [];
+let activePresetId = 'turbo-fast';
+let sdOnlineFlag = false;
 let busy = false;
 
 function setMode(mode) {
@@ -548,12 +579,19 @@ function syncSliders() {
   document.getElementById('vEntC').textContent   = parseFloat(document.getElementById('sEntC').value).toFixed(2);
   document.getElementById('vPertC').textContent  = parseFloat(document.getElementById('sPertC').value).toFixed(2);
   document.getElementById('vMaxTok').textContent = document.getElementById('sMaxTok').value;
+  const sdSt = parseInt(document.getElementById('sSdSteps').value, 10);
+  document.getElementById('vSdSteps').textContent   = sdSt === 0 ? 'Auto' : String(sdSt);
+  document.getElementById('vSdCfgC').textContent    = parseFloat(document.getElementById('sSdCfgC').value).toFixed(2);
+  document.getElementById('vSdWaveStr').textContent = parseFloat(document.getElementById('sSdWaveStr').value).toFixed(2);
 }
 
 function renderRF(rf, visionReady) {
   if (typeof visionReady === 'boolean') {
     document.getElementById('visionBadge').textContent = visionReady ? 'VISION ON' : 'TEXT ONLY';
-    document.getElementById('basicStatusTxt').textContent = visionReady ? 'RF0 + Vision Online' : 'RF0 Online';
+    const parts = ['RF0'];
+    if (visionReady) parts.push('Vision');
+    if (sdOnlineFlag) parts.push('SD');
+    document.getElementById('basicStatusTxt').textContent = parts.join(' + ') + ' Online';
   }
   if (!rf || !rf.hardware_ready) return;
 
@@ -580,6 +618,21 @@ function renderRF(rf, visionReady) {
   ).join('');
 }
 
+function applySdPreset(presetId) {
+  const pr = sdPresetsList.find(p => p.id === presetId);
+  if (!pr) return;
+  activePresetId = pr.id;
+  document.getElementById('basicPresetSelect').value = pr.id;
+  document.getElementById('advPresetSelect').value = pr.id;
+  document.getElementById('sdProfileSelect').value = pr.profile_id;
+  document.getElementById('sSdSteps').value = pr.steps;
+  document.getElementById('sSdCfgC').value = pr.rf_cfg_couple;
+  document.getElementById('sSdWaveStr').value = pr.rf_wave_strength;
+  document.getElementById('cSdRfSeed').checked = !!pr.use_rf_seed;
+  document.getElementById('cSdWaveInit').checked = !!pr.use_rf_wave_init;
+  syncSliders();
+}
+
 async function loadInfo() {
   const res = await fetch('/api/info');
   const data = await res.json();
@@ -588,6 +641,19 @@ async function loadInfo() {
     `<option value="${p.id}">${p.name}</option>`
   ).join('');
   if (data.active_profile) sel.value = data.active_profile.id;
+
+  const sdSel = document.getElementById('sdProfileSelect');
+  sdSel.innerHTML = (data.sd_profiles || []).map(p =>
+    `<option value="${p.id}">${p.name}</option>`
+  ).join('');
+
+  sdPresetsList = data.sd_presets || [];
+  const opts = sdPresetsList.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
+  document.getElementById('basicPresetSelect').innerHTML = opts;
+  document.getElementById('advPresetSelect').innerHTML = opts;
+  sdOnlineFlag = !!data.sd_ready;
+  document.getElementById('sdBadge').textContent = data.sd_ready ? 'VULKAN ONLINE' : 'SD OFFLINE';
+  if (sdPresetsList.length) applySdPreset(sdPresetsList[0].id);
   renderRF(data.rf, data.vision_ready);
 }
 
@@ -711,6 +777,121 @@ function usePrompt(txt) {
   sendMessage();
 }
 
+function useImagine(txt) {
+  runImagine(txt);
+}
+
+function triggerImagineFromInput() {
+  const inp = document.getElementById('promptInput');
+  const text = inp.value.trim();
+  if (!text) {
+    inp.placeholder = 'Enter an image prompt, then click Imagine (or type /imagine ...)';
+    inp.focus();
+    return;
+  }
+  inp.value = '';
+  runImagine(text.replace(/^\/imagine\s+/i, ''));
+}
+
+function sendGeneratedToVision(dataUrl) {
+  if (pendingImages.length < 4) {
+    pendingImages.push(dataUrl);
+    renderPendingImages();
+  }
+  const inp = document.getElementById('promptInput');
+  if (!inp.value.trim()) {
+    inp.value = 'Describe the image we just generated with Stable Diffusion x RT5370 RF Physics.';
+  }
+  inp.focus();
+}
+
+async function runImagine(promptText) {
+  if (busy || !promptText) return;
+  busy = true;
+  document.getElementById('sendBtn').disabled = true;
+  document.getElementById('imagineBtn').disabled = true;
+
+  appendBubble('user', `/imagine ${promptText}`);
+  const bot = appendBubble('assistant', 'Synthesizing image on Stable Diffusion × TP-Link RT5370 RF0 (Vulkan)...');
+  bot.body.classList.add('cursor');
+
+  try {
+    const sdStepsVal = parseInt(document.getElementById('sSdSteps').value, 10);
+    const res = await fetch('/api/imagine', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: promptText,
+        preset_id: activePresetId,
+        profile_id: document.getElementById('sdProfileSelect').value || 'sd15-turbo-1step',
+        steps: sdStepsVal > 0 ? sdStepsVal : null,
+        rf_cfg_couple: parseFloat(document.getElementById('sSdCfgC').value),
+        use_rf_seed: document.getElementById('cSdRfSeed').checked,
+        use_rf_wave_init: document.getElementById('cSdWaveInit').checked,
+        rf_wave_strength: parseFloat(document.getElementById('sSdWaveStr').value),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Stable Diffusion failed');
+
+    bot.body.textContent = '';
+    const imgBar = document.createElement('div');
+    imgBar.className = 'msg-images';
+
+    const outImg = document.createElement('img');
+    outImg.src = data.image_data_url;
+    outImg.style.maxHeight = '340px';
+    outImg.style.maxWidth = '340px';
+    imgBar.appendChild(outImg);
+
+    if (data.rf_wave_init_url) {
+      const waveImg = document.createElement('img');
+      waveImg.src = data.rf_wave_init_url;
+      waveImg.title = 'Live 2.4 GHz RT5370 RF Wave-Field Init Canvas';
+      waveImg.style.maxHeight = '180px';
+      imgBar.appendChild(waveImg);
+    }
+    bot.div.appendChild(imgBar);
+
+    const actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '8px';
+    actions.style.marginTop = '8px';
+    const visBtn = document.createElement('button');
+    visBtn.className = 'small-btn';
+    visBtn.textContent = 'Analyze with Qwen2-VL Vision';
+    visBtn.onclick = () => sendGeneratedToVision(data.image_data_url);
+    const dlLink = document.createElement('a');
+    dlLink.href = data.image_data_url;
+    dlLink.download = `jinxai_rf_sd_${data.seed}.png`;
+    dlLink.className = 'small-btn';
+    dlLink.style.textDecoration = 'none';
+    dlLink.textContent = 'Download PNG';
+    actions.appendChild(visBtn);
+    actions.appendChild(dlLink);
+    bot.div.appendChild(actions);
+
+    const meta = document.createElement('div');
+    meta.className = 'adv-meta';
+    meta.textContent =
+      `SD ${data.width}×${data.height} (${data.steps} steps, ${(data.elapsed_ms/1000).toFixed(2)}s) | ` +
+      `RF Seed: ${data.seed} (0x${data.rf_entropy_hex}) | CFG: ${data.base_cfg}→${data.effective_cfg} | ` +
+      `RT5370 #${data.rf_sweep_seq} (${Number(data.rf_peak_dbm).toFixed(1)} dBm, ||ΔH||=${Number(data.rf_perturb_db).toFixed(2)} dB)` +
+      (data.used_rf_wave_init ? ' | RF Wave-Field img2img' : '');
+    bot.div.appendChild(meta);
+
+    const feed = document.getElementById('messages');
+    feed.scrollTop = feed.scrollHeight;
+  } catch (err) {
+    bot.body.textContent = `[Stable Diffusion error: ${err.message}]`;
+  } finally {
+    bot.body.classList.remove('cursor');
+    busy = false;
+    document.getElementById('sendBtn').disabled = false;
+    document.getElementById('imagineBtn').disabled = false;
+  }
+}
+
 function clearChat() {
   history.length = 0;
   pendingImages.length = 0;
@@ -723,6 +904,11 @@ async function sendMessage() {
   if (busy) return;
   const inp = document.getElementById('promptInput');
   const text = inp.value.trim();
+  if (/^\/imagine\s+/i.test(text)) {
+    inp.value = '';
+    runImagine(text.replace(/^\/imagine\s+/i, ''));
+    return;
+  }
   const imgs = pendingImages.slice();
   if (!text && !imgs.length) return;
 
