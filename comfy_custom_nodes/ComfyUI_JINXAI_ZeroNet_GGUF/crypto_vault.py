@@ -51,7 +51,7 @@ def _merkle_root(leaves: List[bytes]) -> str:
             b = cur[i + 1] if (i + 1) < len(cur) else a
             nxt.append(hashlib.sha256(a + b).digest())
         cur = nxt
-    return cur[0].hexdigest()
+    return cur[0].hex()
 
 
 def scan_gguf_tensor_id(gguf_path: str) -> Dict:
