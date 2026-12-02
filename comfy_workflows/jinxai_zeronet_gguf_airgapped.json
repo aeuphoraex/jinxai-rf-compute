@@ -1,0 +1,32 @@
+{
+  "meta": {
+    "name": "JINXAI ZeroNet Air-Gapped GGUF Currency Workflow (STRICT ZERO NETWORKING)",
+    "product": "JINXAI RF-AI COMPUTE SYSTEM v4.7.2",
+    "networking": "NONE — 0 HTTP, 0 sockets, 0 URLs, 100% local GGUF + hash-chained SQLite",
+    "target_vram_gb": 4
+  },
+  "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sd15-fp16-lcm_baked.safetensors"}},
+  "2": {"class_type": "JINXAI_ZeroNet_GGUF_Seed", "inputs": {
+    "gguf_path": "E:\\PROJECTS\\jinxai-rf-compute\\jinxai_data\\proprietary_models\\JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf",
+    "deterministic": false
+  }},
+  "3": {"class_type": "JINXAI_ZeroNet_GGUF_Currency", "inputs": {
+    "prompt": "emerald obsidian observatory floating above misty pine forest",
+    "gguf_path": "E:\\PROJECTS\\jinxai-rf-compute\\jinxai_data\\proprietary_models\\JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf",
+    "style_mode": "artistic",
+    "brand_slug": "jinxai-spark",
+    "ticker": "SPK",
+    "payer_handle": "@offline_buyer",
+    "creator_handle": "@jinxai_atelier",
+    "cost_credits": 2.0,
+    "signing_key": "jinxai-zeronet-master-key",
+    "voucher_json": "",
+    "optional_llama_bin": ""
+  }},
+  "4": {"class_type": "CLIPTextEncode", "inputs": {"text": ["3", 0], "clip": ["1", 1]}},
+  "5": {"class_type": "CLIPTextEncode", "inputs": {"text": ["3", 1], "clip": ["1", 1]}},
+  "6": {"class_type": "EmptyLatentImage", "inputs": {"width": 512, "height": 512, "batch_size": 1}},
+  "7": {"class_type": "KSampler", "inputs": {"seed": ["2", 0], "steps": 6, "cfg": 2.0, "sampler_name": "lcm", "scheduler": "sgm_uniform", "denoise": 1.0, "model": ["1", 0], "positive": ["4", 0], "negative": ["5", 0], "latent_image": ["6", 0]}},
+  "8": {"class_type": "VAEDecodeTiled", "inputs": {"tile_size": 512, "samples": ["7", 0], "vae": ["1", 2]}},
+  "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "JINXAI_ZeroNet_AirGapped", "images": ["8", 0]}}
+}
