@@ -88,7 +88,7 @@
         "Node name for S&R": "JINXAI_ZeroNet_GGUF_Seed"
       },
       "widgets_values": [
-        "E:\\PROJECTS\\jinxai-rf-compute\\jinxai_data\\proprietary_models\\JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf",
+        "JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf",
         false
       ]
     },
@@ -148,7 +148,7 @@
       },
       "widgets_values": [
         "emerald obsidian observatory floating above misty pine forest",
-        "E:\\PROJECTS\\jinxai-rf-compute\\jinxai_data\\proprietary_models\\JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf",
+        "JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf",
         "artistic",
         "jinxai-spark",
         "SPK",

@@ -115,20 +115,20 @@ NODE_SCHEMAS: Dict[str, Tuple[List[Tuple[str, str, bool]], List[Tuple[str, str]]
             ("buyer_handle", "STRING", True),
             ("credits", "FLOAT", True),
             ("master_secret", "STRING", True),
-            ("bind_gguf_path", "STRING", True),
+            ("bind_gguf_file", "STRING", True),
         ],
         [("signed_voucher_json", "STRING"), ("bound_tensor_scan_id", "STRING")],
         [360, 230],
     ),
     "JINXAI_ZeroNet_GGUF_Seed": (
-        [("gguf_path", "STRING", True), ("deterministic", "BOOLEAN", True)],
+        [("gguf_file", "STRING", True), ("deterministic", "BOOLEAN", True)],
         [("seed", "INT"), ("tensor_scan_id", "STRING")],
-        [340, 106],
+        [340, 118],
     ),
     "JINXAI_ZeroNet_GGUF_Currency": (
         [
             ("prompt", "STRING", True),
-            ("gguf_path", "STRING", True),
+            ("gguf_file", "STRING", True),
             ("style_mode", "STRING", True),
             ("brand_slug", "STRING", True),
             ("ticker", "STRING", True),
@@ -137,7 +137,6 @@ NODE_SCHEMAS: Dict[str, Tuple[List[Tuple[str, str, bool]], List[Tuple[str, str]]
             ("cost_credits", "FLOAT", True),
             ("master_secret", "STRING", True),
             ("voucher_json", "STRING", True),
-            ("optional_llama_bin", "STRING", True),
         ],
         [("positive_prompt", "STRING"), ("negative_prompt", "STRING"), ("tensor_scan_id", "STRING"), ("tx_hash", "STRING"), ("remaining_credits", "FLOAT")],
         [400, 340],
@@ -146,14 +145,14 @@ NODE_SCHEMAS: Dict[str, Tuple[List[Tuple[str, str, bool]], List[Tuple[str, str]]
         [
             ("activity", "STRING", True),
             ("user_handle", "STRING", True),
-            ("gguf_path", "STRING", True),
+            ("gguf_file", "STRING", True),
             ("brand_slug", "STRING", True),
             ("ticker", "STRING", True),
             ("master_secret", "STRING", True),
             ("multiplier", "FLOAT", True),
         ],
         [("earned_credits", "FLOAT"), ("new_balance", "FLOAT"), ("tx_hash", "STRING")],
-        [360, 220],
+        [360, 230],
     ),
     "JINXAI_ZeroNet_AuditLedger": (
         [("brand_slug", "STRING", True), ("master_secret", "STRING", True)],
@@ -283,7 +282,7 @@ def build_all_in_one_master_workflow() -> Dict[str, Any]:
       - ZeroNet Earn-As-You-Use Reward Node (+1.5 SPK on image_gen)
       - ZeroNet Cryptographic Balance & Hash-Chain Auditor
     """
-    gguf_default = r"E:\PROJECTS\jinxai-rf-compute\jinxai_data\proprietary_models\JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf"
+    gguf_default = "JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf"
     api_master = {
         "1": {
             "class_type": "JINXAI_ZeroNet_VoucherMinter",
@@ -294,18 +293,18 @@ def build_all_in_one_master_workflow() -> Dict[str, Any]:
                 "buyer_handle": "@offline_buyer",
                 "credits": 50.0,
                 "master_secret": "jinxai-zeronet-master-key",
-                "bind_gguf_path": gguf_default,
+                "bind_gguf_file": gguf_default,
             },
         },
         "2": {
             "class_type": "JINXAI_ZeroNet_GGUF_Seed",
-            "inputs": {"gguf_path": gguf_default, "deterministic": False},
+            "inputs": {"gguf_file": gguf_default, "deterministic": False},
         },
         "3": {
             "class_type": "JINXAI_ZeroNet_GGUF_Currency",
             "inputs": {
                 "prompt": "luminous emerald glass observatory floating above misty pine forest, golden volumetric rays",
-                "gguf_path": gguf_default,
+                "gguf_file": gguf_default,
                 "style_mode": "artistic",
                 "brand_slug": "jinxai-spark",
                 "ticker": "SPK",
@@ -314,7 +313,6 @@ def build_all_in_one_master_workflow() -> Dict[str, Any]:
                 "cost_credits": 2.0,
                 "master_secret": "jinxai-zeronet-master-key",
                 "voucher_json": ["1", 0],
-                "optional_llama_bin": "",
             },
         },
         "4": {
@@ -361,7 +359,7 @@ def build_all_in_one_master_workflow() -> Dict[str, Any]:
             "inputs": {
                 "activity": "image_gen",
                 "user_handle": "@offline_buyer",
-                "gguf_path": gguf_default,
+                "gguf_file": gguf_default,
                 "brand_slug": "jinxai-spark",
                 "ticker": "SPK",
                 "master_secret": "jinxai-zeronet-master-key",

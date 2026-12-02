@@ -68,13 +68,90 @@ def _merkle_root(leaves: List[bytes]) -> str:
     return cur[0].hex()
 
 
+def _gguf_search_dirs() -> List[str]:
+    """Discovers standard ComfyUI upload & model folders (works remotely on Linux/Windows, 0 network calls)."""
+    dirs: List[str] = []
+    try:
+        import folder_paths  # Built-in ComfyUI module when running inside ComfyUI
+
+        inp = folder_paths.get_input_directory()
+        if inp:
+            dirs.append(os.path.join(inp, "gguf"))
+            dirs.append(inp)
+        models_dir = getattr(folder_paths, "models_dir", "")
+        if models_dir:
+            for sub in ("gguf", "unet", "diffusion_models", "llm", "text_encoders", "checkpoints"):
+                dirs.append(os.path.join(models_dir, sub))
+    except Exception:
+        pass
+    # Standard relative ComfyUI paths if invoked outside ComfyUI process
+    here = os.path.dirname(os.path.abspath(__file__))
+    comfy_root = os.path.dirname(os.path.dirname(here))
+    for sub in (
+        os.path.join("input", "gguf"),
+        "input",
+        os.path.join("models", "gguf"),
+        os.path.join("models", "unet"),
+        os.path.join("models", "diffusion_models"),
+        os.path.join("models", "llm"),
+        os.path.join("models", "checkpoints"),
+        os.path.join("jinxai_data", "proprietary_models"),
+    ):
+        dirs.append(os.path.join(comfy_root, sub))
+    # Deduplicate while preserving order
+    seen = set()
+    out = []
+    for d in dirs:
+        nd = os.path.normpath(d)
+        if nd not in seen:
+            seen.add(nd)
+            out.append(nd)
+    return out
+
+
+def list_available_ggufs() -> List[str]:
+    """Returns short `.gguf` filenames available in ComfyUI input/ & models/ (remote-safe, no long paths)."""
+    found: List[str] = []
+    seen = set()
+    for d in _gguf_search_dirs():
+        if not os.path.isdir(d):
+            continue
+        try:
+            for fn in sorted(os.listdir(d)):
+                if fn.lower().endswith(".gguf") and fn not in seen:
+                    seen.add(fn)
+                    found.append(fn)
+        except OSError:
+            pass
+    if not found:
+        found = ["JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf"]
+    return found
+
+
+def resolve_gguf_path(gguf_name_or_path: str) -> str:
+    """Resolves a short uploaded/dropdown GGUF filename across ComfyUI input/ and models/ directories."""
+    raw = (gguf_name_or_path or "").strip()
+    if not raw or raw.lower() == "none":
+        raise FileNotFoundError("No GGUF file selected. Upload a .gguf file or place it in ComfyUI/input/gguf or ComfyUI/models/gguf.")
+    if os.path.isfile(raw):
+        return raw
+    base = os.path.basename(raw)
+    for d in _gguf_search_dirs():
+        cand = os.path.join(d, base)
+        if os.path.isfile(cand):
+            return cand
+    raise FileNotFoundError(
+        f"GGUF '{base}' not found in ComfyUI input/gguf, input/, or models/(gguf|unet|llm|checkpoints). "
+        "Click 'Upload .GGUF' on the node to upload it remotely."
+    )
+
+
 def scan_gguf_tensor_id(gguf_path: str) -> Dict:
     """
     Performs a deterministic multi-offset GGUF v3 binary & tensor payload scan and returns
     a Merkle-rooted `tensor_scan_id` (0 network calls, <5ms even on 4 GB GGUFs).
     """
-    if not gguf_path or not os.path.isfile(gguf_path):
-        raise FileNotFoundError(f"Local GGUF not found: {gguf_path}")
+    gguf_path = resolve_gguf_path(gguf_path)
     size_b = os.path.getsize(gguf_path)
     if size_b < 24:
         raise ValueError("File smaller than 24-byte GGUF v3 header")
