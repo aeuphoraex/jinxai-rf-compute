@@ -1,108 +1,72 @@
 """
-nodes.py — Strictly Air-Gapped, ZERO-NETWORKING ComfyUI Nodes for GGUF-Powered White-Label Currency.
+nodes.py — Cryptographically Hardened, Strictly Air-Gapped (ZERO-NETWORKING) ComfyUI Nodes.
 
-Imports ONLY pure local stdlib modules: hashlib, hmac, json, os, sqlite3, struct, subprocess, time, uuid.
-ZERO networking modules anywhere in this package.
+Uses:
+  - Multi-offset GGUF v3 Tensor Scan + Merkle `tensor_scan_id`
+  - Temporarily Writable Atomic Vault (`TempWritableVault`, READ-ONLY `0o444` at rest)
+  - Full Cryptographic Balance Replay + PBKDF2-HMAC-SHA256 (200k rounds) + Hash-Chain Verification
+  - ZERO networking imports anywhere.
 """
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import os
-import sqlite3
-import struct
 import subprocess
-import time
-import uuid
 
-LEDGER_DIR = os.path.join(os.path.expanduser("~"), ".jinxai_zeronet_ledger")
-
-
-def _inspect_gguf_v3(path: str) -> dict:
-    if not path or not os.path.isfile(path):
-        raise FileNotFoundError(f"Local GGUF not found: {path}")
-    size_b = os.path.getsize(path)
-    if size_b < 24:
-        raise ValueError("File is smaller than 24-byte GGUF v3 header")
-    with open(path, "rb") as f:
-        hdr = f.read(24)
-        sample = hdr + f.read(4096)
-    magic, version, tensors, kv = struct.unpack("<4sIQQ", hdr)
-    if magic != b"GGUF":
-        raise ValueError(f"Invalid GGUF header magic: {magic!r}")
-    return {
-        "filename": os.path.basename(path),
-        "version": int(version),
-        "tensors": int(tensors),
-        "kv": int(kv),
-        "size_mb": round(size_b / (1024 * 1024), 2),
-        "fp": hashlib.sha256(sample).hexdigest()[:24],
-    }
-
-
-def _sign_voucher(payload: dict, key: str) -> str:
-    body = {k: v for k, v in payload.items() if k != "sig"}
-    raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hmac.new(key.encode("utf-8"), raw, hashlib.sha256).hexdigest()
-
-
-def _open_ledger(brand_slug: str) -> sqlite3.Connection:
-    os.makedirs(LEDGER_DIR, exist_ok=True)
-    safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in brand_slug.lower())[:40] or "default"
-    con = sqlite3.connect(os.path.join(LEDGER_DIR, f"{safe}.sqlite3"), timeout=15.0)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
-    con.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS vouchers (voucher_id TEXT PRIMARY KEY, buyer TEXT, credits REAL, ts REAL);
-        CREATE TABLE IF NOT EXISTS wallets (handle TEXT PRIMARY KEY, ticker TEXT, balance REAL, earned REAL, spent REAL);
-        CREATE TABLE IF NOT EXISTS chain (
-            seq INTEGER PRIMARY KEY AUTOINCREMENT,
-            tx_id TEXT UNIQUE, prev_hash TEXT, tx_hash TEXT,
-            payer TEXT, creator TEXT, gguf_fp TEXT, credits REAL, royalty REAL, ts REAL
-        );
-        """
-    )
-    return con
+from .crypto_vault import (
+    TempWritableVault,
+    mint_secure_voucher,
+    scan_gguf_tensor_id,
+)
 
 
 class JINXAI_ZeroNet_VoucherMinter:
-    """Air-gapped white-label voucher minter (ZERO networking)."""
+    """Air-gapped PBKDF2-HMAC-SHA256 white-label voucher minter (optionally bound to a GGUF tensor_scan_id)."""
 
     @classmethod
     def INPUT_TYPES(cls):
         return {
             "required": {
+                "brand_slug": ("STRING", {"default": "jinxai-spark"}),
                 "brand_name": ("STRING", {"default": "JINXAI Studio"}),
                 "ticker": ("STRING", {"default": "SPK"}),
                 "buyer_handle": ("STRING", {"default": "@offline_buyer"}),
                 "credits": ("FLOAT", {"default": 50.0, "min": 1.0, "max": 100000.0, "step": 1.0}),
-                "signing_key": ("STRING", {"default": "jinxai-zeronet-master-key"}),
+                "master_secret": ("STRING", {"default": "jinxai-zeronet-master-key"}),
+                "bind_gguf_path": ("STRING", {"default": ""}),
             }
         }
 
-    RETURN_TYPES = ("STRING",)
-    RETURN_NAMES = ("signed_voucher_json",)
+    RETURN_TYPES = ("STRING", "STRING")
+    RETURN_NAMES = ("signed_voucher_json", "bound_tensor_scan_id")
     FUNCTION = "mint"
     CATEGORY = "JINXAI ZeroNet (Air-Gapped)"
 
-    def mint(self, brand_name, ticker, buyer_handle, credits, signing_key):
-        v = {
-            "voucher_id": "znv_" + uuid.uuid4().hex[:12],
-            "brand_name": brand_name.strip()[:80],
-            "ticker": ticker.strip().upper()[:8] or "SPK",
-            "buyer_handle": buyer_handle.strip()[:48],
-            "credits": round(float(credits), 4),
-            "issued_at": int(time.time()),
-        }
-        v["sig"] = _sign_voucher(v, signing_key)
-        return (json.dumps(v, indent=2),)
+    def mint(self, brand_slug, brand_name, ticker, buyer_handle, credits, master_secret, bind_gguf_path):
+        bound_id = ""
+        if bind_gguf_path and os.path.isfile(bind_gguf_path.strip()):
+            bound_id = scan_gguf_tensor_id(bind_gguf_path.strip())["tensor_scan_id"]
+        v = mint_secure_voucher(
+            brand_slug=brand_slug,
+            brand_name=brand_name,
+            ticker=ticker,
+            buyer_handle=buyer_handle,
+            credits=credits,
+            master_secret=master_secret,
+            bound_tensor_scan_id=bound_id,
+        )
+        return (json.dumps(v, indent=2), bound_id)
 
 
 class JINXAI_ZeroNet_GGUF_Currency:
-    """100% Air-Gapped GGUF-Powered White-Label Currency & Local Inference Node (ZERO networking)."""
+    """
+    Cryptographically Hardened Air-Gapped GGUF Currency Node:
+      1. Multi-offset GGUF v3 Tensor Scan + Merkle ID verification
+      2. Full cryptographic balance replay + vault HMAC check BEFORE execution
+      3. Temporarily-writable atomic vault update (READ-ONLY at rest)
+      4. Direct local GGUF prompt/conditioning execution (ZERO networking)
+    """
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -116,14 +80,14 @@ class JINXAI_ZeroNet_GGUF_Currency:
                 "payer_handle": ("STRING", {"default": "@offline_buyer"}),
                 "creator_handle": ("STRING", {"default": "@jinxai_atelier"}),
                 "cost_credits": ("FLOAT", {"default": 2.0, "min": 0.0, "max": 500.0, "step": 0.5}),
-                "signing_key": ("STRING", {"default": "jinxai-zeronet-master-key"}),
+                "master_secret": ("STRING", {"default": "jinxai-zeronet-master-key"}),
                 "voucher_json": ("STRING", {"multiline": True, "default": ""}),
                 "optional_llama_bin": ("STRING", {"default": ""}),
             }
         }
 
-    RETURN_TYPES = ("STRING", "STRING", "STRING", "FLOAT")
-    RETURN_NAMES = ("positive_prompt", "negative_prompt", "chain_tx_hash", "remaining_credits")
+    RETURN_TYPES = ("STRING", "STRING", "STRING", "STRING", "FLOAT")
+    RETURN_NAMES = ("positive_prompt", "negative_prompt", "tensor_scan_id", "tx_hash", "remaining_credits")
     FUNCTION = "execute_airgapped"
     CATEGORY = "JINXAI ZeroNet (Air-Gapped)"
 
@@ -137,51 +101,22 @@ class JINXAI_ZeroNet_GGUF_Currency:
         payer_handle,
         creator_handle,
         cost_credits,
-        signing_key,
+        master_secret,
         voucher_json,
         optional_llama_bin,
     ):
-        info = _inspect_gguf_v3(gguf_path.strip())
-        con = _open_ledger(brand_slug.strip())
-        try:
-            vtxt = (voucher_json or "").strip()
-            if vtxt:
-                v = json.loads(vtxt)
-                if not hmac.compare_digest(str(v.get("sig", "")), _sign_voucher(v, signing_key)):
-                    raise RuntimeError("Invalid offline voucher signature.")
-                vid = str(v["voucher_id"])
-                if not con.execute("SELECT 1 FROM vouchers WHERE voucher_id=?", (vid,)).fetchone():
-                    con.execute("INSERT INTO vouchers VALUES (?,?,?,?)", (vid, str(v["buyer_handle"]), float(v["credits"]), time.time()))
-                    con.execute(
-                        "INSERT INTO wallets VALUES (?,?,?,0,0) ON CONFLICT(handle) DO UPDATE SET balance = balance + excluded.balance",
-                        (str(v["buyer_handle"]), str(v["ticker"]), float(v["credits"])),
-                    )
-                    con.commit()
+        info = scan_gguf_tensor_id(gguf_path.strip())
+        vault = TempWritableVault(brand_slug=brand_slug.strip(), master_secret=master_secret)
+        v_obj = json.loads(voucher_json.strip()) if (voucher_json or "").strip() else None
 
-            row = con.execute("SELECT balance FROM wallets WHERE handle=?", (payer_handle.strip(),)).fetchone()
-            bal = float(row["balance"]) if row else 0.0
-            cost = round(max(0.0, float(cost_credits)), 4)
-            if bal < cost:
-                raise RuntimeError(f"Insufficient {ticker} balance ({bal:.2f} < {cost:.2f}). Paste a signed offline voucher.")
-
-            prev = con.execute("SELECT tx_hash FROM chain ORDER BY seq DESC LIMIT 1").fetchone()
-            prev_h = str(prev["tx_hash"]) if prev else ("0" * 64)
-            tx_id = "znx_" + uuid.uuid4().hex[:12]
-            now = time.time()
-            royalty = round(cost * 0.80, 4)
-            tx_hash = hashlib.sha256(f"{prev_h}|{tx_id}|{payer_handle}|{creator_handle}|{info['fp']}|{cost:.4f}|{int(now)}".encode()).hexdigest()
-
-            con.execute("UPDATE wallets SET balance = balance - ?, spent = spent + ? WHERE handle=?", (cost, cost, payer_handle.strip()))
-            con.execute(
-                "INSERT INTO wallets VALUES (?,?,?,?,0) ON CONFLICT(handle) DO UPDATE SET balance = balance + excluded.balance, earned = earned + excluded.earned",
-                (creator_handle.strip(), ticker.strip().upper(), royalty, royalty),
-            )
-            con.execute("INSERT INTO chain (tx_id, prev_hash, tx_hash, payer, creator, gguf_fp, credits, royalty, ts) VALUES (?,?,?,?,?,?,?,?,?)",
-                        (tx_id, prev_h, tx_hash, payer_handle.strip(), creator_handle.strip(), info["fp"], cost, royalty, now))
-            con.commit()
-            rem = float(con.execute("SELECT balance FROM wallets WHERE handle=?", (payer_handle.strip(),)).fetchone()["balance"])
-        finally:
-            con.close()
+        tx = vault.redeem_and_spend(
+            gguf_info=info,
+            payer_handle=payer_handle.strip(),
+            creator_handle=creator_handle.strip(),
+            ticker=ticker.strip().upper(),
+            cost_credits=float(cost_credits),
+            voucher=v_obj,
+        )
 
         suffix = {
             "artistic": "masterpiece, best quality, museum-grade digital fine art, volumetric lighting, intricate brushwork",
@@ -201,11 +136,11 @@ class JINXAI_ZeroNet_GGUF_Currency:
                     pos = f"{p.stdout.strip()}, {suffix}"
             except Exception:
                 pass
-        return (pos, neg, tx_hash, round(rem, 4))
+        return (pos, neg, info["tensor_scan_id"], tx["tx_hash"], float(tx["remaining_balance"]))
 
 
 class JINXAI_ZeroNet_GGUF_Seed:
-    """Air-gapped KSampler seed derived strictly from local GGUF fingerprint + OS CSPRNG (ZERO networking)."""
+    """Air-gapped KSampler seed derived strictly from multi-offset GGUF Merkle tensor_scan_id + OS CSPRNG."""
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -217,14 +152,45 @@ class JINXAI_ZeroNet_GGUF_Seed:
         }
 
     RETURN_TYPES = ("INT", "STRING")
-    RETURN_NAMES = ("seed", "gguf_fingerprint")
+    RETURN_NAMES = ("seed", "tensor_scan_id")
     FUNCTION = "derive_seed"
     CATEGORY = "JINXAI ZeroNet (Air-Gapped)"
 
     def derive_seed(self, gguf_path, deterministic):
-        info = _inspect_gguf_v3(gguf_path.strip())
-        base = int(info["fp"][:8], 16)
+        info = scan_gguf_tensor_id(gguf_path.strip())
+        base = int(info["tensor_scan_id"][:8], 16)
         if deterministic:
-            return (base & 0x7FFFFFFF, info["fp"])
+            return (base & 0x7FFFFFFF, info["tensor_scan_id"])
         rnd = int.from_bytes(os.urandom(4), "little")
-        return (((base ^ rnd) & 0x7FFFFFFF) or 42, info["fp"])
+        return (((base ^ rnd) & 0x7FFFFFFF) or 42, info["tensor_scan_id"])
+
+
+class JINXAI_ZeroNet_AuditLedger:
+    """Replays the entire air-gapped vault, validates every HMAC/hash-chain/balance, and outputs an audit report."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "brand_slug": ("STRING", {"default": "jinxai-spark"}),
+                "master_secret": ("STRING", {"default": "jinxai-zeronet-master-key"}),
+            }
+        }
+
+    RETURN_TYPES = ("STRING", "BOOLEAN")
+    RETURN_NAMES = ("audit_report_json", "integrity_ok")
+    FUNCTION = "audit"
+    CATEGORY = "JINXAI ZeroNet (Air-Gapped)"
+
+    def audit(self, brand_slug, master_secret):
+        vault = TempWritableVault(brand_slug=brand_slug.strip(), master_secret=master_secret)
+        st, bals = vault.load_and_validate()
+        report = {
+            "integrity": "PASS",
+            "brand_slug": st["brand_slug"],
+            "vouchers_verified": len(st.get("vouchers", [])),
+            "transactions_verified": len(st.get("transactions", [])),
+            "validated_balances": bals,
+            "vault_readonly_at_rest": (not os.access(vault.vault_path, os.W_OK)) if os.path.exists(vault.vault_path) else True,
+        }
+        return (json.dumps(report, indent=2), True)
