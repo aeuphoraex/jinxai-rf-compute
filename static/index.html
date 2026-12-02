@@ -3803,11 +3803,12 @@ setInterval(pollVaultAutoInit, 4500);
   <div style="width:min(1120px,96vw);max-height:92vh;overflow:auto;background:#0b1120;border:1px solid rgba(56,189,248,.4);border-radius:16px;padding:20px;box-shadow:0 24px 80px rgba(0,0,0,.7);color:#e2e8f0;font-family:system-ui,sans-serif">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #1e293b;padding-bottom:12px;margin-bottom:14px;flex-wrap:wrap">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button id="phTab-hub" onclick="switchPlatformTab('hub')" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#129303; AI/ML Ops Hub</button>
-        <button id="phTab-websim" onclick="switchPlatformTab('websim')" style="background:#1e293b;color:#34d399;border:1px solid #059669;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127760; WebSim Artifacts</button>
-        <button id="phTab-games" onclick="switchPlatformTab('games')" style="background:#1e293b;color:#fbbf24;border:1px solid #d97706;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127918; Create Games</button>
-        <button id="phTab-perchance" onclick="switchPlatformTab('perchance')" style="background:#1e293b;color:#c084fc;border:1px solid #9333ea;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127922; Perchance Free</button>
-        <button id="phTab-community" onclick="switchPlatformTab('community')" style="background:#1e293b;color:#f472b6;border:1px solid #db2777;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127912; Creator Community</button>
+        <button id="phTab-hub" onclick="switchPlatformTab('hub')" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#129303; Vault Ops</button>
+        <button id="phTab-websim" onclick="switchPlatformTab('websim')" style="background:#1e293b;color:#34d399;border:1px solid #059669;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127760; LiveForge</button>
+        <button id="phTab-games" onclick="switchPlatformTab('games')" style="background:#1e293b;color:#fbbf24;border:1px solid #d97706;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127918; ArcadeForge</button>
+        <button id="phTab-perchance" onclick="switchPlatformTab('perchance')" style="background:#1e293b;color:#c084fc;border:1px solid #9333ea;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127922; FluxDice</button>
+        <button id="phTab-community" onclick="switchPlatformTab('community')" style="background:#1e293b;color:#f472b6;border:1px solid #db2777;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127912; Atelier Guild</button>
+        <button id="phTab-meshgrid" onclick="switchPlatformTab('meshgrid')" style="background:#1e293b;color:#22d3ee;border:1px solid #06b6d4;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#9889; MeshGrid</button>
       </div>
       <button onclick="closePlatformModal()" style="background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:6px 12px;cursor:pointer">&times; Close</button>
     </div>
@@ -3881,6 +3882,33 @@ setInterval(pollVaultAutoInit, 4500);
         <button onclick="publishCurrentToCommunity()" style="background:linear-gradient(135deg,#ec4899,#db2777);color:#fff;font-weight:700;border:none;border-radius:8px;padding:7px 14px;font-size:12px;cursor:pointer">+ Publish Recipe to Community</button>
       </div>
       <div id="ccGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px"></div>
+    </div>
+
+    <!-- TAB 5: JINXAI MeshGrid — Distributed Image Gen & Distributed LLM Compute Network -->
+    <div id="phPane-meshgrid" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        <div style="font-size:13px;color:#67e8f9;font-weight:700">&#9889; JINXAI MeshGrid — Distributed Image Gen &amp; Distributed LLM Compute Swarm (RF-Verified Reciprocity)</div>
+        <div id="mgStatsBadges" style="display:flex;gap:6px;font-size:11px;flex-wrap:wrap"></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+        <select id="mgJobKind" style="background:#020617;color:#22d3ee;border:1px solid #06b6d4;border-radius:8px;padding:8px 10px;font-size:12px;font-weight:700">
+          <option value="llm">Distributed LLM Inference</option>
+          <option value="image">Distributed Image Gen (Artistic/Realistic)</option>
+        </select>
+        <input id="mgPromptInput" type="text" placeholder="Enter prompt to dispatch across the JINXAI MeshGrid distributed worker swarm..." style="flex:1;min-width:240px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:8px 12px;font-size:13px"/>
+        <button onclick="submitMeshGridJob()" style="background:linear-gradient(135deg,#06b6d4,#0284c7);color:#020617;font-weight:800;border:none;border-radius:8px;padding:8px 16px;cursor:pointer">&#9889; Dispatch to MeshGrid</button>
+        <button onclick="registerDemoPeerWorker()" style="background:#1e293b;color:#34d399;border:1px solid #059669;border-radius:8px;padding:8px 12px;font-size:12px;cursor:pointer">+ Join as Worker</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px">
+          <div style="font-size:11px;font-weight:700;color:#22d3ee;margin-bottom:6px">ACTIVE WORKER NODES &amp; SPARK/KUDOS LEADERBOARD</div>
+          <div id="mgWorkersList" style="max-height:300px;overflow:auto;font-size:12px"></div>
+        </div>
+        <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px">
+          <div style="font-size:11px;font-weight:700;color:#fbbf24;margin-bottom:6px">LIVE DISTRIBUTED JOB QUEUE &amp; RESULTS</div>
+          <div id="mgJobsList" style="max-height:300px;overflow:auto;font-size:12px"></div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -3994,7 +4022,7 @@ function closePlatformModal() {
   document.getElementById('platformHubModal').style.display = 'none';
 }
 function switchPlatformTab(tab) {
-  for (const k of ['hub','websim','games','perchance','community']) {
+  for (const k of ['hub','websim','games','perchance','community','meshgrid']) {
     const p = document.getElementById('phPane-' + k);
     if (p) p.style.display = (k === tab) ? 'block' : 'none';
   }
@@ -4002,6 +4030,60 @@ function switchPlatformTab(tab) {
   if (tab === 'websim') loadWebSimArtifacts();
   if (tab === 'perchance') initPerchanceTab();
   if (tab === 'community') loadCommunityPosts('');
+  if (tab === 'meshgrid') loadMeshGrid();
+}
+
+async function loadMeshGrid() {
+  const [stR, jbR] = await Promise.all([fetch('/api/meshgrid/stats'), fetch('/api/meshgrid/jobs')]);
+  const st = await stR.json();
+  const jb = await jbR.json();
+  document.getElementById('mgStatsBadges').innerHTML = `
+    <span style="padding:3px 9px;border-radius:999px;background:rgba(34,211,238,.15);color:#22d3ee">Workers: ${st.workers_online}/${st.workers_total}</span>
+    <span style="padding:3px 9px;border-radius:999px;background:rgba(52,211,153,.15);color:#34d399">VRAM Pool: ${st.total_vram_gb} GB</span>
+    <span style="padding:3px 9px;border-radius:999px;background:rgba(251,191,36,.15);color:#fbbf24">RF-Verified: ${st.rf_verified_nodes}</span>
+    <span style="padding:3px 9px;border-radius:999px;background:rgba(244,114,182,.15);color:#f472b6">Done: ${st.jobs_completed}</span>
+  `;
+  document.getElementById('mgWorkersList').innerHTML = (st.workers || []).map(w => `
+    <div style="padding:7px;border-bottom:1px solid #1e293b">
+      <div style="display:flex;justify-content:space-between">
+        <b style="color:${w.status==='online'?'#34d399':'#94a3b8'}">${w.name}</b>
+        <span style="color:#fbbf24;font-weight:700">${Math.round(w.kudos)} Spark</span>
+      </div>
+      <div style="font-size:11px;color:#94a3b8">${w.vram_gb} GB VRAM · [${(w.capabilities||[]).join(', ')}] · ${w.jobs_completed} jobs ${w.rf_verified?'· RF0 Verified':''}</div>
+    </div>`).join('');
+  document.getElementById('mgJobsList').innerHTML = (jb.jobs || []).map(j => `
+    <div style="padding:7px;border-bottom:1px solid #1e293b">
+      <div style="display:flex;justify-content:space-between">
+        <span style="color:#22d3ee;font-weight:700">[${j.kind.toUpperCase()}] ${j.status.toUpperCase()}</span>
+        <span style="font-size:10px;color:#94a3b8">${j.assigned_worker || 'queued'}</span>
+      </div>
+      <div style="font-size:11px;color:#e2e8f0">${(j.prompt||'').slice(0,110)}</div>
+    </div>`).join('') || '<div style="color:#94a3b8">No distributed jobs yet. Dispatch an LLM or Image job above!</div>';
+}
+
+async function submitMeshGridJob() {
+  const kind = document.getElementById('mgJobKind').value;
+  const prompt = (document.getElementById('mgPromptInput').value || '').trim();
+  if (!prompt) return alert('Enter a prompt to dispatch to JINXAI MeshGrid.');
+  const style_mode = document.getElementById('selImgStyleMode')?.value || 'artistic';
+  await fetch('/api/meshgrid/jobs/submit', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ kind, prompt, params: { style_mode } })
+  });
+  document.getElementById('mgPromptInput').value = '';
+  loadMeshGrid();
+  setTimeout(loadMeshGrid, 2500);
+}
+
+async function registerDemoPeerWorker() {
+  const name = window.prompt('Worker Node Name:', 'JINXAI-Peer-GPU-' + Math.floor(Math.random()*900+100));
+  if (!name) return;
+  const vram = parseFloat(window.prompt('VRAM (GB):', '8') || '8');
+  await fetch('/api/meshgrid/workers/register', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ name, owner:'@community_node', capabilities:['llm','image'], vram_gb: vram })
+  });
+  loadMeshGrid();
 }
 
 async function buildPlayableGame() {
@@ -4145,5 +4227,74 @@ async function publishCurrentToCommunity() {
   loadCommunityPosts('');
 }
 </script>
+
+<!-- =========================================================================
+     JINXAI UNIFIED TOP NAVIGATION BAR & BOTTOM TOOL DOCK (Zero Center Clutter!)
+     ========================================================================= -->
+<style>
+  /* Keep center workspace clean: hide vertical/center button stacks */
+  #basicIntentBar, .hyper-grid { display: none !important; }
+  body { padding-top: 50px !important; padding-bottom: 54px !important; }
+  #jxTopNavBar, #jxBottomDockBar {
+    position: fixed; left: 0; right: 0; z-index: 9500;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 6px 14px; overflow-x: auto; white-space: nowrap;
+    background: rgba(5, 9, 20, 0.94); backdrop-filter: blur(14px);
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  #jxTopNavBar { top: 0; border-bottom: 1px solid rgba(56,189,248,.28); box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+  #jxBottomDockBar { bottom: 0; border-top: 1px solid rgba(245,158,11,.28); box-shadow: 0 -6px 24px rgba(0,0,0,.45); }
+  .jx-bar-sep { width: 1px; height: 20px; background: rgba(148,163,184,.25); margin: 0 4px; flex-shrink: 0; }
+  .jx-bar-tag { font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #64748b; margin-right: 2px; flex-shrink: 0; }
+  .jx-nav-btn {
+    background: rgba(15, 23, 42, 0.92); color: #e2e8f0; border: 1px solid rgba(148,163,184,.28);
+    border-radius: 999px; padding: 5px 11px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    transition: all .15s ease; flex-shrink: 0; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .jx-nav-btn:hover { transform: translateY(-1px); border-color: #38bdf8; color: #fff; background: #1e293b; }
+  .jx-nav-btn.amber { border-color: rgba(245,158,11,.55); color: #fbbf24; }
+  .jx-nav-btn.cyan { border-color: rgba(34,211,238,.55); color: #22d3ee; }
+  .jx-nav-btn.green { border-color: rgba(52,211,153,.55); color: #34d399; }
+  .jx-nav-btn.pink { border-color: rgba(244,114,182,.55); color: #f472b6; }
+  .jx-nav-btn.purple { border-color: rgba(192,132,252,.55); color: #c084fc; }
+</style>
+
+<nav id="jxTopNavBar" aria-label="JINXAI Top Navigation">
+  <span class="jx-bar-tag">AI &amp; Swarm</span>
+  <button class="jx-nav-btn cyan" onclick="setBasicIntent('chat', true)" title="JINXAI Chat + Auto-Web + Local FP32/RF0">&#128172; Chat</button>
+  <button class="jx-nav-btn amber" onclick="openAgenticSwarmModal()" title="EXTREME-HARNESS AGENTIC MODE: Autonomous Auto-Progress Swarm">&#129302; Agentic Mode</button>
+  <button class="jx-nav-btn green" onclick="setBasicIntent('code', true)" title="Code Generation, Sandbox Execution &amp; Self-Programming">&#128187; Code</button>
+  <button class="jx-nav-btn purple" onclick="setBasicIntent('superagent', true)" title="SuperAgent Verified-Answer &amp; G3 Code Ladder">&#9889; SuperAgents</button>
+  <button class="jx-nav-btn amber" onclick="setBasicIntent('engineer', true)" title="Predictive Autonomous Software Engineer">&#129504; Engineer</button>
+  <span class="jx-bar-sep"></span>
+  <span class="jx-bar-tag">JINXAI Services</span>
+  <button class="jx-nav-btn cyan" onclick="openPlatformModal('hub')" title="JINXAI Vault Ops: Exclusive FP32/GGUF/SafeTensors Model Registry">&#129303; Vault Ops</button>
+  <button class="jx-nav-btn green" onclick="openPlatformModal('websim')" title="JINXAI LiveForge: Instant Self-Hosted Interactive Web App Studio">&#127760; LiveForge</button>
+  <button class="jx-nav-btn amber" onclick="openPlatformModal('games')" title="JINXAI ArcadeForge: Build &amp; Play 60fps HTML5 Games Live">&#127918; ArcadeForge</button>
+  <button class="jx-nav-btn purple" onclick="openPlatformModal('perchance')" title="JINXAI FluxDice: Zero-Limit RF-Seeded Combinatorial Generator">&#127922; FluxDice</button>
+  <button class="jx-nav-btn pink" onclick="openPlatformModal('community')" title="JINXAI Atelier Guild: Exclusive Creator Community &amp; 1-Click Remix">&#127912; Atelier</button>
+  <button class="jx-nav-btn cyan" onclick="openPlatformModal('meshgrid')" title="JINXAI MeshGrid: Distributed Image Gen &amp; Distributed LLM Swarm">&#9889; MeshGrid</button>
+</nav>
+
+<nav id="jxBottomDockBar" aria-label="JINXAI Media, Brain &amp; Web Tools Dock">
+  <span class="jx-bar-tag">Media</span>
+  <button class="jx-nav-btn pink" onclick="setBasicIntent('image', true)" title="Artistic Masterpiece &amp; Photorealistic Studio Image Gen">&#127912; Image</button>
+  <select id="dockImgStyleMode" onchange="const s=document.getElementById('selImgStyleMode');if(s)s.value=this.value;" title="Default Image Calibration" style="background:#0f172a;color:#f472b6;border:1px solid rgba(244,114,182,.45);border-radius:999px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;outline:none">
+    <option value="artistic" selected>Artistic</option>
+    <option value="photorealistic">Photorealistic</option>
+    <option value="cinematic">Cinematic</option>
+    <option value="anime">Anime</option>
+    <option value="raw">Raw</option>
+  </select>
+  <button class="jx-nav-btn purple" onclick="setBasicIntent('video', true)" title="Animated Motion Clip Studio">&#127916; Video</button>
+  <button class="jx-nav-btn green" onclick="setBasicIntent('audio', true)" title="Voice TTS, Ambient Pads &amp; Synth Audio Studio">&#128266; Audio</button>
+  <button class="jx-nav-btn" onclick="basicHyperPhoto()" title="Live Multimodal Vision Analysis">&#128065; Vision</button>
+  <span class="jx-bar-sep"></span>
+  <span class="jx-bar-tag">Brain &amp; Web Tools</span>
+  <button class="jx-nav-btn amber" onclick="setBasicIntent('biobrain', true)" title="Biologically-Wired GGUF v3 Q4_0 Brain &amp; Bitwise Megakernel">&#129516; Bio-Brain</button>
+  <button class="jx-nav-btn cyan" onclick="if(typeof openWorkspacesModal==='function')openWorkspacesModal()" title="Real-Time Collaborative Workspaces">&#128101; Workspaces</button>
+  <a class="jx-nav-btn green" href="/webos" target="_blank" title="Launch JINXAI WebOS Desktop">&#128421; WebOS</a>
+  <a class="jx-nav-btn" href="/install.ps1" target="_blank" title="Download Remote CLI + TUI + MCP + Skills Installer">&#9889; CLI Installer</a>
+</nav>
 </body>
 </html>

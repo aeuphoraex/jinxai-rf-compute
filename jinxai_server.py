@@ -2986,6 +2986,118 @@ def api_community_remix(post_id: str):
     return jsonify({"ok": True, "post": post})
 
 
+# =============================================================================
+# JINXAI MeshGrid — Distributed Image Gen & Distributed LLM Compute Swarm
+# =============================================================================
+def _meshgrid_local_image_adapter(prompt: str, params: Dict) -> Dict:
+    return generate_rf_image(
+        prompt=prompt,
+        rf_state=daemon.get_rf_state(),
+        profile_id=str(params.get("profile_id") or "jinxai-art-v1"),
+        style_mode=str(params.get("style_mode") or "artistic"),
+        width=int(params.get("width") or 512),
+        height=int(params.get("height") or 512),
+        steps=int(params.get("steps") or 4),
+        cfg_scale=float(params.get("cfg_scale") or 1.8),
+        auto_batch=False,
+        batch_count=1,
+        before_local_vram_hook=lambda: gguf_swapper.acquire("visual", str(params.get("profile_id") or "jinxai-art-v1")),
+    )
+
+
+@app.route("/api/meshgrid/stats", methods=["GET"])
+def api_meshgrid_stats():
+    from jinxai_core.distributed_horde import meshgrid
+    return jsonify({"ok": True, **meshgrid.get_stats()})
+
+
+@app.route("/api/meshgrid/workers", methods=["GET"])
+def api_meshgrid_workers():
+    from jinxai_core.distributed_horde import meshgrid
+    return jsonify({"ok": True, "workers": meshgrid.list_workers()})
+
+
+@app.route("/api/meshgrid/workers/register", methods=["POST"])
+def api_meshgrid_register_worker():
+    from jinxai_core.distributed_horde import meshgrid
+    data = request.get_json(force=True, silent=True) or {}
+    w = meshgrid.register_worker(
+        name=str(data.get("name") or "JINXAI-Peer-Worker"),
+        owner=str(data.get("owner") or "@peer_node"),
+        capabilities=data.get("capabilities") if isinstance(data.get("capabilities"), list) else ["llm", "image"],
+        models=data.get("models") if isinstance(data.get("models"), list) else None,
+        vram_gb=float(data.get("vram_gb", 8.0)),
+        rf_verified=bool(data.get("rf_verified", False)),
+        worker_id=str(data.get("worker_id") or "").strip() or None,
+    )
+    return jsonify({"ok": True, "worker": w})
+
+
+@app.route("/api/meshgrid/workers/<worker_id>/heartbeat", methods=["POST"])
+def api_meshgrid_heartbeat(worker_id: str):
+    from jinxai_core.distributed_horde import meshgrid
+    w = meshgrid.heartbeat(worker_id)
+    if not w:
+        return jsonify({"ok": False, "error": "worker not found"}), 404
+    return jsonify({"ok": True, "worker": w})
+
+
+@app.route("/api/meshgrid/jobs", methods=["GET"])
+def api_meshgrid_jobs():
+    from jinxai_core.distributed_horde import meshgrid
+    return jsonify({"ok": True, "jobs": meshgrid.list_jobs(limit=int(request.args.get("limit", 25)))})
+
+
+@app.route("/api/meshgrid/jobs/submit", methods=["POST"])
+def api_meshgrid_submit_job():
+    from jinxai_core.distributed_horde import meshgrid
+    data = request.get_json(force=True, silent=True) or {}
+    prompt = str(data.get("prompt") or "").strip()
+    if not prompt:
+        return jsonify({"ok": False, "error": "prompt is required"}), 400
+    job = meshgrid.submit_job(
+        kind=str(data.get("kind") or "llm"),
+        prompt=prompt,
+        requester=str(data.get("requester") or "@jinxai_user"),
+        params=data.get("params") if isinstance(data.get("params"), dict) else {},
+        local_llm_fn=_swarm_local_llm_adapter,
+        local_image_fn=_meshgrid_local_image_adapter,
+    )
+    return jsonify({"ok": True, "job": job})
+
+
+@app.route("/api/meshgrid/jobs/claim", methods=["POST"])
+def api_meshgrid_claim_job():
+    from jinxai_core.distributed_horde import meshgrid
+    data = request.get_json(force=True, silent=True) or {}
+    wid = str(data.get("worker_id") or "").strip()
+    if not wid:
+        return jsonify({"ok": False, "error": "worker_id is required"}), 400
+    job = meshgrid.claim_next_job(wid, kind=str(data.get("kind") or ""))
+    return jsonify({"ok": True, "job": job})
+
+
+@app.route("/api/meshgrid/jobs/<job_id>", methods=["GET"])
+def api_meshgrid_job_detail(job_id: str):
+    from jinxai_core.distributed_horde import meshgrid
+    job = meshgrid.get_job(job_id)
+    if not job:
+        return jsonify({"ok": False, "error": "job not found"}), 404
+    return jsonify({"ok": True, "job": job})
+
+
+@app.route("/api/meshgrid/jobs/<job_id>/complete", methods=["POST"])
+def api_meshgrid_complete_job(job_id: str):
+    from jinxai_core.distributed_horde import meshgrid
+    data = request.get_json(force=True, silent=True) or {}
+    wid = str(data.get("worker_id") or "external-worker").strip()
+    res = data.get("result") if isinstance(data.get("result"), dict) else {}
+    job = meshgrid.complete_job(job_id, wid, res)
+    if not job:
+        return jsonify({"ok": False, "error": "job not found"}), 404
+    return jsonify({"ok": True, "job": job})
+
+
 def main():
     import argparse
     import webbrowser
