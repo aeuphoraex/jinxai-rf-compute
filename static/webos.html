@@ -6,22 +6,22 @@
 <title>JINXAI RF-AI COMPUTE SYSTEM · WebOS</title>
 <style>
   :root {
-    --bg: #090b10; --glass: rgba(15, 19, 28, .94); --control: #151b28; --hover: #1d2638;
-    --line: rgba(148, 163, 184, .18); --line-hi: rgba(148, 163, 184, .34);
-    --hi: rgba(59, 130, 246, .55); --accent: #3b82f6; --accent-hover: #2563eb;
-    --ok: #10b981; --pro: #f59e0b; --text: #f1f5f9; --mute: #94a3b8;
+    --bg: #060d09; --glass: rgba(11, 22, 16, .95); --control: #112219; --hover: #183024;
+    --line: rgba(110, 231, 183, .16); --line-hi: rgba(110, 231, 183, .32);
+    --hi: rgba(16, 185, 129, .55); --accent: #10b981; --accent-hover: #059669;
+    --ok: #34d399; --pro: #f59e0b; --text: #ecfdf5; --mute: #86a896;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; font-family: "Inter", "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); }
   body {
     background:
-      radial-gradient(960px 540px at 50% -10%, rgba(59, 130, 246, .09), transparent 65%),
-      #090b10;
+      radial-gradient(960px 540px at 50% -10%, rgba(16, 185, 129, .10), transparent 65%),
+      #060d09;
   }
   .topbar {
     position: fixed; top: 0; left: 0; right: 0; height: 44px; z-index: 9000;
     display: flex; align-items: center; justify-content: space-between; padding: 0 16px;
-    background: rgba(15, 19, 28, .96); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line);
+    background: rgba(11, 22, 16, .96); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line);
     font-size: 12px;
   }
   .tb-group { display: flex; align-items: center; gap: 8px; }
@@ -71,7 +71,7 @@
   .dock {
     position: fixed; bottom: 0; left: 0; right: 0; height: 54px; z-index: 9000;
     display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px;
-    background: rgba(15, 19, 28, .96); backdrop-filter: blur(18px);
+    background: rgba(11, 22, 16, .96); backdrop-filter: blur(18px);
     border-top: 1px solid var(--line);
   }
   .dock-btn {

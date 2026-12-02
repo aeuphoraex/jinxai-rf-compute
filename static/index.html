@@ -4302,23 +4302,23 @@ async function publishCurrentToCommunity() {
 </script>
 
 <!-- =========================================================================
-     JINXAI UNIFIED OBSIDIAN SLATE & COBALT THEME + TOP/BOTTOM BARS
+     JINXAI UNIFIED DEEP FOREST & EMERALD GREEN THEME + TOP/BOTTOM BARS
      ========================================================================= -->
 <style>
   :root {
-    --jx-bg: #090b10;
-    --jx-surface: #0f131c;
-    --jx-control: #151b28;
-    --jx-hover: #1d2638;
-    --jx-border: rgba(148, 163, 184, 0.18);
-    --jx-border-strong: rgba(148, 163, 184, 0.34);
-    --jx-text: #f1f5f9;
-    --jx-muted: #94a3b8;
-    --jx-accent: #3b82f6;
-    --jx-accent-hover: #2563eb;
-    --jx-accent-soft: rgba(59, 130, 246, 0.16);
-    --jx-accent-border: rgba(59, 130, 246, 0.52);
-    --jx-ok: #10b981;
+    --jx-bg: #060d09;
+    --jx-surface: #0b1610;
+    --jx-control: #112219;
+    --jx-hover: #183024;
+    --jx-border: rgba(110, 231, 183, 0.16);
+    --jx-border-strong: rgba(110, 231, 183, 0.32);
+    --jx-text: #ecfdf5;
+    --jx-muted: #86a896;
+    --jx-accent: #10b981;
+    --jx-accent-hover: #059669;
+    --jx-accent-soft: rgba(16, 185, 129, 0.16);
+    --jx-accent-border: rgba(16, 185, 129, 0.52);
+    --jx-ok: #34d399;
     --jx-warn: #f59e0b;
     --jx-danger: #ef4444;
   }
@@ -4379,35 +4379,35 @@ async function publishCurrentToCommunity() {
     box-shadow: none !important;
   }
   .log-packet.user-origin {
-    background: rgba(59, 130, 246, 0.10) !important;
-    border-color: rgba(59, 130, 246, 0.30) !important;
+    background: rgba(16, 185, 129, 0.11) !important;
+    border-color: rgba(16, 185, 129, 0.32) !important;
   }
 
-  /* Unified Obsidian Slate Top Bar & Bottom Dock */
+  /* Unified Deep Forest Top Bar & Bottom Dock */
   #jxTopNavBar, #jxBottomDockBar {
     position: fixed; left: 0; right: 0; z-index: 9500;
     display: flex; align-items: center; justify-content: center; gap: 6px;
     padding: 0 14px; overflow-x: auto; white-space: nowrap;
-    background: rgba(15, 19, 28, 0.96); backdrop-filter: blur(14px);
+    background: rgba(11, 22, 16, 0.96); backdrop-filter: blur(14px);
     font-family: system-ui, -apple-system, sans-serif;
   }
-  #jxTopNavBar { top: 0; height: 46px; border-bottom: 1px solid var(--jx-border); box-shadow: 0 4px 18px rgba(0,0,0,.35); }
-  #jxBottomDockBar { bottom: 0; height: 50px; border-top: 1px solid var(--jx-border); box-shadow: 0 -4px 18px rgba(0,0,0,.35); }
+  #jxTopNavBar { top: 0; height: 46px; border-bottom: 1px solid var(--jx-border); box-shadow: 0 4px 18px rgba(0,0,0,.38); }
+  #jxBottomDockBar { bottom: 0; height: 50px; border-top: 1px solid var(--jx-border); box-shadow: 0 -4px 18px rgba(0,0,0,.38); }
   .jx-bar-sep { width: 1px; height: 18px; background: var(--jx-border); margin: 0 5px; flex-shrink: 0; }
   .jx-bar-tag { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--jx-muted); margin-right: 3px; flex-shrink: 0; }
 
-  /* Disciplined neutral buttons — zero rainbow borders; single Cobalt accent on active/primary */
+  /* Disciplined pine/emerald buttons — zero rainbow borders; single Emerald accent on active/primary */
   .jx-nav-btn, .jx-nav-btn.amber, .jx-nav-btn.cyan, .jx-nav-btn.green, .jx-nav-btn.pink, .jx-nav-btn.purple {
-    background: var(--jx-control); color: #e2e8f0; border: 1px solid var(--jx-border);
+    background: var(--jx-control); color: #d1fae5; border: 1px solid var(--jx-border);
     border-radius: 8px; padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
     transition: background .15s ease, border-color .15s ease, color .15s ease;
     flex-shrink: 0; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
   }
   .jx-nav-btn:hover { background: var(--jx-hover); border-color: var(--jx-border-strong); color: #ffffff; }
   .jx-nav-btn.jx-primary, .jx-nav-btn.active {
-    background: var(--jx-accent-soft); border-color: var(--jx-accent-border); color: #93c5fd;
+    background: var(--jx-accent-soft); border-color: var(--jx-accent-border); color: #6ee7b7;
   }
-  .jx-nav-btn.jx-primary:hover { background: rgba(59, 130, 246, 0.24); color: #ffffff; }
+  .jx-nav-btn.jx-primary:hover { background: rgba(16, 185, 129, 0.25); color: #ffffff; }
 
   /* Harmonize Service & Agentic Modal Surfaces + Buttons + All Remaining Controls */
   #agenticSwarmModal > div, #platformHubModal > div, .jx-modal {
@@ -4445,7 +4445,7 @@ async function publishCurrentToCommunity() {
   }
   #platformHubModal [id^="phTab-"].jx-tab-active {
     background: var(--jx-accent-soft) !important;
-    color: #93c5fd !important;
+    color: #6ee7b7 !important;
     border-color: var(--jx-accent-border) !important;
   }
   /* Stabilize ALL modal action buttons & sub-option chips (no neon rainbow gradients) */
@@ -4497,7 +4497,7 @@ async function publishCurrentToCommunity() {
     border-color: var(--jx-border) !important;
     box-shadow: none !important;
   }
-  .xeno-orb { background: radial-gradient(circle, #60a5fa, #2563eb) !important; box-shadow: 0 0 12px rgba(59,130,246,.45) !important; }
+  .xeno-orb { background: radial-gradient(circle, #34d399, #059669) !important; box-shadow: 0 0 12px rgba(16,185,129,.45) !important; }
   .brand-meta h1, .card-title, .param-val { color: var(--jx-text) !important; text-shadow: none !important; }
   .cyber-corner, .bg-orb, .cursor-aura { opacity: 0.08 !important; }
   #dockImgStyleMode {
@@ -4506,7 +4506,7 @@ async function publishCurrentToCommunity() {
     border: 1px solid var(--jx-border) !important;
     border-radius: 8px !important;
   }
-  ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25) !important; border-radius: 6px !important; }
+  ::-webkit-scrollbar-thumb { background: rgba(110, 231, 183, 0.24) !important; border-radius: 6px !important; }
 </style>
 
 <nav id="jxTopNavBar" aria-label="JINXAI Top Navigation">
