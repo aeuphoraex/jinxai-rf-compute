@@ -1682,7 +1682,21 @@
                 </div>
               </button>
             </div>
-            <a class="intent-pill" href="/lora-studio" target="_blank" style="margin-top:2px;border-color:rgba(0,255,136,0.38);color:#bbf7d0">&#10024; Open Custom LoRA &amp; Model Studio &nearr;</a>
+            <!-- Multiline Prompt Composer (Replaces Open Custom LoRA Studio link; stays visible above output) -->
+            <div class="jx-top-composer" id="jxTopComposer">
+              <input type="file" id="fileInput" accept="image/*" multiple style="display:none" onchange="handleFiles(this.files)" />
+              <div class="pending-imgs" id="pendingImgs"></div>
+              <textarea class="command-input jx-multi-input" id="userInput" rows="3" placeholder="Ask anything, paste a photo, or describe an artistic/photorealistic image... (Enter to send · Shift+Enter for new line)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();handleInputKey(event);}"></textarea>
+              <div class="jx-composer-actions">
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                  <span class="basic-solve-badge basic-only" id="basicSolveBadge" onclick="toggleBasicDeepSolve(false)" title="Click to turn off Deep Solve">&#9889; Deep &times;</span>
+                  <button class="lens-btn" id="attachImgBtn" title="Add photo (auto-analyzes in Basic mode)" onclick="document.getElementById('fileInput').click()">+ IMG</button>
+                  <button class="lens-btn" id="imagineBtn" title="1-click Create Image (Artistic/Photorealistic)" onclick="triggerImagineFromInput()">IMAGINE</button>
+                  <button class="lens-btn" id="btnBasicClear" title="New Chat" onclick="clearChat()">&#8634; Clear</button>
+                </div>
+                <button class="transmit-btn" id="sendBtn" onclick="sendTransmission()">SEND</button>
+              </div>
+            </div>
           </div>
 
           <div class="log-packet xeno-origin adv-boot-packet">
@@ -1725,55 +1739,7 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
             <span class="macro-chip" onclick="clearChat()">&plus; Clear</span>
           </div>
 
-          <div class="pending-imgs" id="pendingImgs"></div>
-
-          <!-- 1-Click Modality & LLM Mode Pills (BASIC Mode Only — Zero Dropdowns!) -->
-          <div class="basic-intent-bar basic-only" id="basicIntentBar">
-            <div class="jx-intent-grp">
-              <span class="jx-grp-tag">AI &amp; Code</span>
-              <button class="intent-pill active" id="intPill-chat" title="Conversational AI with Auto-Web citations, 12D Awareness &amp; /rag file access" onclick="setBasicIntent('chat', true)">&#128172; Chat</button>
-              <button class="intent-pill amber" id="intPill-agentic" title="EXTREME-HARNESS AGENTIC MODE: Solve tasks, do jobs, invent, brainstorm, classify, monitor events &amp; auto-progress unlimited dynamic tasks" onclick="openAgenticSwarmModal()">&#129302; Agentic Mode</button>
-              <button class="intent-pill green" id="intPill-code" title="Generate, run, review, refactor, test, or self-program code" onclick="setBasicIntent('code', true)">&#128187; Code</button>
-              <button class="intent-pill purple" id="intPill-superagent" title="Run promoted 4-persona Verified-Answer or 5-gate G3 Code Ladder SuperAgents" onclick="setBasicIntent('superagent', true)">&#9889; SuperAgents</button>
-              <button class="intent-pill amber" id="intPill-engineer" title="Continuous AST-aware Complete -> Over-Complete -> Innovate software engineer" onclick="setBasicIntent('engineer', true)">&#129504; Engineer</button>
-            </div>
-            <div class="jx-intent-grp">
-              <span class="jx-grp-tag">Media</span>
-              <button class="intent-pill pink" id="intPill-image" title="Generate Artistic Masterpiece or Photorealistic Studio images (4-20 steps calibrated by default)" onclick="setBasicIntent('image', true)">&#127912; Image</button>
-              <select id="selImgStyleMode" title="Default Image Style Calibration" style="background:#0f172a;color:#f8fafc;border:1px solid rgba(236,72,153,.45);border-radius:999px;padding:3px 9px;font-size:11px;cursor:pointer;outline:none">
-                <option value="artistic" selected>Artistic</option>
-                <option value="photorealistic">Photorealistic</option>
-                <option value="cinematic">Cinematic</option>
-                <option value="anime">Anime</option>
-                <option value="raw">Raw Prompt</option>
-              </select>
-              <button class="intent-pill purple" id="intPill-video" title="Render smooth animated motion clips with camera presets" onclick="setBasicIntent('video', true)">&#127916; Video</button>
-              <button class="intent-pill green" id="intPill-audio" title="Synthesize Voice TTS, Ambient Pads, Synth Beats, or Sci-Fi SFX (WAV)" onclick="setBasicIntent('audio', true)">&#128266; Audio</button>
-              <button class="intent-pill" title="Attach or paste an image for live Vision analysis" onclick="basicHyperPhoto()">&#128065; Vision</button>
-            </div>
-            <div class="jx-intent-grp">
-              <span class="jx-grp-tag">Ecosystem</span>
-              <button class="intent-pill" title="AI/ML Ops Model Hub (HuggingFace-class): Browse all 16+ exclusive JINXAI FP32/GGUF/SafeTensors models" onclick="openPlatformModal('hub')">&#129303; ML Hub</button>
-              <button class="intent-pill green" title="Artifact Dev &amp; Live Hosting Studio (WebSim-class): Build &amp; host interactive apps at /artifacts/&lt;slug&gt;" onclick="openPlatformModal('websim')">&#127760; WebSim</button>
-              <button class="intent-pill amber" title="Game Forge Studio: AI-build &amp; immediately play HTML5 Canvas/WebAudio games hosted live" onclick="openPlatformModal('games')">&#127918; Create Games</button>
-              <button class="intent-pill purple" title="Free Unlimited Combinatorial &amp; Grammar Generators (Perchance-class)" onclick="openPlatformModal('perchance')">&#127922; Perchance</button>
-              <button class="intent-pill pink" title="Creator Community Showcase (SeaArt Pro-class): Exclusive JINXAI models, recipes &amp; 1-click remix" onclick="openPlatformModal('community')">&#127912; Community</button>
-              <button class="intent-pill amber" id="intPill-biobrain" title="Biologically-wired GGUF v3 Q4_0 Brain (Wake/Sleep) &amp; 0-Mul Bitwise Engine" onclick="setBasicIntent('biobrain', true)">&#129516; Bio-Brain</button>
-            </div>
-          </div>
-
-          <div class="command-input-row">
-            <input type="file" id="fileInput" accept="image/*" multiple style="display:none" onchange="handleFiles(this.files)" />
-            <div class="command-lens">
-              <span class="terminal-prompt-char">&gt;&gt;</span>
-              <span class="basic-solve-badge basic-only" id="basicSolveBadge" onclick="toggleBasicDeepSolve(false)" title="Click to turn off Deep Solve">&#9889; Deep &times;</span>
-              <input type="text" class="command-input" id="userInput" placeholder="Ask anything, paste a photo, or say &quot;draw ...&quot;" onkeydown="handleInputKey(event)"/>
-              <button class="lens-btn" id="attachImgBtn" title="Add photo (auto-analyzes in Basic mode)" onclick="document.getElementById('fileInput').click()">+ IMG</button>
-              <button class="lens-btn pink" id="imagineBtn" title="1-click Create Image" onclick="triggerImagineFromInput()">IMAGINE</button>
-              <button class="lens-btn basic-only" id="btnBasicClear" style="display:none;padding:4px 9px" title="New Chat" onclick="clearChat()">&#8634;</button>
-            </div>
-            <button class="transmit-btn" id="sendBtn" onclick="sendTransmission()">SEND</button>
-          </div>
+          <!-- Bottom command-input-row replaced by upper multiline composer (#jxTopComposer) -->
         </div>
       </div>
     </section>
@@ -4549,6 +4515,30 @@ async function publishCurrentToCommunity() {
   .jx-grp-box.is-open .jx-grp-caret { transform: rotate(90deg); }
   .jx-grp-items { display: none; align-items: center; gap: 5px; }
   .jx-grp-box.is-open .jx-grp-items { display: inline-flex; }
+  /* Keep #basicHero & #jxTopComposer ALWAYS visible at top (never hidden after first message!) */
+  #basicHero { display: flex !important; position: sticky; top: 0; z-index: 25; background: var(--jx-bg); padding: 10px 0 12px !important; border-bottom: 1px solid var(--jx-border); }
+  .jx-top-composer {
+    width: min(760px, 100%); margin-top: 8px;
+    background: var(--jx-surface); border: 1px solid var(--jx-border-strong);
+    border-radius: 12px; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 8px;
+    box-shadow: 0 10px 28px rgba(0,0,0,.38);
+  }
+  .jx-top-composer:focus-within {
+    border-color: var(--jx-accent);
+    box-shadow: 0 0 0 2px var(--jx-accent-soft);
+  }
+  .jx-multi-input {
+    width: 100%; min-height: 76px; max-height: 220px; resize: vertical;
+    background: var(--jx-bg) !important; color: var(--jx-text) !important;
+    border: 1px solid var(--jx-border) !important; border-radius: 8px !important;
+    padding: 10px 12px !important; font-family: inherit !important; font-size: 13.5px !important; line-height: 1.45 !important;
+    outline: none !important;
+  }
+  .jx-composer-actions {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .command-deck { display: none !important; }
   /* Left-anchored 1-liner CLI + MCP + Agent Skills pill in Top Bar */
   #jxTopNavBar { justify-content: space-between !important; }
   .jx-top-install-1line {
@@ -4616,7 +4606,7 @@ async function publishCurrentToCommunity() {
     </button>
     <div class="jx-grp-items">
       <button class="jx-nav-btn" onclick="setBasicIntent('image', true)" title="Artistic Masterpiece &amp; Photorealistic Studio Image Gen">&#127912; Image</button>
-      <select id="dockImgStyleMode" onchange="const s=document.getElementById('selImgStyleMode');if(s)s.value=this.value;" title="Default Image Calibration" style="background:#112219;color:#ecfdf5;border:1px solid rgba(110,231,183,.22);border-radius:8px;padding:4px 8px;font-size:11px;font-weight:600;cursor:pointer;outline:none">
+      <select id="selImgStyleMode" title="Default Image Calibration" style="background:#112219;color:#ecfdf5;border:1px solid rgba(110,231,183,.22);border-radius:8px;padding:4px 8px;font-size:11px;font-weight:600;cursor:pointer;outline:none">
         <option value="artistic" selected>Artistic</option>
         <option value="photorealistic">Photorealistic</option>
         <option value="cinematic">Cinematic</option>
@@ -4636,6 +4626,7 @@ async function publishCurrentToCommunity() {
     <div class="jx-grp-items">
       <button class="jx-nav-btn" onclick="setBasicIntent('biobrain', true)" title="Biologically-Wired GGUF v3 Q4_0 Brain &amp; Bitwise Megakernel">&#129516; Bio-Brain</button>
       <button class="jx-nav-btn" onclick="if(typeof openCollabModal==='function')openCollabModal()" title="Real-Time Collaborative Workspaces">&#128101; Workspaces</button>
+      <a class="jx-nav-btn" href="/lora-studio" target="_blank" title="Open Custom LoRA &amp; Model Studio">&#10024; LoRA Studio</a>
       <a class="jx-nav-btn" href="/webos" target="_blank" title="Launch JINXAI WebOS Desktop">&#128421; WebOS</a>
       <a class="jx-nav-btn" href="/install.ps1" target="_blank" title="Download Remote CLI + TUI + MCP + Skills Installer">&#9889; CLI Installer</a>
     </div>
