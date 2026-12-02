@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JINXAI RF-AI COMPUTE SYSTEM · WebOS</title>
+<style>
+  :root {
+    --bg: #050914; --glass: rgba(13, 22, 42, .86); --line: rgba(148, 197, 255, .18);
+    --hi: rgba(56, 224, 255, .55); --accent: #38e0ff; --accent2: #a78bfa;
+    --ok: #34d399; --pro: #f59e0b; --text: #eef4ff; --mute: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: "Inter", "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); }
+  body {
+    background:
+      radial-gradient(980px 560px at 18% 12%, rgba(56, 224, 255, .14), transparent 62%),
+      radial-gradient(820px 520px at 84% 22%, rgba(167, 139, 250, .14), transparent 62%),
+      radial-gradient(700px 440px at 50% 92%, rgba(52, 211, 153, .08), transparent 60%),
+      #050914;
+  }
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0; height: 42px; z-index: 9000;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 16px;
+    background: rgba(7, 13, 27, .82); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line);
+    font-size: 12px;
+  }
+  .tb-group { display: flex; align-items: center; gap: 10px; }
+  .tb-brand { font-weight: 750; letter-spacing: .3px; color: #fff; }
+  .tb-pill {
+    padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line);
+    background: rgba(255, 255, 255, .04); color: var(--text); font-size: 11.5px; font-weight: 600;
+    cursor: pointer; text-decoration: none;
+  }
+  .tb-pill:hover { border-color: var(--hi); }
+  .desktop { position: fixed; inset: 42px 0 68px 0; overflow: hidden; }
+  .win {
+    position: absolute; width: 520px; height: 390px; min-width: 340px; min-height: 240px;
+    display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; resize: both;
+    background: var(--glass); backdrop-filter: blur(18px); border: 1px solid var(--line);
+    box-shadow: 0 22px 60px rgba(0, 0, 0, .58);
+  }
+  .win.active { border-color: var(--hi); box-shadow: 0 26px 70px rgba(0, 0, 0, .68), 0 0 24px rgba(56, 224, 255, .14); }
+  .win-bar {
+    display: flex; align-items: center; justify-content: space-between; padding: 9px 14px;
+    background: rgba(255, 255, 255, .04); border-bottom: 1px solid var(--line);
+    cursor: grab; user-select: none; font-size: 12.5px; font-weight: 680;
+  }
+  .win-bar:active { cursor: grabbing; }
+  .win-close {
+    width: 24px; height: 24px; border-radius: 999px; border: 1px solid var(--line);
+    background: rgba(255, 255, 255, .05); color: var(--mute); cursor: pointer; font-size: 12px;
+  }
+  .win-close:hover { color: #fff; border-color: #f43f5e; background: rgba(244, 63, 94, .22); }
+  .win-body { flex: 1; overflow: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; font-size: 12.5px; }
+  .row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; justify-content: center; }
+  input, select, textarea {
+    background: rgba(6, 12, 24, .82); border: 1px solid var(--line); border-radius: 11px;
+    color: #fff; padding: 8px 11px; font-family: inherit; font-size: 12.5px;
+  }
+  button.act {
+    padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line);
+    background: linear-gradient(135deg, rgba(56, 224, 255, .20), rgba(167, 139, 250, .18));
+    color: #fff; font-weight: 650; font-size: 12px; cursor: pointer;
+  }
+  button.act:hover { border-color: var(--hi); transform: translateY(-1px); }
+  pre.out {
+    flex: 1; margin: 0; padding: 10px; border-radius: 12px; overflow: auto;
+    background: rgba(5, 10, 20, .78); border: 1px solid rgba(148, 197, 255, .12);
+    font-family: "Cascadia Code", "Consolas", monospace; font-size: 11.5px; white-space: pre-wrap; color: #dbeafe;
+  }
+  .dock {
+    position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 9000;
+    display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px;
+    border-radius: 999px; background: rgba(9, 16, 32, .86); backdrop-filter: blur(18px);
+    border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(0, 0, 0, .55);
+  }
+  .dock-btn {
+    display: inline-flex; align-items: center; gap: 6px; padding: 8px 15px; border-radius: 999px;
+    border: 1px solid rgba(148, 197, 255, .14); background: rgba(255, 255, 255, .04);
+    color: #eef4ff; font-size: 12px; font-weight: 650; cursor: pointer; transition: all .18s ease;
+  }
+  .dock-btn:hover { border-color: var(--hi); transform: translateY(-2px); background: rgba(56, 224, 255, .14); }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="tb-group">
+      <span class="tb-brand">&#9889; JINXAI RF-AI COMPUTE SYSTEM &middot; WebOS</span>
+      <a class="tb-pill" href="/">&larr; Studio Chat</a>
+      <a class="tb-pill" href="/lora-studio">LoRA Studio</a>
+      <a class="tb-pill" href="/install.ps1" target="_blank">install.ps1</a>
+    </div>
+    <div class="tb-group">
+      <button class="tb-pill" id="osSwapPill" onclick="parkAll()">&#128190; Swap: Loading...</button>
+      <span class="tb-pill" id="osClock">--:--</span>
+    </div>
+  </div>
+
+  <div class="desktop" id="desktop"></div>
+
+  <div class="dock">
+    <button class="dock-btn" onclick="openApp('chat')">&#128172; AI Chat</button>
+    <button class="dock-btn" onclick="openApp('files')">&#128193; Files &amp; RAG</button>
+    <button class="dock-btn" onclick="openApp('bio')">&#129516; Bio &amp; Bitwise</button>
+    <button class="dock-btn" onclick="openApp('collab')">&#128101; Workspaces</button>
+    <button class="dock-btn" onclick="openApp('media')">&#127912; 16K &amp; Audio</button>
+    <button class="dock-btn" onclick="openApp('sys')">&#9881; System &amp; Models</button>
+  </div>
+
+<script>
+let zTop = 10, winCount = 0;
+const desktop = document.getElementById('desktop');
+
+function makeWin(id, title, w, h, html) {
+  let ex = document.getElementById('win-' + id);
+  if (ex) { focusWin(ex); return ex; }
+  winCount++;
+  const el = document.createElement('div');
+  el.className = 'win active';
+  el.id = 'win-' + id;
+  el.style.width = w + 'px'; el.style.height = h + 'px';
+  el.style.left = (36 + (winCount * 34) % 280) + 'px';
+  el.style.top  = (22 + (winCount * 28) % 160) + 'px';
+  el.style.zIndex = ++zTop;
+  el.innerHTML =
+    '<div class="win-bar"><span>' + title + '</span><button class="win-close" onclick="this.closest(\'.win\').remove()">\u2715</button></div>' +
+    '<div class="win-body">' + html + '</div>';
+  el.addEventListener('mousedown', () => focusWin(el));
+  const bar = el.querySelector('.win-bar');
+  bar.addEventListener('mousedown', (e) => {
+    if (e.target.tagName === 'BUTTON') return;
+    focusWin(el);
+    const sx = e.clientX, sy = e.clientY, ox = el.offsetLeft, oy = el.offsetTop;
+    const mv = (ev) => { el.style.left = (ox + ev.clientX - sx) + 'px'; el.style.top = Math.max(0, oy + ev.clientY - sy) + 'px'; };
+    const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); };
+    window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+  });
+  desktop.appendChild(el);
+  focusWin(el);
+  return el;
+}
+
+function focusWin(el) {
+  document.querySelectorAll('.win').forEach(w => w.classList.remove('active'));
+  el.classList.add('active'); el.style.zIndex = ++zTop;
+}
+
+function openApp(name) {
+  if (name === 'chat') {
+    makeWin('chat', '\uD83D\uDCAC AI Chat & Model Switcher', 560, 420,
+      '<div class="row">' +
+        '<button class="act" onclick="swModel(\'jinxai-omnirf-2b\')">2B Fast</button>' +
+        '<button class="act" onclick="swModel(\'jinxai-omnirf-8b\')">8B Smart</button>' +
+        '<button class="act" onclick="swModel(\'jinxai-coder-1.5b\')">Coder 1.5B</button>' +
+        '<button class="act" onclick="swModel(\'jinxai-router-0.5b\')">Router 0.5B</button>' +
+      '</div>' +
+      '<pre class="out" id="osChatOut">Ready. Auto-Web RAG &amp; 12D Omni-Awareness active.</pre>' +
+      '<div class="row"><input id="osChatIn" style="flex:1" placeholder="Ask anything..."><button class="act" onclick="osSendChat()">Send</button></div>'
+    );
+  } else if (name === 'files') {
+    makeWin('files', '\uD83D\uDCC1 Workspace Files & /rag', 560, 410,
+      '<div class="row">' +
+        '<input id="osRagIn" style="flex:1" placeholder="Search code/docs or enter filename (e.g. README.md)">' +
+        '<button class="act" onclick="osRagList()">List</button>' +
+        '<button class="act" onclick="osRagSearch()">Search</button>' +
+        '<button class="act" onclick="osRagRead()">Read</button>' +
+      '</div><pre class="out" id="osRagOut">Click List to browse files or Search to query cAST RAG.</pre>'
+    );
+    osRagList();
+  } else if (name === 'bio') {
+    makeWin('bio', '\uD83E\uDDEC Bio-Latent Brain & 0-Mul Bitwise Lab', 560, 410,
+      '<div class="row">' +
+        '<button class="act" onclick="osBio(\'/api/bio-brain/wake\',{steps:15,use_rf:true})">Wake (15t)</button>' +
+        '<button class="act" onclick="osBio(\'/api/bio-brain/sleep\',{replay_steps:35})">Sleep GGUF</button>' +
+        '<button class="act" onclick="osBio(\'/api/bitwise/run\',{prompt:\'webos bitwise pulse\'})">Bitwise 0-Mul</button>' +
+        '<button class="act" onclick="osBio(\'/api/bitwise/plugins/run\',{plugin_id:\'lsh_hopfield_sdm\',prompt:\'recall test\'})">LSH-SDM Bench</button>' +
+      '</div><pre class="out" id="osBioOut">Click a cycle or plugin to execute live.</pre>'
+    );
+  } else if (name === 'collab') {
+    makeWin('collab', '\uD83D\uDC65 Collaborative Workspaces', 540, 400,
+      '<div class="row"><button class="act" onclick="osLoadWs()">Refresh Rooms</button><input id="osWsMsg" style="flex:1" placeholder="Post to Main Studio Room..."><button class="act" onclick="osPostWs()">Send</button></div>' +
+      '<pre class="out" id="osWsOut">Loading rooms...</pre>'
+    );
+    osLoadWs();
+  } else if (name === 'media') {
+    makeWin('media', '\uD83C\uDFA8 16K VLM Micro-Detail & Audio Studio', 550, 400,
+      '<div class="row"><input id="osMedIn" style="flex:1" placeholder="Describe scene (16K micro-detail) or audio prompt..."><button class="act" onclick="osTe16k()">16K 2x Detail</button><button class="act" onclick="osAudio()">Synth WAV</button></div>' +
+      '<div id="osAudSlot"></div><pre class="out" id="osMedOut">Ready for 16K hierarchical encoding or local WAV synthesis.</pre>'
+    );
+  } else if (name === 'sys') {
+    makeWin('sys', '\u2699 System Monitor & 15 Proprietary Models', 580, 420,
+      '<div class="row"><button class="act" onclick="osRefreshSys()">Refresh Telemetry</button><button class="act" onclick="parkAll()">Park All GGUFs (Free RAM)</button></div>' +
+      '<pre class="out" id="osSysOut">Loading system &amp; vault telemetry...</pre>'
+    );
+    osRefreshSys();
+  }
+}
+
+async function swModel(id) {
+  const r = await fetch('/api/profile', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({id}) });
+  const d = await r.json();
+  const out = document.getElementById('osChatOut');
+  if (out) out.textContent = 'Active brain switched to: ' + (d.active_profile ? d.active_profile.name : id);
+  refreshTop();
+}
+async function osSendChat() {
+  const inp = document.getElementById('osChatIn'), out = document.getElementById('osChatOut');
+  const txt = inp.value.trim(); if (!txt) return; inp.value = '';
+  out.textContent = 'Streaming...';
+  const r = await fetch('/api/chat', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({messages:[{role:'user',content:txt}], web_mode:'auto'}) });
+  const raw = await r.text();
+  let acc = '';
+  raw.split('\n').forEach(l => { if (l.startsWith('data:')) { try { const ev = JSON.parse(l.slice(5)); if (ev.type==='token') acc += ev.text; } catch(_){} } });
+  out.textContent = acc || raw.slice(0, 400);
+  refreshTop();
+}
+async function osRagList() { const r = await fetch('/api/rag/files'); const d = await r.json(); document.getElementById('osRagOut').textContent = (d.entries||[]).map(e => (e.is_dir?'[DIR]  ':'[FILE] ') + e.name).join('\n'); }
+async function osRagSearch() { const q = document.getElementById('osRagIn').value.trim(); const r = await fetch('/api/rag/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,limit:6})}); const d = await r.json(); document.getElementById('osRagOut').textContent = JSON.stringify(d.hits, null, 2); }
+async function osRagRead() { const p = document.getElementById('osRagIn').value.trim() || 'README.md'; const r = await fetch('/api/rag/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:p})}); const d = await r.json(); document.getElementById('osRagOut').textContent = d.ok ? d.content : d.error; }
+async function osBio(url, body) { const r = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); document.getElementById('osBioOut').textContent = JSON.stringify(await r.json(), null, 2); }
+async function osLoadWs() { const r = await fetch('/api/workspaces/main'); const d = await r.json(); const w = d.workspace || {}; document.getElementById('osWsOut').textContent = 'Room: ' + w.name + ' (' + w.invite_code + ')\n\n' + (w.messages||[]).map(m => m.author + ': ' + m.content).join('\n'); }
+async function osPostWs() { const inp = document.getElementById('osWsMsg'); if (!inp.value.trim()) return; await fetch('/api/workspaces/main/post',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({author:'WebOS-Operator',content:inp.value.trim()})}); inp.value=''; osLoadWs(); }
+async function osTe16k() { const p = document.getElementById('osMedIn').value.trim() || 'obsidian glass studio with neon tubes'; const r = await fetch('/api/te/detail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p,passes:3,use_vlm:false})}); document.getElementById('osMedOut').textContent = JSON.stringify(await r.json(), null, 2); }
+async function osAudio() { const p = document.getElementById('osMedIn').value.trim() || 'ambient studio pad'; const r = await fetch('/api/audio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p,mode:'ambient',duration_s:3})}); const d = await r.json(); document.getElementById('osAudSlot').innerHTML = d.audio_data_url ? '<audio controls src="' + d.audio_data_url + '" style="width:100%"></audio>' : ''; document.getElementById('osMedOut').textContent = JSON.stringify({engine:d.engine,sample_rate:d.sample_rate,size_kb:d.size_kb}, null, 2); }
+async function osRefreshSys() {
+  const [sw, pr, aw] = await Promise.all([fetch('/api/swap/status').then(r=>r.json()), fetch('/api/proprietary/status').then(r=>r.json()), fetch('/api/awareness/status').then(r=>r.json())]);
+  document.getElementById('osSysOut').textContent = JSON.stringify({swap: sw, awareness_dimensions: aw.dimensions, models: (pr.models||[]).map(m => m.filename + ' (' + m.size_mb + ' MB)')}, null, 2);
+}
+async function parkAll() { await fetch('/api/swap/park',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); refreshTop(); if (document.getElementById('osSysOut')) osRefreshSys(); }
+async function refreshTop() {
+  try {
+    const d = await fetch('/api/swap/status').then(r=>r.json());
+    const slot = d.llm_resident ? 'LLM' : (d.visual_resident ? 'IMG' : 'PARKED');
+    document.getElementById('osSwapPill').textContent = '\uD83D\uDCBE ' + slot + ' \u00B7 ' + (d.system_ram ? d.system_ram.ram_used_pct + '% RAM' : '');
+  } catch(_) {}
+}
+setInterval(() => { document.getElementById('osClock').textContent = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }, 1000);
+setInterval(refreshTop, 12000);
+refreshTop();
+openApp('chat');
+openApp('sys');
+</script>
+</body>
+</html>

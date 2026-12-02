@@ -2482,6 +2482,11 @@ def serve_install_ps1():
         return Response(fh.read(), mimetype="text/plain; charset=utf-8")
 
 
+@app.route("/webos", methods=["GET"])
+def serve_webos():
+    return send_from_directory(STATIC_DIR, "webos.html")
+
+
 @app.route("/api/proprietary/status", methods=["GET"])
 def api_proprietary_status():
     """

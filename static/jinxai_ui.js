@@ -336,6 +336,14 @@
 
   function buildControls() {
     var host = $('.header-actions') || $('.topbar > .row:last-child') || $('.topbar') || $('header .badges') || $('header');
+    if (PAGE === 'webui' && !byId('jxWebOsBtn') && host) {
+      var osb = document.createElement('a');
+      osb.id = 'jxWebOsBtn'; osb.href = '/webos'; osb.className = 'jx-pro-btn';
+      osb.style.cssText = 'text-decoration:none;background:rgba(167,139,250,.15);border-color:rgba(167,139,250,.48);color:#ede9fe';
+      osb.title = 'Open JINXAI RF-AI COMPUTE SYSTEM WebOS (draggable desktop windows for Chat, Files, Bio-Brain, Workspaces & Monitor)';
+      osb.textContent = '\uD83D\uDDA5 WebOS';
+      host.appendChild(osb);
+    }
     if (PAGE === 'webui' && !byId('jxWsBtn') && host) {
       var wb = document.createElement('button');
       wb.id = 'jxWsBtn'; wb.type = 'button'; wb.className = 'jx-pro-btn';
