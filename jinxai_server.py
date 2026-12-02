@@ -523,14 +523,21 @@ class JinxAIRFDaemon:
     ) -> Generator[Dict, None, None]:
         saved_paths: List[str] = []
         try:
-            self.ensure_started()
             for durl in image_data_urls[:4]:
                 if durl:
                     saved_paths.append(_save_data_url_image(durl))
 
+            # Auto-recover cleanly if parked by swapper or model switch
+            for _attempt in range(2):
+                self.ensure_started()
+                if self._ready and self._proc and self._proc.poll() is None:
+                    break
+                time.sleep(0.2)
+
             with self._lock:
                 if not self._ready or not self._proc or self._proc.poll() is not None:
                     raise RuntimeError("JINXAI RF-AI COMPUTE SYSTEM daemon is not running.")
+                gguf_swapper.touch("llm", os.path.basename(str(self.profile.get("model") or "llm")))
                 rf_state = self._cmd_state_locked()
                 prompt = self.build_chatml_prompt(
                     messages, rf_state, inject_rf_context, system_prompt, len(saved_paths)
