@@ -3098,13 +3098,94 @@ def api_meshgrid_complete_job(job_id: str):
     return jsonify({"ok": True, "job": job})
 
 
+# =============================================================================
+# ComfyUI Workflow Profit Studio (/api/comfy-profit/*) + Multi-Cloud CORS
+# =============================================================================
+@app.after_request
+def _add_multicloud_cors(resp):
+    resp.headers.setdefault("Access-Control-Allow-Origin", "*")
+    resp.headers.setdefault("Access-Control-Allow-Headers", "Content-Type, Authorization")
+    resp.headers.setdefault("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+    return resp
+
+
+@app.route("/api/comfy-profit/catalog", methods=["GET"])
+def api_comfy_profit_catalog():
+    from jinxai_core.comfy_profit_studio import comfy_profit_studio
+    return jsonify({"ok": True, **comfy_profit_studio.get_catalog()})
+
+
+@app.route("/api/comfy-profit/download/<wf_id>", methods=["GET"])
+def api_comfy_profit_download(wf_id: str):
+    from jinxai_core.comfy_profit_studio import comfy_profit_studio
+    found = comfy_profit_studio.get_workflow_json(wf_id)
+    if not found:
+        return jsonify({"ok": False, "error": "workflow not found"}), 404
+    fname, wf = found
+    return Response(
+        json.dumps(wf, indent=2),
+        mimetype="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.route("/api/comfy-profit/bundle.zip", methods=["GET"])
+def api_comfy_profit_bundle():
+    from jinxai_core.comfy_profit_studio import comfy_profit_studio
+    raw_zip = comfy_profit_studio.build_sellable_bundle_zip()
+    return Response(
+        raw_zip,
+        mimetype="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="JINXAI-4GB-ComfyUI-Workflow-Pack-v4.6.0.zip"'},
+    )
+
+
+@app.route("/api/comfy-profit/economics", methods=["POST"])
+def api_comfy_profit_economics():
+    from jinxai_core.comfy_profit_studio import comfy_profit_studio
+    data = request.get_json(force=True, silent=True) or {}
+    res = comfy_profit_studio.compute_unit_economics(
+        pack_price=float(data.get("pack_price", 15.0)),
+        monthly_sales=int(data.get("monthly_sales", 25)),
+        service_jobs=int(data.get("service_jobs", 4)),
+    )
+    return jsonify({"ok": True, **res})
+
+
+@app.route("/api/comfy-profit/ledger", methods=["POST"])
+def api_comfy_profit_ledger():
+    from jinxai_core.comfy_profit_studio import comfy_profit_studio
+    data = request.get_json(force=True, silent=True) or {}
+    evidence = str(data.get("evidence") or "").strip()
+    if not evidence:
+        return jsonify({"ok": False, "error": "evidence (receipt/invoice/URL) is required per JINXAI Company OS"}), 400
+    row = comfy_profit_studio.record_ledger_entry(
+        direction=str(data.get("direction") or "in"),
+        amount_usd=float(data.get("amount_usd") or 0.0),
+        offer_id=str(data.get("offer_id") or "offer_workflow_pack_15"),
+        evidence=evidence,
+    )
+    return jsonify({"ok": True, "entry": row, "summary": comfy_profit_studio.get_ledger_summary()})
+
+
+@app.route("/healthz", methods=["GET"])
+def api_healthz():
+    return jsonify({
+        "ok": True,
+        "service": "JINXAI RF-AI COMPUTE SYSTEM",
+        "version": "4.6.0",
+        "host_os": os.name,
+        "cloud_ready": True,
+    })
+
+
 def main():
     import argparse
     import webbrowser
 
-    parser = argparse.ArgumentParser(description="JINXAI RF-AI COMPUTE SYSTEM v2.3.2 Localhost WebUI Server")
-    parser.add_argument("--host", default=os.environ.get("JINXAI_RF_HOST", "127.0.0.1"))
-    parser.add_argument("--port", type=int, default=int(os.environ.get("JINXAI_RF_PORT", "8912")))
+    parser = argparse.ArgumentParser(description="JINXAI RF-AI COMPUTE SYSTEM v4.6.0 WebUI Server")
+    parser.add_argument("--host", default=os.environ.get("JINXAI_RF_HOST", os.environ.get("HOST", "127.0.0.1")))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", os.environ.get("JINXAI_RF_PORT", "8912"))))
     parser.add_argument("--no-daemon", action="store_true", help="Skip eager local LLM daemon startup at boot")
     parser.add_argument("--open-browser", action="store_true", help="Open the WebUI in default browser on startup")
     args, _unknown = parser.parse_known_args()

@@ -1,0 +1,132 @@
+{
+  "meta": {
+    "name": "JINXAI GGUF Low-VRAM 2x Micro-Detail Upscaler (512 -> 1024)",
+    "author": "JINXAI RF-AI COMPUTE SYSTEM",
+    "target_vram_gb": 4,
+    "precision": "GGUF Q8_0 / Q4_K via ComfyUI-GGUF + Tiled VAE",
+    "launch_flags": "--lowvram"
+  },
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "v1-5-pruned-emaonly-fp16.safetensors"
+    }
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "ultra detailed architectural interior, natural sunlight, crisp wood and glass textures, photorealistic, sharp focus",
+      "clip": [
+        "1",
+        1
+      ]
+    }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "blurry, lowres, artifacts, deformed, oversaturated, watermark, text, worst quality",
+      "clip": [
+        "1",
+        1
+      ]
+    }
+  },
+  "4": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 512,
+      "height": 512,
+      "batch_size": 1
+    }
+  },
+  "5": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 1337901,
+      "steps": 14,
+      "cfg": 7.0,
+      "sampler_name": "euler_ancestral",
+      "scheduler": "normal",
+      "denoise": 1.0,
+      "model": [
+        "1",
+        0
+      ],
+      "positive": [
+        "2",
+        0
+      ],
+      "negative": [
+        "3",
+        0
+      ],
+      "latent_image": [
+        "4",
+        0
+      ]
+    }
+  },
+  "6": {
+    "class_type": "LatentUpscaleBy",
+    "inputs": {
+      "upscale_method": "bislerp",
+      "scale_by": 2.0,
+      "samples": [
+        "5",
+        0
+      ]
+    }
+  },
+  "7": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 1337902,
+      "steps": 8,
+      "cfg": 6.5,
+      "sampler_name": "euler_ancestral",
+      "scheduler": "normal",
+      "denoise": 0.42,
+      "model": [
+        "1",
+        0
+      ],
+      "positive": [
+        "2",
+        0
+      ],
+      "negative": [
+        "3",
+        0
+      ],
+      "latent_image": [
+        "6",
+        0
+      ]
+    }
+  },
+  "8": {
+    "class_type": "VAEDecodeTiled",
+    "inputs": {
+      "tile_size": 384,
+      "samples": [
+        "7",
+        0
+      ],
+      "vae": [
+        "1",
+        2
+      ]
+    }
+  },
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "JINXAI_2xMicroDetail_1024",
+      "images": [
+        "8",
+        0
+      ]
+    }
+  }
+}

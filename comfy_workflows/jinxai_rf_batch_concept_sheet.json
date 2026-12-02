@@ -1,0 +1,94 @@
+{
+  "meta": {
+    "name": "JINXAI 4-Variant Rapid Agency Concept Sheet (4GB VRAM Safe)",
+    "author": "JINXAI RF-AI COMPUTE SYSTEM",
+    "target_vram_gb": 4,
+    "precision": "Fast 4-Step Batch Concepting for E-Commerce & Game Art",
+    "launch_flags": "--lowvram --fp16-vae"
+  },
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "sd15-fp16-lcm_baked.safetensors"
+    }
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "sleek matte emerald industrial product design, studio three-point lighting, clean dark backdrop, commercial photography, crisp reflections",
+      "clip": [
+        "1",
+        1
+      ]
+    }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "blurry, messy background, distorted geometry, watermark, text, lowres, worst quality",
+      "clip": [
+        "1",
+        1
+      ]
+    }
+  },
+  "4": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 512,
+      "height": 512,
+      "batch_size": 2
+    }
+  },
+  "5": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 900142,
+      "steps": 6,
+      "cfg": 1.9,
+      "sampler_name": "lcm",
+      "scheduler": "sgm_uniform",
+      "denoise": 1.0,
+      "model": [
+        "1",
+        0
+      ],
+      "positive": [
+        "2",
+        0
+      ],
+      "negative": [
+        "3",
+        0
+      ],
+      "latent_image": [
+        "4",
+        0
+      ]
+    }
+  },
+  "6": {
+    "class_type": "VAEDecodeTiled",
+    "inputs": {
+      "tile_size": 512,
+      "samples": [
+        "5",
+        0
+      ],
+      "vae": [
+        "1",
+        2
+      ]
+    }
+  },
+  "7": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "JINXAI_AgencyBatch_4GB",
+      "images": [
+        "6",
+        0
+      ]
+    }
+  }
+}

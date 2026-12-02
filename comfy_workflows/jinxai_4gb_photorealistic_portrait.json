@@ -1,0 +1,94 @@
+{
+  "meta": {
+    "name": "JINXAI 4GB Photorealistic Studio Portrait (512x768 DSLR)",
+    "author": "JINXAI RF-AI COMPUTE SYSTEM",
+    "target_vram_gb": 4,
+    "precision": "fp16 + Tiled VAE Decode (Zero OOM at 512x768)",
+    "launch_flags": "--lowvram --fp16-vae"
+  },
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "v1-5-pruned-emaonly-fp16.safetensors"
+    }
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "raw candid studio portrait photograph, weathered watchmaker in sunlit Tokyo workshop, shot on 85mm f/1.8 lens, natural skin texture, physically accurate key light, sharp focus, shallow depth of field, subtle film grain",
+      "clip": [
+        "1",
+        1
+      ]
+    }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "cartoon, anime, 3d render, cgi, plastic skin, airbrushed, oversaturated, deformed, bad anatomy, extra limbs, mutated fingers, blurry, lowres, watermark, text, jpeg artifacts, worst quality",
+      "clip": [
+        "1",
+        1
+      ]
+    }
+  },
+  "4": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 512,
+      "height": 768,
+      "batch_size": 1
+    }
+  },
+  "5": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 8842109,
+      "steps": 20,
+      "cfg": 7.5,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 1.0,
+      "model": [
+        "1",
+        0
+      ],
+      "positive": [
+        "2",
+        0
+      ],
+      "negative": [
+        "3",
+        0
+      ],
+      "latent_image": [
+        "4",
+        0
+      ]
+    }
+  },
+  "6": {
+    "class_type": "VAEDecodeTiled",
+    "inputs": {
+      "tile_size": 384,
+      "samples": [
+        "5",
+        0
+      ],
+      "vae": [
+        "1",
+        2
+      ]
+    }
+  },
+  "7": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "JINXAI_PhotoPortrait_4GB",
+      "images": [
+        "6",
+        0
+      ]
+    }
+  }
+}

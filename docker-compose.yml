@@ -1,0 +1,20 @@
+services:
+  jinxai-rf-compute:
+    build: .
+    container_name: jinxai-rf-compute
+    restart: unless-stopped
+    ports:
+      - "${PORT:-7860}:7860"
+    environment:
+      - PORT=7860
+      - HOST=0.0.0.0
+      - JINXAI_ACCEL_MODE=${JINXAI_ACCEL_MODE:-gcloud_cgpu_first}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - JINXAI_GEMINI_MODEL=${JINXAI_GEMINI_MODEL:-gemini-flash-lite-latest}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - RUNPOD_API_KEY=${RUNPOD_API_KEY:-}
+    volumes:
+      - jinxai_data:/app/jinxai_data
+
+volumes:
+  jinxai_data:

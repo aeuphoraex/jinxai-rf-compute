@@ -1,0 +1,22 @@
+app = "jinxai-rf-ai-compute-system"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "7860"
+  HOST = "0.0.0.0"
+  JINXAI_ACCEL_MODE = "gcloud_cgpu_first"
+  JINXAI_GEMINI_MODEL = "gemini-flash-lite-latest"
+
+[http_service]
+  internal_port = 7860
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[mounts]]
+  source = "jinxai_data"
+  destination = "/app/jinxai_data"

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JINXAI RF-AI COMPUTE SYSTEM — Cloud Portal &amp; ComfyUI Studio</title>
+<style>
+  :root{--bg:#060d09;--surf:#0b1610;--ctrl:#112219;--hov:#183024;--line:rgba(110,231,183,.18);--hi:rgba(110,231,183,.38);--acc:#10b981;--acc2:#059669;--txt:#ecfdf5;--mut:#86a896}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:radial-gradient(900px 500px at 50% -10%,rgba(16,185,129,.12),transparent 65%),var(--bg);color:var(--txt);font-family:system-ui,-apple-system,sans-serif;line-height:1.5;padding:18px}
+  .wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+  .brand{font-weight:800;font-size:16px;color:#6ee7b7}
+  .links{display:flex;gap:8px;flex-wrap:wrap}
+  a.btn,button.btn{background:var(--ctrl);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer}
+  a.btn:hover,button.btn:hover{background:var(--hov);border-color:var(--hi)}
+  a.btn.pri,button.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+  a.btn.pri:hover,button.btn.pri:hover{background:var(--acc2)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+  .card{background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+  .card h2{font-size:15px;color:#6ee7b7}
+  .mut{font-size:12.5px;color:var(--mut)}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  input{flex:1;min-width:180px;background:var(--bg);color:var(--txt);border:1px solid var(--hi);border-radius:8px;padding:8px 10px;font-size:13px}
+  pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;white-space:pre-wrap;color:#d1fae5;max-height:220px;overflow:auto}
+  code{background:var(--bg);padding:2px 6px;border-radius:5px;border:1px solid var(--line);font-size:11.5px;color:#a7f3d0}
+</style></head><body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <div class="brand">&#9889; JINXAI RF-AI COMPUTE SYSTEM · Cloud Portal</div>
+      <div class="mut">RF-Coupled Native C++ Compute · Pure IEEE-754 FP32 (31.55 tok/s on 4GB) · MeshGrid · ComfyUI 4GB Packs</div>
+    </div>
+    <div class="links">
+      <a class="btn pri" href="https://ai.dubwarz.live/" target="_blank">Launch Full Studio &#8599;</a>
+      <a class="btn" href="https://ai.dubwarz.live/webos" target="_blank">WebOS &#8599;</a>
+      <a class="btn" href="https://huggingface.co/AEUPH/JINXAI-RF-AI-Compute-System" target="_blank">Model Hub &#8599;</a>
+      <a class="btn" href="https://github.com/aeuphoraex/jinxai-rf-compute" target="_blank">GitHub &#8599;</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>&#9889; 1-Line CLI + TUI + MCP + Agent Skills Installer</h2>
+    <div class="row" style="align-items:center">
+      <code>irm https://ai.dubwarz.live/install.ps1 | iex</code>
+      <button class="btn pri" onclick="navigator.clipboard.writeText('irm https://ai.dubwarz.live/install.ps1 | iex');this.textContent='Copied!'">Copy</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>&#128188; 4 GB VRAM Zero-OOM ComfyUI Workflow Pack</h2>
+      <div class="mut">4 tested, Tiled-VAE ComfyUI graphs engineered for 4 GB+ GPUs (GTX 1050 Ti / RTX 3050 / laptops): Artistic Masterpiece, Photorealistic 512x768 Portrait, 2x Micro-Detail Upscaler &amp; Agency Concept Sheet.</div>
+      <div class="row">
+        <a class="btn pri" href="https://ai.dubwarz.live/api/comfy-profit/bundle.zip" target="_blank">Download Pack ZIP</a>
+        <a class="btn" href="https://ai.dubwarz.live/api/comfy-profit/catalog" target="_blank">View JSON Catalog</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>&#9889; Live Federated MeshGrid Query</h2>
+      <div class="mut">Dispatch a live prompt directly to the JINXAI MeshGrid node at <code>ai.dubwarz.live</code>:</div>
+      <div class="row">
+        <input id="q" placeholder="Ask JINXAI MeshGrid anything..." value="Explain how JINXAI couples 2.4 GHz RF entropy with local FP32 inference in 2 sentences."/>
+        <button class="btn pri" onclick="askMesh()">Run</button>
+      </div>
+      <pre id="out">Ready — click Run to query live JINXAI MeshGrid.</pre>
+    </div>
+
+    <div class="card">
+      <h2>&#127922; JINXAI FluxDice (Instant Offline Prompt Forge)</h2>
+      <div class="mut">Zero-limit combinatorial prompt generator for Artistic &amp; Photorealistic ComfyUI renders:</div>
+      <div class="row"><button class="btn pri" onclick="roll()">Generate Prompt</button></div>
+      <pre id="dice"></pre>
+    </div>
+  </div>
+</div>
+<script>
+const T = [
+  "Masterpiece digital fine art of {a floating emerald observatory|an obsidian lighthouse|a bioluminescent library}, {chiaroscuro golden light|volumetric mist|dramatic rim lighting}, museum-grade brushwork",
+  "Raw candid 85mm f/1.8 studio portrait of {a Tokyo watchmaker|an arctic cartographer|a nocturnal synth builder}, natural window light, crisp skin texture, shallow depth of field, subtle film grain"
+];
+function roll(){
+  let s = T[Math.floor(Math.random()*T.length)];
+  for(let i=0;i<16;i++){const m=s.match(/\{([^{}]+)\}/);if(!m)break;const c=m[1].split('|');s=s.slice(0,m.index)+c[Math.floor(Math.random()*c.length)]+s.slice(m.index+m[0].length);}
+  document.getElementById('dice').textContent = s;
+}
+roll();
+async function askMesh(){
+  const prompt = document.getElementById('q').value.trim();
+  const out = document.getElementById('out');
+  out.textContent = 'Dispatching to https://ai.dubwarz.live/api/meshgrid/jobs/submit ...';
+  try{
+    const r = await fetch('https://ai.dubwarz.live/api/meshgrid/jobs/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'llm',prompt})});
+    const d = await r.json();
+    const jid = d.job && d.job.id;
+    for(let i=0;i<18&&jid;i++){
+      await new Promise(x=>setTimeout(x,700));
+      const jr = await (await fetch('https://ai.dubwarz.live/api/meshgrid/jobs/'+jid)).json();
+      if(jr.job && jr.job.status==='done'){out.textContent=(jr.job.result&&jr.job.result.text)||'Done.';return;}
+    }
+    out.textContent = 'Job queued: ' + jid;
+  }catch(e){out.textContent='Error: '+e.message;}
+}
+</script></body></html>
