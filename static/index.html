@@ -1329,10 +1329,10 @@
     <div class="brand-group">
       <div class="xeno-orb">
         <svg viewBox="0 0 100 100" fill="none">
-          <polygon points="50,5 90,25 90,75 50,95 10,75 10,25" stroke="#00f5ff" stroke-width="4" fill="rgba(0, 245, 255, 0.1)"/>
-          <circle cx="50" cy="50" r="18" stroke="#ff007f" stroke-width="3" fill="none"/>
-          <line x1="50" y1="5" x2="50" y2="95" stroke="#8b00ff" stroke-width="2" stroke-dasharray="4 2"/>
-          <line x1="10" y1="50" x2="90" y2="50" stroke="#8b00ff" stroke-width="2" stroke-dasharray="4 2"/>
+          <polygon points="50,5 90,25 90,75 50,95 10,75 10,25" stroke="#10b981" stroke-width="4" fill="rgba(16, 185, 129, 0.12)"/>
+          <circle cx="50" cy="50" r="18" stroke="#6ee7b7" stroke-width="3" fill="none"/>
+          <line x1="50" y1="5" x2="50" y2="95" stroke="#34d399" stroke-width="2" stroke-dasharray="4 2"/>
+          <line x1="10" y1="50" x2="90" y2="50" stroke="#34d399" stroke-width="2" stroke-dasharray="4 2"/>
         </svg>
       </div>
       <div class="brand-meta">
@@ -4515,8 +4515,19 @@ async function publishCurrentToCommunity() {
   .jx-grp-box.is-open .jx-grp-caret { transform: rotate(90deg); }
   .jx-grp-items { display: none; align-items: center; gap: 5px; }
   .jx-grp-box.is-open .jx-grp-items { display: inline-flex; }
-  /* Keep #basicHero & #jxTopComposer ALWAYS visible at top (never hidden after first message!) */
-  #basicHero { display: flex !important; position: sticky; top: 0; z-index: 25; background: var(--jx-bg); padding: 10px 0 12px !important; border-bottom: 1px solid var(--jx-border); }
+  /* Flatten nested layers & remove the unwanted main blue .holo-card box */
+  .holo-strata, .cosmic-mesh, .cyber-corner { display: none !important; }
+  .deck-chamber, .center-chamber, .holo-card, .terminal-feed-card {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    border-radius: 0 !important;
+  }
+  .deck-chamber { padding: 4px 16px 8px !important; }
+  /* Keep #basicHero & #jxTopComposer ALWAYS visible at top (flat, no extra box borders) */
+  #basicHero { display: flex !important; position: sticky; top: 0; z-index: 25; background: var(--jx-bg); padding: 6px 0 10px !important; border: none !important; box-shadow: none !important; }
+  .basic-hero-sub { display: none !important; }
   .jx-top-composer {
     width: min(760px, 100%); margin-top: 8px;
     background: var(--jx-surface); border: 1px solid var(--jx-border-strong);
