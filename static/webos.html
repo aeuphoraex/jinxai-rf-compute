@@ -6,81 +6,80 @@
 <title>JINXAI RF-AI COMPUTE SYSTEM · WebOS</title>
 <style>
   :root {
-    --bg: #050914; --glass: rgba(13, 22, 42, .86); --line: rgba(148, 197, 255, .18);
-    --hi: rgba(56, 224, 255, .55); --accent: #38e0ff; --accent2: #a78bfa;
-    --ok: #34d399; --pro: #f59e0b; --text: #eef4ff; --mute: #94a3b8;
+    --bg: #090b10; --glass: rgba(15, 19, 28, .94); --control: #151b28; --hover: #1d2638;
+    --line: rgba(148, 163, 184, .18); --line-hi: rgba(148, 163, 184, .34);
+    --hi: rgba(59, 130, 246, .55); --accent: #3b82f6; --accent-hover: #2563eb;
+    --ok: #10b981; --pro: #f59e0b; --text: #f1f5f9; --mute: #94a3b8;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; font-family: "Inter", "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); }
   body {
     background:
-      radial-gradient(980px 560px at 18% 12%, rgba(56, 224, 255, .14), transparent 62%),
-      radial-gradient(820px 520px at 84% 22%, rgba(167, 139, 250, .14), transparent 62%),
-      radial-gradient(700px 440px at 50% 92%, rgba(52, 211, 153, .08), transparent 60%),
-      #050914;
+      radial-gradient(960px 540px at 50% -10%, rgba(59, 130, 246, .09), transparent 65%),
+      #090b10;
   }
   .topbar {
-    position: fixed; top: 0; left: 0; right: 0; height: 42px; z-index: 9000;
+    position: fixed; top: 0; left: 0; right: 0; height: 44px; z-index: 9000;
     display: flex; align-items: center; justify-content: space-between; padding: 0 16px;
-    background: rgba(7, 13, 27, .82); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line);
+    background: rgba(15, 19, 28, .96); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line);
     font-size: 12px;
   }
-  .tb-group { display: flex; align-items: center; gap: 10px; }
-  .tb-brand { font-weight: 750; letter-spacing: .3px; color: #fff; }
+  .tb-group { display: flex; align-items: center; gap: 8px; }
+  .tb-brand { font-weight: 750; letter-spacing: .3px; color: var(--text); }
   .tb-pill {
-    padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line);
-    background: rgba(255, 255, 255, .04); color: var(--text); font-size: 11.5px; font-weight: 600;
+    padding: 5px 11px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--control); color: var(--text); font-size: 11.5px; font-weight: 600;
     cursor: pointer; text-decoration: none;
   }
-  .tb-pill:hover { border-color: var(--hi); }
-  .desktop { position: fixed; inset: 42px 0 68px 0; overflow: hidden; }
+  .tb-pill:hover { background: var(--hover); border-color: var(--line-hi); color: #fff; }
+  .desktop { position: fixed; inset: 44px 0 62px 0; overflow: hidden; }
   .win {
     position: absolute; width: 520px; height: 390px; min-width: 340px; min-height: 240px;
-    display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; resize: both;
+    display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; resize: both;
     background: var(--glass); backdrop-filter: blur(18px); border: 1px solid var(--line);
-    box-shadow: 0 22px 60px rgba(0, 0, 0, .58);
+    box-shadow: 0 20px 52px rgba(0, 0, 0, .55);
   }
-  .win.active { border-color: var(--hi); box-shadow: 0 26px 70px rgba(0, 0, 0, .68), 0 0 24px rgba(56, 224, 255, .14); }
+  .win.active { border-color: var(--hi); box-shadow: 0 24px 64px rgba(0, 0, 0, .65); }
   .win-bar {
     display: flex; align-items: center; justify-content: space-between; padding: 9px 14px;
-    background: rgba(255, 255, 255, .04); border-bottom: 1px solid var(--line);
+    background: var(--control); border-bottom: 1px solid var(--line);
     cursor: grab; user-select: none; font-size: 12.5px; font-weight: 680;
   }
   .win-bar:active { cursor: grabbing; }
   .win-close {
-    width: 24px; height: 24px; border-radius: 999px; border: 1px solid var(--line);
-    background: rgba(255, 255, 255, .05); color: var(--mute); cursor: pointer; font-size: 12px;
+    width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line);
+    background: transparent; color: var(--mute); cursor: pointer; font-size: 12px;
   }
-  .win-close:hover { color: #fff; border-color: #f43f5e; background: rgba(244, 63, 94, .22); }
+  .win-close:hover { color: #fca5a5; border-color: rgba(239, 68, 68, .5); background: rgba(239, 68, 68, .15); }
   .win-body { flex: 1; overflow: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; font-size: 12.5px; }
   .row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; justify-content: center; }
   input, select, textarea {
-    background: rgba(6, 12, 24, .82); border: 1px solid var(--line); border-radius: 11px;
-    color: #fff; padding: 8px 11px; font-family: inherit; font-size: 12.5px;
+    background: var(--bg); border: 1px solid var(--line-hi); border-radius: 8px;
+    color: var(--text); padding: 8px 11px; font-family: inherit; font-size: 12.5px;
   }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
   button.act {
-    padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line);
-    background: linear-gradient(135deg, rgba(56, 224, 255, .20), rgba(167, 139, 250, .18));
-    color: #fff; font-weight: 650; font-size: 12px; cursor: pointer;
+    padding: 7px 14px; border-radius: 8px; border: 1px solid var(--accent);
+    background: var(--accent); color: #fff; font-weight: 650; font-size: 12px; cursor: pointer;
   }
-  button.act:hover { border-color: var(--hi); transform: translateY(-1px); }
+  button.act:hover { background: var(--accent-hover); }
   pre.out {
-    flex: 1; margin: 0; padding: 10px; border-radius: 12px; overflow: auto;
-    background: rgba(5, 10, 20, .78); border: 1px solid rgba(148, 197, 255, .12);
-    font-family: "Cascadia Code", "Consolas", monospace; font-size: 11.5px; white-space: pre-wrap; color: #dbeafe;
+    flex: 1; margin: 0; padding: 10px; border-radius: 8px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--line);
+    font-family: "Cascadia Code", "Consolas", monospace; font-size: 11.5px; white-space: pre-wrap; color: #e2e8f0;
   }
   .dock {
-    position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 9000;
-    display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px;
-    border-radius: 999px; background: rgba(9, 16, 32, .86); backdrop-filter: blur(18px);
-    border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(0, 0, 0, .55);
+    position: fixed; bottom: 0; left: 0; right: 0; height: 54px; z-index: 9000;
+    display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px;
+    background: rgba(15, 19, 28, .96); backdrop-filter: blur(18px);
+    border-top: 1px solid var(--line);
   }
   .dock-btn {
-    display: inline-flex; align-items: center; gap: 6px; padding: 8px 15px; border-radius: 999px;
-    border: 1px solid rgba(148, 197, 255, .14); background: rgba(255, 255, 255, .04);
-    color: #eef4ff; font-size: 12px; font-weight: 650; cursor: pointer; transition: all .18s ease;
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--control);
+    color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; transition: background .15s ease, border-color .15s ease;
   }
-  .dock-btn:hover { border-color: var(--hi); transform: translateY(-2px); background: rgba(56, 224, 255, .14); }
+  .dock-btn:hover { border-color: var(--line-hi); background: var(--hover); color: #fff; }
 </style>
 </head>
 <body>

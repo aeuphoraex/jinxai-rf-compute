@@ -4409,11 +4409,28 @@ async function publishCurrentToCommunity() {
   }
   .jx-nav-btn.jx-primary:hover { background: rgba(59, 130, 246, 0.24); color: #ffffff; }
 
-  /* Harmonize Service & Agentic Modal Surfaces + Buttons */
-  #agenticSwarmModal > div, #platformHubModal > div {
+  /* Harmonize Service & Agentic Modal Surfaces + Buttons + All Remaining Controls */
+  #agenticSwarmModal > div, #platformHubModal > div, .jx-modal {
     background: var(--jx-surface) !important;
     border: 1px solid var(--jx-border-strong) !important;
     box-shadow: 0 24px 64px rgba(0,0,0,.65) !important;
+    color: var(--jx-text) !important;
+  }
+  #agenticSwarmModal input, #agenticSwarmModal textarea, #agenticSwarmModal select,
+  #platformHubModal input, #platformHubModal textarea, #platformHubModal select,
+  .xeno-select, .xeno-input, .macro-select {
+    background: var(--jx-bg) !important;
+    color: var(--jx-text) !important;
+    border: 1px solid var(--jx-border-strong) !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+  }
+  #agenticSwarmModal input:focus, #agenticSwarmModal textarea:focus, #agenticSwarmModal select:focus,
+  #platformHubModal input:focus, #platformHubModal textarea:focus, #platformHubModal select:focus,
+  .xeno-select:focus, .xeno-input:focus {
+    outline: none !important;
+    border-color: var(--jx-accent) !important;
+    box-shadow: 0 0 0 2px var(--jx-accent-soft) !important;
   }
   #platformHubModal [id^="phTab-"] {
     background: var(--jx-control) !important;
@@ -4431,12 +4448,65 @@ async function publishCurrentToCommunity() {
     color: #93c5fd !important;
     border-color: var(--jx-accent-border) !important;
   }
+  /* Stabilize ALL modal action buttons & sub-option chips (no neon rainbow gradients) */
+  #agenticSwarmModal button, #platformHubModal button, .intent-pill, .sub-chip {
+    background: var(--jx-control) !important;
+    color: var(--jx-text) !important;
+    border: 1px solid var(--jx-border) !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    background-image: none !important;
+  }
+  #agenticSwarmModal button:hover, #platformHubModal button:hover, .intent-pill:hover, .sub-chip:hover {
+    background: var(--jx-hover) !important;
+    border-color: var(--jx-border-strong) !important;
+    color: #ffffff !important;
+  }
+  /* Single Cobalt Primary CTA inside modals */
+  #agenticSwarmModal button[onclick="launchAgenticJob()"],
+  #platformHubModal button[onclick="runVaultQuickTest()"],
+  #platformHubModal button[onclick="generateWebSimArtifact()"],
+  #platformHubModal button[onclick="buildPlayableGame()"],
+  #platformHubModal button[onclick="runPerchanceGen()"],
+  #platformHubModal button[onclick="publishCurrentToCommunity()"],
+  #platformHubModal button[onclick="submitMeshGridJob()"],
+  #platformHubModal button[onclick^="activateHubModel"],
+  .intent-pill.active, .sub-chip.active {
+    background: var(--jx-accent) !important;
+    border-color: var(--jx-accent) !important;
+    color: #ffffff !important;
+  }
+  #agenticSwarmModal button[onclick="launchAgenticJob()"]:hover,
+  #platformHubModal button[onclick="runVaultQuickTest()"]:hover,
+  #platformHubModal button[onclick="generateWebSimArtifact()"]:hover,
+  #platformHubModal button[onclick="buildPlayableGame()"]:hover,
+  #platformHubModal button[onclick="runPerchanceGen()"]:hover,
+  #platformHubModal button[onclick="publishCurrentToCommunity()"]:hover,
+  #platformHubModal button[onclick="submitMeshGridJob()"]:hover {
+    background: var(--jx-accent-hover) !important;
+  }
+  /* Semantic Danger strictly for Stop */
+  #agenticSwarmModal button[onclick="stopCurrentAgenticJob()"] {
+    background: rgba(239, 68, 68, 0.14) !important;
+    border-color: rgba(239, 68, 68, 0.45) !important;
+    color: #fca5a5 !important;
+  }
+  /* Harmonize sidebars, cards, headers, and telemetry strips */
+  .xeno-card, .deck-card, .mini-card, .hud-footer, footer.hud-footer {
+    background: var(--jx-surface) !important;
+    border-color: var(--jx-border) !important;
+    box-shadow: none !important;
+  }
+  .xeno-orb { background: radial-gradient(circle, #60a5fa, #2563eb) !important; box-shadow: 0 0 12px rgba(59,130,246,.45) !important; }
+  .brand-meta h1, .card-title, .param-val { color: var(--jx-text) !important; text-shadow: none !important; }
+  .cyber-corner, .bg-orb, .cursor-aura { opacity: 0.08 !important; }
   #dockImgStyleMode {
     background: var(--jx-control) !important;
     color: var(--jx-text) !important;
     border: 1px solid var(--jx-border) !important;
     border-radius: 8px !important;
   }
+  ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25) !important; border-radius: 6px !important; }
 </style>
 
 <nav id="jxTopNavBar" aria-label="JINXAI Top Navigation">
