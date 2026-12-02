@@ -10,17 +10,17 @@
 <style>
   :root {
     color-scheme: dark;
-    --void: #010309;
-    --deep-obsidian: #030712;
-    --neon-cyan: #00f5ff;
-    --plasma-pink: #ff007f;
-    --xeno-violet: #8b00ff;
-    --biolum-emerald: #00ff88;
-    --amber-flux: #ffaa00;
-    --glass-hull: rgba(4, 12, 28, 0.65);
-    --glass-rim: rgba(0, 245, 255, 0.35);
-    --glass-glow: rgba(0, 245, 255, 0.12);
-    --hud-muted: #5e799f;
+    --void: #050c08;
+    --deep-obsidian: #08120c;
+    --neon-cyan: #10b981;
+    --plasma-pink: #34d399;
+    --xeno-violet: #059669;
+    --biolum-emerald: #6ee7b7;
+    --amber-flux: #2dd4bf;
+    --glass-hull: rgba(9, 20, 14, 0.84);
+    --glass-rim: rgba(16, 185, 129, 0.28);
+    --glass-glow: rgba(16, 185, 129, 0.10);
+    --hud-muted: #7aa38e;
     --font-head: 'Orbitron', 'Segoe UI', -apple-system, sans-serif;
     --font-ui: 'Chakra Petch', 'Segoe UI', sans-serif;
     --font-mono: 'Share Tech Mono', 'Cascadia Code', 'Consolas', monospace;
@@ -30,14 +30,14 @@
 
   body {
     background-color: var(--void);
-    color: #e2f1ff;
+    color: #ecfdf5;
     font-family: var(--font-ui);
     min-height: 100vh;
     overflow: hidden;
     position: relative;
     background-image:
-      radial-gradient(circle at 50% 0%, rgba(139, 0, 255, 0.18) 0%, transparent 60%),
-      radial-gradient(circle at 10% 90%, rgba(0, 245, 255, 0.12) 0%, transparent 50%),
+      radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.10) 0%, transparent 58%),
+      radial-gradient(circle at 12% 90%, rgba(5, 150, 105, 0.08) 0%, transparent 50%),
       radial-gradient(circle at 90% 80%, rgba(255, 0, 127, 0.08) 0%, transparent 45%),
       linear-gradient(rgba(0, 245, 255, 0.03) 1px, transparent 1px),
       linear-gradient(90deg, rgba(0, 245, 255, 0.03) 1px, transparent 1px);
@@ -4506,6 +4506,29 @@ async function publishCurrentToCommunity() {
     border: 1px solid var(--jx-border) !important;
     border-radius: 8px !important;
   }
+  /* Harmonize ALL inner cards, headings, badges, links, and borders inside modals to pure green hues */
+  #agenticSwarmModal div[style*="#0f172a"], #platformHubModal div[style*="#0f172a"] {
+    background: var(--jx-control) !important;
+    border-color: var(--jx-border) !important;
+  }
+  #agenticSwarmModal div[style*="#020617"], #platformHubModal div[style*="#020617"],
+  #agenticSwarmModal pre, #platformHubModal pre {
+    background: var(--jx-bg) !important;
+    border-color: var(--jx-border) !important;
+    color: var(--jx-text) !important;
+  }
+  #agenticSwarmModal [style*="color:#fbbf24"], #agenticSwarmModal [style*="color:#38bdf8"],
+  #platformHubModal [style*="color:#fbbf24"], #platformHubModal [style*="color:#38bdf8"],
+  #platformHubModal [style*="color:#f472b6"], #platformHubModal [style*="color:#22d3ee"],
+  #platformHubModal [style*="color:#67e8f9"], #platformHubModal [style*="color:#c084fc"] {
+    color: #6ee7b7 !important;
+  }
+  #agenticSwarmModal [style*="color:#94a3b8"], #platformHubModal [style*="color:#94a3b8"] {
+    color: var(--jx-muted) !important;
+  }
+  #agenticSwarmModal a, #platformHubModal a, .log-packet a { color: #34d399 !important; }
+  input[type="range"] { accent-color: #10b981 !important; }
+  input[type="checkbox"] { accent-color: #10b981 !important; }
   ::-webkit-scrollbar-thumb { background: rgba(110, 231, 183, 0.24) !important; border-radius: 6px !important; }
 </style>
 
