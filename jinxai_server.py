@@ -896,24 +896,34 @@ def api_calibrate():
 def api_switch_profile():
     data = request.get_json(force=True, silent=True) or {}
     pid = str(data.get("id") or data.get("profile_id") or "").strip()
+    eager = bool(data.get("eager", False))
     match = next((p for p in discover_llm_profiles() if p["id"] == pid), None) or next(
         (p for p in MODEL_PROFILES if p["id"] == pid), None
     )
     if not match or not os.path.exists(match["model"]):
         return jsonify({"error": f"Model profile '{pid}' not available on disk"}), 400
     try:
-        gguf_swapper.acquire("llm", os.path.basename(match["model"]))
-        try:
-            from sd_rf_pipeline import _warm_sd
-            _warm_sd.stop()
-        except Exception:
-            pass
-        daemon.start(profile=match)
-        gguf_swapper.touch("llm", os.path.basename(match["model"]))
+        # Park previous GGUF cleanly & switch active profile instantly (<50ms, never times out)
+        # The selected GGUF swaps in automatically on the next chat (or in background if eager=True).
+        changed = (daemon.profile.get("id") != match["id"])
+        if changed:
+            daemon.park_for_vram()
+            try:
+                stop_warm_sd_server()
+            except Exception:
+                pass
+            daemon.profile = dict(match)
+            daemon._vision_ready = bool(match.get("mmproj") and os.path.exists(str(match.get("mmproj"))))
+            gguf_swapper.active_slot = "none"
+            gguf_swapper.active_model = os.path.basename(match["model"])
+            gguf_swapper.last_event = f"selected {match['id']} (swap-on-demand ready)"
+            if eager:
+                threading.Thread(target=daemon.ensure_started, daemon=True).start()
         return jsonify({
             "ok": True,
             "active_profile": daemon.profile,
             "vision_ready": daemon._vision_ready,
+            "swap_mode": "instant_on_demand",
             "rf": daemon.get_rf_state(),
         })
     except Exception as exc:
