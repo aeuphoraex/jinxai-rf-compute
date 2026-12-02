@@ -123,6 +123,14 @@ PRO_CATALOG: List[Dict[str, Any]] = [
         "tier": "pro",
         "price_monthly_usd": 19,
     },
+    {
+        "id": "pro_collab_unlimited",
+        "category": "Collaboration",
+        "name": "Unlimited Collaborative Workspaces & Multi-Agent Team Rooms",
+        "summary": "Unlocks unlimited real-time SSE team workspaces, shared file pins, live member presence, and in-room AI co-pilots.",
+        "tier": "pro",
+        "price_monthly_usd": 19,
+    },
 ]
 
 

@@ -195,8 +195,156 @@
     };
   }
 
+  var activeWsId = 'main';
+  var wsEventSource = null;
+  try { activeWsId = localStorage.getItem('jinxai_active_ws') || 'main'; } catch (_) {}
+
+  async function openCollabModal() {
+    var existing = byId('jxWsModal'); if (existing) existing.remove();
+    if (wsEventSource) { try { wsEventSource.close(); } catch (_) {} wsEventSource = null; }
+
+    var bd = document.createElement('div');
+    bd.className = 'jx-modal-backdrop';
+    bd.id = 'jxWsModal';
+    bd.onclick = function (e) { if (e.target === bd) { if (wsEventSource) wsEventSource.close(); bd.remove(); } };
+    bd.innerHTML =
+      '<div class="jx-modal" style="width:min(680px,96vw)">' +
+        '<div class="jx-modal-head">' +
+          '<div class="jx-modal-title">\uD83D\uDC65 Collaborative Workspaces</div>' +
+          '<button class="jx-modal-close" id="jxWsClose">\u2715</button>' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:12px">' +
+          '<select id="jxWsSelect" style="flex:1;min-width:190px;padding:8px 12px;background:rgba(255,255,255,.06);border:1px solid var(--jx-line);color:#fff;font-size:12.5px"></select>' +
+          '<input type="text" id="jxWsNameIn" placeholder="Your name" value="Operator" style="width:120px;padding:8px 10px;background:rgba(255,255,255,.06);border:1px solid var(--jx-line);color:#fff;font-size:12px">' +
+          '<button class="jx-btn-ghost" id="jxWsNewBtn">+ New Room</button>' +
+          '<button class="jx-btn-ghost" id="jxWsJoinBtn">Join Code</button>' +
+        '</div>' +
+        '<div id="jxWsMeta" style="font-size:12px;color:var(--jx-mute);margin-bottom:10px;text-align:center">Loading workspace\u2026</div>' +
+        '<div id="jxWsFeed" style="max-height:240px;overflow-y:auto;display:grid;gap:7px;padding:10px;border-radius:14px;background:rgba(5,10,20,.65);border:1px solid var(--jx-line);margin-bottom:12px"></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">' +
+          '<input type="text" id="jxWsMsgIn" placeholder="Post to shared room or ask JINXAI together\u2026" style="flex:1;min-width:220px;padding:9px 12px;background:rgba(255,255,255,.06);border:1px solid var(--jx-line);color:#fff;font-size:12.5px">' +
+          '<button class="jx-btn-ghost" id="jxWsPostBtn">Send Note</button>' +
+          '<button class="jx-btn-pro" id="jxWsAskAiBtn">\u26A1 Ask AI in Room</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(bd);
+    byId('jxWsClose').onclick = function () { if (wsEventSource) wsEventSource.close(); bd.remove(); };
+
+    async function loadListAndRoom(targetId) {
+      var lr = await fetch('/api/workspaces');
+      var ld = await lr.json();
+      var sel = byId('jxWsSelect');
+      sel.innerHTML = (ld.workspaces || []).map(function (w) {
+        return '<option value="' + w.ws_id + '">' + w.name + ' (' + w.invite_code + ' \u00B7 ' + w.member_count + ' online)</option>';
+      }).join('');
+      activeWsId = targetId || activeWsId || 'main';
+      if (!sel.querySelector('option[value="' + activeWsId + '"]')) activeWsId = 'main';
+      sel.value = activeWsId;
+      try { localStorage.setItem('jinxai_active_ws', activeWsId); } catch (_) {}
+      if (typeof activeSessionId !== 'undefined') window.activeSessionId = activeWsId;
+      await loadRoomDetail(activeWsId);
+    }
+
+    async function loadRoomDetail(wsId) {
+      if (wsEventSource) { try { wsEventSource.close(); } catch (_) {} }
+      var dr = await fetch('/api/workspaces/' + encodeURIComponent(wsId));
+      var dd = await dr.json();
+      if (!dd.ok) return;
+      var w = dd.workspace;
+      byId('jxWsMeta').innerHTML =
+        'Invite Code: <b style="color:#38e0ff">' + w.invite_code + '</b> \u00B7 Members: <b>' +
+        (w.members || []).map(function (m) { return m.member_name; }).join(', ') + '</b>' +
+        (w.shared_goal ? '<br>Goal: ' + w.shared_goal : '');
+      var feed = byId('jxWsFeed');
+      feed.innerHTML = '';
+      (w.messages || []).forEach(appendFeedMsg);
+      feed.scrollTop = feed.scrollHeight;
+      var btn = byId('jxWsBtn');
+      if (btn) btn.textContent = '\uD83D\uDC65 ' + w.name.slice(0, 16);
+
+      try {
+        wsEventSource = new EventSource('/api/workspaces/' + encodeURIComponent(wsId) + '/stream');
+        wsEventSource.onmessage = function (ev) {
+          try {
+            var d = JSON.parse(ev.data);
+            if (d.type === 'message') { appendFeedMsg(d); feed.scrollTop = feed.scrollHeight; }
+          } catch (_) {}
+        };
+      } catch (_) {}
+    }
+
+    function appendFeedMsg(m) {
+      var feed = byId('jxWsFeed');
+      if (!feed) return;
+      var div = document.createElement('div');
+      div.className = 'jx-trace-step';
+      div.innerHTML = '<b>' + String(m.author || 'User').replace(/</g, '&lt;') + '</b> <span style="opacity:.6;font-size:10px">[' + (m.kind || 'chat') + ']</span><br>' +
+        String(m.content || '').replace(/</g, '&lt;');
+      feed.appendChild(div);
+    }
+
+    byId('jxWsSelect').onchange = function (e) { activeWsId = e.target.value; loadRoomDetail(activeWsId); };
+    byId('jxWsNewBtn').onclick = async function () {
+      var nm = window.prompt('New collaborative workspace name:');
+      if (!nm || !nm.trim()) return;
+      var r = await fetch('/api/workspaces', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: nm.trim(), owner: byId('jxWsNameIn').value.trim() || 'Operator' })
+      });
+      var d = await r.json();
+      if (r.status === 402 && d.requires_pro) { bd.remove(); openProModal(d.pro_feature_id); return; }
+      if (d.ok && d.workspace) loadListAndRoom(d.workspace.ws_id);
+    };
+    byId('jxWsJoinBtn').onclick = async function () {
+      var code = window.prompt('Enter workspace invite code (e.g. JINX-MAIN):');
+      if (!code || !code.trim()) return;
+      var r = await fetch('/api/workspaces/join', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invite_code: code.trim(), member_name: byId('jxWsNameIn').value.trim() || 'Guest' })
+      });
+      var d = await r.json();
+      if (d.ok && d.workspace) loadListAndRoom(d.workspace.ws_id);
+      else window.alert(d.error || 'Invite code not found');
+    };
+    byId('jxWsPostBtn').onclick = async function () {
+      var inp = byId('jxWsMsgIn');
+      var txt = inp.value.trim(); if (!txt) return;
+      inp.value = '';
+      await fetch('/api/workspaces/' + encodeURIComponent(activeWsId) + '/post', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ author: byId('jxWsNameIn').value.trim() || 'Operator', content: txt })
+      });
+    };
+    byId('jxWsAskAiBtn').onclick = async function () {
+      var inp = byId('jxWsMsgIn');
+      var txt = inp.value.trim(); if (!txt) return;
+      inp.value = '';
+      var b = byId('jxWsAskAiBtn');
+      b.disabled = true; b.textContent = 'AI Thinking\u2026';
+      try {
+        await fetch('/api/workspaces/' + encodeURIComponent(activeWsId) + '/ask-ai', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ author: byId('jxWsNameIn').value.trim() || 'Operator', prompt: txt })
+        });
+      } finally {
+        b.disabled = false; b.textContent = '\u26A1 Ask AI in Room';
+      }
+    };
+
+    loadListAndRoom(activeWsId);
+  }
+
   function buildControls() {
     var host = $('.header-actions') || $('.topbar > .row:last-child') || $('.topbar') || $('header .badges') || $('header');
+    if (PAGE === 'webui' && !byId('jxWsBtn') && host) {
+      var wb = document.createElement('button');
+      wb.id = 'jxWsBtn'; wb.type = 'button'; wb.className = 'jx-pro-btn';
+      wb.style.cssText = 'background:rgba(56,224,255,.12);border-color:rgba(56,224,255,.42);color:#e0f2fe';
+      wb.title = 'Open real-time Collaborative Workspaces (shared rooms, invite codes, in-room AI)';
+      wb.textContent = '\uD83D\uDC65 Workspaces';
+      wb.onclick = function () { openCollabModal(); };
+      host.appendChild(wb);
+    }
     if (PAGE === 'webui' && !byId('jxSwapBtn') && host) {
       var sb = document.createElement('button');
       sb.id = 'jxSwapBtn'; sb.type = 'button'; sb.className = 'jx-pro-btn';

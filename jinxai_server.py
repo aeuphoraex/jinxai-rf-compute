@@ -2341,6 +2341,94 @@ def api_te_detail():
     return jsonify(res), (200 if res.get("ok") else 400)
 
 
+@app.route("/api/workspaces", methods=["GET", "POST"])
+def api_workspaces():
+    from jinxai_core import pro_tier
+    from jinxai_core.collab_workspaces import collab_workspaces
+    if request.method == "GET":
+        return jsonify(collab_workspaces.list_workspaces())
+    d = request.get_json(force=True, silent=True) or {}
+    res = collab_workspaces.create_workspace(
+        name=str(d.get("name") or ""),
+        description=str(d.get("description") or ""),
+        owner=str(d.get("owner") or "Operator"),
+        shared_goal=str(d.get("shared_goal") or ""),
+        is_pro=pro_tier.is_pro_enabled(),
+    )
+    if res.get("requires_pro"):
+        return jsonify(res), 402
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/workspaces/join", methods=["POST"])
+def api_workspaces_join():
+    from jinxai_core.collab_workspaces import collab_workspaces
+    d = request.get_json(force=True, silent=True) or {}
+    res = collab_workspaces.join_by_code(
+        invite_code=str(d.get("invite_code") or ""),
+        member_name=str(d.get("member_name") or "Guest"),
+    )
+    return jsonify(res), (200 if res.get("ok") else 404)
+
+
+@app.route("/api/workspaces/<ws_id>", methods=["GET"])
+def api_workspace_detail(ws_id: str):
+    from jinxai_core.collab_workspaces import collab_workspaces
+    res = collab_workspaces.get_workspace(ws_id)
+    return jsonify(res), (200 if res.get("ok") else 404)
+
+
+@app.route("/api/workspaces/<ws_id>/post", methods=["POST"])
+def api_workspace_post(ws_id: str):
+    from jinxai_core.collab_workspaces import collab_workspaces
+    d = request.get_json(force=True, silent=True) or {}
+    res = collab_workspaces.post_message(
+        ws_id=ws_id,
+        author=str(d.get("author") or "Operator"),
+        content=str(d.get("content") or ""),
+        kind=str(d.get("kind") or "chat"),
+        pin_file=d.get("pin_file"),
+        shared_goal=d.get("shared_goal"),
+    )
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/workspaces/<ws_id>/ask-ai", methods=["POST"])
+def api_workspace_ask_ai(ws_id: str):
+    from jinxai_core.collab_workspaces import collab_workspaces
+    d = request.get_json(force=True, silent=True) or {}
+    prompt = str(d.get("prompt") or "").strip()
+    author = str(d.get("author") or "Operator").strip()
+    if not prompt:
+        return jsonify({"ok": False, "error": "prompt is required"}), 400
+    ws = collab_workspaces.get_workspace(ws_id)
+    if not ws.get("ok"):
+        return jsonify(ws), 404
+    collab_workspaces.post_message(ws_id, author, prompt, kind="chat")
+    w = ws["workspace"]
+    recent = "\n".join(f"{m['author']}: {m['content']}" for m in w["messages"][-6:])
+    sys_p = f"You are JINXAI RF-AI COMPUTE SYSTEM collaborating in workspace '{w['name']}'. Goal: {w['shared_goal']}. Pinned files: {w['pinned_files']}. Be concise and actionable."
+    daemon.ensure_started()
+    toks = []
+    for ev in daemon.stream_chat(
+        [{"role": "system", "content": sys_p}, {"role": "user", "content": f"Recent room context:\n{recent}\n\nRequest from {author}: {prompt}"}],
+        n_predict=180,
+        temp=0.4,
+        rf_alpha=0.01,
+    ):
+        if ev.get("type") == "token":
+            toks.append(ev.get("text", ""))
+    reply = "".join(toks).strip() or "(no reply)"
+    posted = collab_workspaces.post_message(ws_id, "JINXAI-OmniRF", reply, kind="ai_reply")
+    return jsonify({"ok": True, "reply": reply, "message": posted.get("message")})
+
+
+@app.route("/api/workspaces/<ws_id>/stream", methods=["GET"])
+def api_workspace_stream(ws_id: str):
+    from jinxai_core.collab_workspaces import collab_workspaces
+    return Response(stream_with_context(collab_workspaces.subscribe(ws_id)), mimetype="text/event-stream")
+
+
 @app.route("/api/proprietary/status", methods=["GET"])
 def api_proprietary_status():
     """
