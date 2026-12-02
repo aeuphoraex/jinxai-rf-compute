@@ -30,6 +30,20 @@ from typing import Dict, List, Tuple
 
 VAULT_DIR = os.path.join(os.path.expanduser("~"), ".jinxai_zeronet_vault")
 
+# Tiered Proof-of-Creation / Proof-of-Training Earn Schedule (varying amounts by effort & compute)
+EARN_REWARD_SCHEDULE: Dict[str, float] = {
+    "prompt_expand": 0.5,
+    "audio_gen": 1.0,
+    "image_gen": 1.5,
+    "agentic_job": 2.5,
+    "video_gen": 3.0,
+    "app_or_game_build": 4.0,
+    "workflow_publish": 5.0,
+    "meshgrid_worker": 10.0,
+    "lora_train": 15.0,
+    "model_train": 35.0,
+}
+
 
 class LedgerTamperError(RuntimeError):
     """Raised immediately when cryptographic balance, MAC, or hash-chain validation fails."""
@@ -224,10 +238,14 @@ class TempWritableVault:
             creator = str(tx["creator"])
             cost = float(tx["credits"])
             royalty = float(tx["royalty"])
-            recomputed[payer] = round(recomputed.get(payer, 0.0) - cost, 4)
-            if recomputed[payer] < -1e-6:
-                raise LedgerTamperError(f"NEGATIVE BALANCE VIOLATION for {payer} at seq={idx}")
-            recomputed[creator] = round(recomputed.get(creator, 0.0) + royalty, 4)
+            kind = str(tx.get("kind", "spend"))
+            if kind == "earn":
+                recomputed[creator] = round(recomputed.get(creator, 0.0) + cost, 4)
+            else:
+                recomputed[payer] = round(recomputed.get(payer, 0.0) - cost, 4)
+                if recomputed[payer] < -1e-6:
+                    raise LedgerTamperError(f"NEGATIVE BALANCE VIOLATION for {payer} at seq={idx}")
+                recomputed[creator] = round(recomputed.get(creator, 0.0) + royalty, 4)
             prev_hash = expected_tx_h
 
         stored_bals = st.get("balances") or {}
@@ -333,5 +351,60 @@ class TempWritableVault:
             "row_mac": tx["row_mac"],
             "tensor_scan_id": gguf_info["tensor_scan_id"],
             "remaining_balance": bals[payer_handle],
+            "vault_readonly": not os.access(self.vault_path, os.W_OK),
+        }
+
+    def record_earn_reward(
+        self,
+        user_handle: str,
+        ticker: str,
+        activity: str,
+        tensor_scan_id: str,
+        gguf_filename: str = "local_gguf",
+        multiplier: float = 1.0,
+    ) -> Dict:
+        """
+        Records a cryptographically sealed Proof-of-Creation / Proof-of-Training earn event
+        into the read-only atomic hash-chained vault (ZERO networking).
+        """
+        st, bals = self.load_and_validate()
+        base_amt = EARN_REWARD_SCHEDULE.get(activity, 1.0)
+        earned = round(max(0.1, base_amt * max(0.25, min(5.0, float(multiplier)))), 4)
+        txs = st["transactions"]
+        seq = len(txs) + 1
+        prev_hash = str(txs[-1]["tx_hash"]) if txs else ("0" * 64)
+        tx_id = "znearn_" + uuid.uuid4().hex[:12]
+        now = int(time.time())
+        tx_hash = hashlib.sha256(
+            f"{prev_hash}|{tx_id}|protocol_mint|{user_handle}|{tensor_scan_id}|{earned:.4f}|{now}".encode()
+        ).hexdigest()
+
+        tx = {
+            "seq": seq,
+            "kind": "earn",
+            "activity": activity,
+            "tx_id": tx_id,
+            "prev_hash": prev_hash,
+            "tx_hash": tx_hash,
+            "payer": "protocol_mint",
+            "creator": user_handle,
+            "ticker": ticker,
+            "gguf_file": gguf_filename,
+            "tensor_scan_id": tensor_scan_id,
+            "credits": earned,
+            "royalty": earned,
+            "ts": now,
+        }
+        tx["row_mac"] = self._tx_mac(tx)
+        txs.append(tx)
+        bals[user_handle] = round(bals.get(user_handle, 0.0) + earned, 4)
+        st["balances"] = bals
+        self._atomic_write_readonly(st)
+        return {
+            "tx_id": tx_id,
+            "activity": activity,
+            "earned_credits": earned,
+            "new_balance": bals[user_handle],
+            "tx_hash": tx_hash,
             "vault_readonly": not os.access(self.vault_path, os.W_OK),
         }

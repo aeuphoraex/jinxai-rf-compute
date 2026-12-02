@@ -731,6 +731,16 @@ def api_imagine():
             rf_sweep=int(res.get("rf_sweep_seq") or 0),
             session_id=sid,
         )
+        try:
+            from jinxai_core.whitelabel_currency import whitelabel_currency
+            res["earned_reward"] = whitelabel_currency.earn_for_activity(
+                "image_gen",
+                tenant_id=str(data.get("tenant_id") or "jinxai-spark"),
+                api_token=str(data.get("wallet_token") or "wltok_demo_buyer_100"),
+                proof_note=f"imagine:{res['profile_id']}:{res['seed']}",
+            )
+        except Exception:
+            pass
         return jsonify(res)
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
@@ -1380,6 +1390,16 @@ def api_agent_run():
             session_id=str(d.get("session_id") or "main"),
             cloud_complete_fn=cloud_fn,
         )
+        try:
+            from jinxai_core.whitelabel_currency import whitelabel_currency
+            res["earned_reward"] = whitelabel_currency.earn_for_activity(
+                "image_gen",
+                tenant_id=str(data.get("tenant_id") or "jinxai-spark"),
+                api_token=str(data.get("wallet_token") or "wltok_demo_buyer_100"),
+                proof_note=f"imagine:{res['profile_id']}:{res['seed']}",
+            )
+        except Exception:
+            pass
         return jsonify(res)
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
@@ -2170,6 +2190,16 @@ def api_superagents_run():
         is_pro=pro_tier.is_pro_enabled(),
     )
     if res.get("requires_pro"):
+        try:
+            from jinxai_core.whitelabel_currency import whitelabel_currency
+            res["earned_reward"] = whitelabel_currency.earn_for_activity(
+                "image_gen",
+                tenant_id=str(data.get("tenant_id") or "jinxai-spark"),
+                api_token=str(data.get("wallet_token") or "wltok_demo_buyer_100"),
+                proof_note=f"imagine:{res['profile_id']}:{res['seed']}",
+            )
+        except Exception:
+            pass
         return jsonify(res), 402
     return jsonify(res), (200 if res.get("ok") else 400)
 
@@ -2413,6 +2443,16 @@ def api_workspaces():
         is_pro=pro_tier.is_pro_enabled(),
     )
     if res.get("requires_pro"):
+        try:
+            from jinxai_core.whitelabel_currency import whitelabel_currency
+            res["earned_reward"] = whitelabel_currency.earn_for_activity(
+                "image_gen",
+                tenant_id=str(data.get("tenant_id") or "jinxai-spark"),
+                api_token=str(data.get("wallet_token") or "wltok_demo_buyer_100"),
+                proof_note=f"imagine:{res['profile_id']}:{res['seed']}",
+            )
+        except Exception:
+            pass
         return jsonify(res), 402
     return jsonify(res), (200 if res.get("ok") else 400)
 
@@ -3259,6 +3299,26 @@ def api_wl_currency_execute():
         local_image_fn=_meshgrid_local_image_adapter,
     )
     return jsonify(res), (200 if res.get("ok") else 402)
+
+
+@app.route("/api/wl-currency/rewards", methods=["GET"])
+def api_wl_currency_rewards():
+    from jinxai_core.whitelabel_currency import EARN_ACTIVITY_REWARDS
+    return jsonify({"ok": True, "rewards": EARN_ACTIVITY_REWARDS})
+
+
+@app.route("/api/wl-currency/earn", methods=["POST"])
+def api_wl_currency_earn():
+    from jinxai_core.whitelabel_currency import whitelabel_currency
+    data = request.get_json(force=True, silent=True) or {}
+    res = whitelabel_currency.earn_for_activity(
+        activity=str(data.get("activity") or "image_gen"),
+        tenant_id=str(data.get("tenant_id") or "jinxai-spark"),
+        api_token=str(data.get("api_token") or "wltok_demo_buyer_100"),
+        proof_note=str(data.get("proof_note") or "user_activity"),
+        multiplier=float(data.get("multiplier", 1.0)),
+    )
+    return jsonify(res), (200 if res.get("ok") else 400)
 
 
 @app.route("/api/wl-currency/tenants/<tenant_id>/sdk", methods=["GET"])

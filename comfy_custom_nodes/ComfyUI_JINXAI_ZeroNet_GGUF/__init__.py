@@ -11,6 +11,7 @@ Includes:
 
 from .nodes import (
     JINXAI_ZeroNet_AuditLedger,
+    JINXAI_ZeroNet_EarnReward,
     JINXAI_ZeroNet_GGUF_Currency,
     JINXAI_ZeroNet_GGUF_Seed,
     JINXAI_ZeroNet_VoucherMinter,
@@ -21,6 +22,7 @@ NODE_CLASS_MAPPINGS = {
     "JINXAI_ZeroNet_VoucherMinter": JINXAI_ZeroNet_VoucherMinter,
     "JINXAI_ZeroNet_GGUF_Seed": JINXAI_ZeroNet_GGUF_Seed,
     "JINXAI_ZeroNet_AuditLedger": JINXAI_ZeroNet_AuditLedger,
+    "JINXAI_ZeroNet_EarnReward": JINXAI_ZeroNet_EarnReward,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -28,6 +30,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "JINXAI_ZeroNet_VoucherMinter": "🪙 JINXAI ZeroNet Voucher Minter (PBKDF2-HMAC)",
     "JINXAI_ZeroNet_GGUF_Seed": "🎲 JINXAI ZeroNet GGUF Tensor-ID Seed",
     "JINXAI_ZeroNet_AuditLedger": "🛡️ JINXAI ZeroNet Balance & Vault Auditor",
+    "JINXAI_ZeroNet_EarnReward": "💰 JINXAI ZeroNet Earn Reward (Gen / Train / Publish)",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

@@ -194,3 +194,47 @@ class JINXAI_ZeroNet_AuditLedger:
             "vault_readonly_at_rest": (not os.access(vault.vault_path, os.W_OK)) if os.path.exists(vault.vault_path) else True,
         }
         return (json.dumps(report, indent=2), True)
+
+
+class JINXAI_ZeroNet_EarnReward:
+    """
+    Air-gapped Earn-As-You-Use ComfyUI Node:
+    Rewards users varying amounts of currency for using generators, training LoRAs/models,
+    building apps/games, or publishing workflows — cryptographically sealed into the read-only vault.
+    """
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "activity": ([
+                    "image_gen", "prompt_expand", "audio_gen", "agentic_job",
+                    "video_gen", "app_or_game_build", "workflow_publish",
+                    "meshgrid_worker", "lora_train", "model_train",
+                ],),
+                "user_handle": ("STRING", {"default": "@offline_buyer"}),
+                "gguf_path": ("STRING", {"default": r"E:\PROJECTS\jinxai-rf-compute\jinxai_data\proprietary_models\JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf"}),
+                "brand_slug": ("STRING", {"default": "jinxai-spark"}),
+                "ticker": ("STRING", {"default": "SPK"}),
+                "master_secret": ("STRING", {"default": "jinxai-zeronet-master-key"}),
+                "multiplier": ("FLOAT", {"default": 1.0, "min": 0.25, "max": 5.0, "step": 0.25}),
+            }
+        }
+
+    RETURN_TYPES = ("FLOAT", "FLOAT", "STRING")
+    RETURN_NAMES = ("earned_credits", "new_balance", "tx_hash")
+    FUNCTION = "claim_earn"
+    CATEGORY = "JINXAI ZeroNet (Air-Gapped)"
+
+    def claim_earn(self, activity, user_handle, gguf_path, brand_slug, ticker, master_secret, multiplier):
+        info = scan_gguf_tensor_id(gguf_path.strip())
+        vault = TempWritableVault(brand_slug=brand_slug.strip(), master_secret=master_secret)
+        res = vault.record_earn_reward(
+            user_handle=user_handle.strip(),
+            ticker=ticker.strip().upper(),
+            activity=activity,
+            tensor_scan_id=info["tensor_scan_id"],
+            gguf_filename=info["filename"],
+            multiplier=float(multiplier),
+        )
+        return (float(res["earned_credits"]), float(res["new_balance"]), str(res["tx_hash"]))

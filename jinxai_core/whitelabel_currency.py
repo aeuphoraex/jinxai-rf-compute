@@ -28,6 +28,19 @@ from jinxai_core.runtime_paths import data_dir
 
 DB_PATH = os.path.join(data_dir(), "whitelabel_currency.db")
 
+EARN_ACTIVITY_REWARDS: Dict[str, Dict] = {
+    "prompt_expand": {"credits": 0.5, "label": "Prompt / FluxDice Generation"},
+    "audio_gen": {"credits": 1.0, "label": "Audio / Voice / Synth Render"},
+    "image_gen": {"credits": 1.5, "label": "Image Generator Render"},
+    "agentic_job": {"credits": 2.5, "label": "Autonomous Agentic Swarm Job"},
+    "video_gen": {"credits": 3.0, "label": "Motion / Video Clip Render"},
+    "app_or_game_build": {"credits": 4.0, "label": "LiveForge App or ArcadeForge Game"},
+    "workflow_publish": {"credits": 5.0, "label": "Publish Atelier Recipe / ComfyUI Workflow"},
+    "meshgrid_worker": {"credits": 10.0, "label": "Serve Distributed MeshGrid Compute Job"},
+    "lora_train": {"credits": 15.0, "label": "Train Custom LoRA / Control Vector"},
+    "model_train": {"credits": 35.0, "label": "Train / Distill Proprietary GGUF Model"},
+}
+
 DEFAULT_MODEL_SKUS: List[Dict] = [
     {
         "sku": "jinxai-omnirf-fp32",
@@ -271,6 +284,52 @@ class WhiteLabelCurrencyEngine:
             )
             new_bal = float(con.execute("SELECT balance FROM wl_wallets WHERE wallet_id=?", (w["wallet_id"],)).fetchone()["balance"])
             return {"ok": True, "tx_id": tx_id, "ticker": t["ticker"], "credited": credits, "new_balance": round(new_bal, 2), "receipt_sig": sig}
+
+    def earn_for_activity(
+        self,
+        activity: str,
+        tenant_id: str = "jinxai-spark",
+        api_token: str = "wltok_demo_buyer_100",
+        proof_note: str = "",
+        multiplier: float = 1.0,
+    ) -> Dict:
+        """Awards tiered digital currency to users for using generators, training models, or publishing."""
+        spec = EARN_ACTIVITY_REWARDS.get(activity, {"credits": 1.0, "label": activity})
+        earned = round(max(0.1, float(spec["credits"]) * max(0.25, min(5.0, float(multiplier)))), 4)
+        with self._lock, self._conn() as con:
+            t = con.execute("SELECT * FROM wl_tenants WHERE tenant_id=?", (tenant_id,)).fetchone()
+            w = con.execute("SELECT * FROM wl_wallets WHERE api_token=? AND tenant_id=?", (api_token.strip(), tenant_id)).fetchone()
+            if not t or not w:
+                return {"ok": False, "error": "Invalid tenant_id or wallet api_token."}
+            tx_id = "wltx_earn_" + uuid.uuid4().hex[:10]
+            now = time.time()
+            sig = hmac.new(
+                t["signing_secret"].encode(),
+                f"{tx_id}|earn|{activity}|{w['wallet_id']}|{earned:.4f}|{int(now)}".encode(),
+                hashlib.sha256,
+            ).hexdigest()
+            con.execute(
+                "UPDATE wl_wallets SET balance = balance + ?, total_earned = total_earned + ? WHERE wallet_id=?",
+                (earned, earned, w["wallet_id"]),
+            )
+            con.execute(
+                """
+                INSERT INTO wl_tx (tx_id, tenant_id, kind, from_wallet, to_creator, sku, credits, gross_usd, cogs_usd, net_profit_usd, creator_royalty_credits, treasury_credits, receipt_sig, evidence, ts)
+                VALUES (?,?,?,?,?,?,?,0,0,0,?,0,?,?,?)
+                """,
+                (tx_id, tenant_id, "earn", "protocol_reward", w["wallet_id"], activity, earned, earned, sig, proof_note[:200], now),
+            )
+            new_bal = float(con.execute("SELECT balance FROM wl_wallets WHERE wallet_id=?", (w["wallet_id"],)).fetchone()["balance"])
+            return {
+                "ok": True,
+                "tx_id": tx_id,
+                "activity": activity,
+                "label": spec["label"],
+                "ticker": t["ticker"],
+                "earned_credits": earned,
+                "new_balance": round(new_bal, 4),
+                "receipt_sig": sig,
+            }
 
     def execute_model_with_currency(
         self,
