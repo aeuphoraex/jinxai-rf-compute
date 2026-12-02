@@ -1755,6 +1755,7 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
               <span class="jx-grp-tag">Ecosystem</span>
               <button class="intent-pill" title="AI/ML Ops Model Hub (HuggingFace-class): Browse all 16+ exclusive JINXAI FP32/GGUF/SafeTensors models" onclick="openPlatformModal('hub')">&#129303; ML Hub</button>
               <button class="intent-pill green" title="Artifact Dev &amp; Live Hosting Studio (WebSim-class): Build &amp; host interactive apps at /artifacts/&lt;slug&gt;" onclick="openPlatformModal('websim')">&#127760; WebSim</button>
+              <button class="intent-pill amber" title="Game Forge Studio: AI-build &amp; immediately play HTML5 Canvas/WebAudio games hosted live" onclick="openPlatformModal('games')">&#127918; Create Games</button>
               <button class="intent-pill purple" title="Free Unlimited Combinatorial &amp; Grammar Generators (Perchance-class)" onclick="openPlatformModal('perchance')">&#127922; Perchance</button>
               <button class="intent-pill pink" title="Creator Community Showcase (SeaArt Pro-class): Exclusive JINXAI models, recipes &amp; 1-click remix" onclick="openPlatformModal('community')">&#127912; Community</button>
               <button class="intent-pill amber" id="intPill-biobrain" title="Biologically-wired GGUF v3 Q4_0 Brain (Wake/Sleep) &amp; 0-Mul Bitwise Engine" onclick="setBasicIntent('biobrain', true)">&#129516; Bio-Brain</button>
@@ -3804,6 +3805,7 @@ setInterval(pollVaultAutoInit, 4500);
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button id="phTab-hub" onclick="switchPlatformTab('hub')" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#129303; AI/ML Ops Hub</button>
         <button id="phTab-websim" onclick="switchPlatformTab('websim')" style="background:#1e293b;color:#34d399;border:1px solid #059669;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127760; WebSim Artifacts</button>
+        <button id="phTab-games" onclick="switchPlatformTab('games')" style="background:#1e293b;color:#fbbf24;border:1px solid #d97706;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127918; Create Games</button>
         <button id="phTab-perchance" onclick="switchPlatformTab('perchance')" style="background:#1e293b;color:#c084fc;border:1px solid #9333ea;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127922; Perchance Free</button>
         <button id="phTab-community" onclick="switchPlatformTab('community')" style="background:#1e293b;color:#f472b6;border:1px solid #db2777;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127912; Creator Community</button>
       </div>
@@ -3831,6 +3833,29 @@ setInterval(pollVaultAutoInit, 4500);
           </div>
           <iframe id="wsPreviewFrame" src="/artifacts/jinxai-resonance-orb" style="width:100%;height:410px;border:1px solid #334155;border-radius:8px;background:#020617"></iframe>
         </div>
+      </div>
+    </div>
+
+    <!-- TAB 2B: Create Games Forge Studio -->
+    <div id="phPane-games" style="display:none">
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+        <select id="gmGenreSelect" style="background:#020617;color:#fbbf24;border:1px solid #d97706;border-radius:8px;padding:8px 10px;font-size:12px;font-weight:700">
+          <option value="arcade_shooter">Neon Arcade Space Shooter</option>
+          <option value="platformer">Cyber 2D Platformer</option>
+          <option value="roguelike">Procedural Dungeon Roguelike</option>
+          <option value="physics_puzzle">Gravity &amp; Orbit Physics Puzzle</option>
+          <option value="rhythm_synth">WebAudio Cyber Rhythm Synth</option>
+          <option value="rf_arena">2.4 GHz RF Wave Survival Arena</option>
+        </select>
+        <input id="gmPromptInput" type="text" placeholder="Optional custom twist (e.g., boss waves, synthwave laser audio, grappling hook)..." style="flex:1;min-width:240px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:8px 12px;font-size:13px"/>
+        <button onclick="buildPlayableGame()" style="background:linear-gradient(135deg,#f59e0b,#d97706);color:#020617;font-weight:800;border:none;border-radius:8px;padding:8px 16px;cursor:pointer">&#127918; Build &amp; Play Live</button>
+      </div>
+      <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+          <span id="gmActiveTitle" style="font-weight:700;color:#fbbf24">Game Forge Viewport — Ready to Build</span>
+          <a id="gmOpenLink" href="/artifacts/jinxai-resonance-orb" target="_blank" style="color:#38bdf8;text-decoration:none;font-weight:700">Open Fullscreen Game &#8599;</a>
+        </div>
+        <iframe id="gmPlayFrame" src="/artifacts/jinxai-resonance-orb" style="width:100%;height:430px;border:1px solid #334155;border-radius:8px;background:#020617"></iframe>
       </div>
     </div>
 
@@ -3969,7 +3994,7 @@ function closePlatformModal() {
   document.getElementById('platformHubModal').style.display = 'none';
 }
 function switchPlatformTab(tab) {
-  for (const k of ['hub','websim','perchance','community']) {
+  for (const k of ['hub','websim','games','perchance','community']) {
     const p = document.getElementById('phPane-' + k);
     if (p) p.style.display = (k === tab) ? 'block' : 'none';
   }
@@ -3977,6 +4002,24 @@ function switchPlatformTab(tab) {
   if (tab === 'websim') loadWebSimArtifacts();
   if (tab === 'perchance') initPerchanceTab();
   if (tab === 'community') loadCommunityPosts('');
+}
+
+async function buildPlayableGame() {
+  const genre = document.getElementById('gmGenreSelect').value;
+  const prompt = (document.getElementById('gmPromptInput').value || '').trim();
+  document.getElementById('gmActiveTitle').textContent = 'Building playable HTML5 game & hosting live...';
+  const r = await fetch('/api/games/generate', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ genre, prompt })
+  });
+  const d = await r.json();
+  if (d.ok && d.game) {
+    document.getElementById('gmActiveTitle').textContent = d.game.title + ' (Live at ' + d.game.live_url + ')';
+    document.getElementById('gmOpenLink').href = d.game.live_url;
+    document.getElementById('gmPlayFrame').src = d.game.live_url;
+  } else {
+    document.getElementById('gmActiveTitle').textContent = 'Build failed: ' + (d.error || 'unknown');
+  }
 }
 
 async function loadMlHubModels() {

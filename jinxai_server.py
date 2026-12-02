@@ -2879,6 +2879,27 @@ def api_artifacts_generate():
     return jsonify({"ok": True, "artifact": art})
 
 
+@app.route("/api/games/presets", methods=["GET"])
+def api_games_presets():
+    from jinxai_core.platform_hub import GAME_GENRE_PRESETS
+    return jsonify({"ok": True, "presets": GAME_GENRE_PRESETS})
+
+
+@app.route("/api/games/generate", methods=["POST"])
+def api_games_generate():
+    from jinxai_core.platform_hub import platform_hub
+    data = request.get_json(force=True, silent=True) or {}
+    prompt = str(data.get("prompt") or "").strip()
+    genre = str(data.get("genre") or "arcade_shooter").strip()
+    art = platform_hub.generate_game_artifact(
+        prompt=prompt,
+        genre=genre,
+        author=str(data.get("author") or "JINXAI Game Creator"),
+        local_llm_fn=_swarm_local_llm_adapter,
+    )
+    return jsonify({"ok": True, "game": art})
+
+
 @app.route("/api/artifacts/<slug>", methods=["GET"])
 def api_artifact_detail(slug: str):
     from jinxai_core.platform_hub import platform_hub

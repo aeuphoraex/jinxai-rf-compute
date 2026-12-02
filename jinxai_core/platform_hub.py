@@ -156,6 +156,98 @@ draw();
 </script></body></html>"""
 
 
+GAME_GENRE_PRESETS: Dict[str, Dict[str, str]] = {
+    "arcade_shooter": {
+        "label": "Neon Arcade Space Shooter",
+        "prompt": "Fast-paced neon vector space shooter with WASD/Arrow movement, auto-fire & Spacebar plasma burst, waves of glowing enemies, particle explosions, shield powerups, combo multiplier, and instant restart.",
+    },
+    "platformer": {
+        "label": "Cyber 2D Platformer",
+        "prompt": "Responsive 2D neon cyber-platformer with double-jump, dash, moving platforms, collectibles, hazards, level progression, particle trails, and speedrun timer.",
+    },
+    "roguelike": {
+        "label": "Procedural Dungeon Roguelike",
+        "prompt": "Top-down procedural grid roguelike with WASD movement, enemy AI chasers, loot chests, HP/XP HUD, room-to-room dungeon floors, and boss encounter.",
+    },
+    "physics_puzzle": {
+        "label": "Gravity & Orbit Physics Puzzle",
+        "prompt": "Interactive 2D orbital gravity puzzle where players launch luminous energy orbs around gravity wells to hit target rings with trajectory preview and 5 escalating levels.",
+    },
+    "rhythm_synth": {
+        "label": "WebAudio Cyber Rhythm Synth",
+        "prompt": "4-lane neon rhythm game with synthesized WebAudio API beats (no external MP3s), D/F/J/K key lanes, Perfect/Good/Miss judge, streak combo, and glowing visualizer.",
+    },
+    "rf_arena": {
+        "label": "2.4 GHz RF Wave Survival Arena",
+        "prompt": "Top-down survival arena where electromagnetic 2.4 GHz interference waves pulse across the map; dodge interference crests, collect signal packets, trigger EMP pulse, and climb the leaderboard.",
+    },
+}
+
+DEFAULT_PLAYABLE_GAME_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JINXAI RF-Pulse Neon Shooter</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#050816;color:#f8fafc;font-family:system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;height:100vh}
+  .hud{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:rgba(15,23,42,.9);border-bottom:1px solid #1e293b;font-size:13px;font-weight:700}
+  canvas{flex:1;width:100%;height:100%;display:block;cursor:crosshair}
+  .btn{background:#f59e0b;color:#020617;border:none;border-radius:6px;padding:5px 12px;font-weight:800;cursor:pointer}
+</style></head><body>
+<div class="hud">
+  <span>&#127918; JINXAI RF-PULSE ARENA</span>
+  <span id="sc">SCORE: 0 · HP: 100 · WAVE: 1</span>
+  <button class="btn" onclick="resetGame()">Restart</button>
+</div>
+<canvas id="g"></canvas>
+<script>
+const c=document.getElementById('g'),ctx=c.getContext('2d'),sc=document.getElementById('sc');
+let w,h,px,py,hp,score,wave,over,keys={},bullets=[],enemies=[],parts=[],t=0;
+function resize(){w=c.width=c.clientWidth;h=c.height=c.clientHeight}
+window.addEventListener('resize',resize);resize();
+window.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.code==='Space'&&over)resetGame()});
+window.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+c.addEventListener('pointerdown',e=>{if(over){resetGame();return}shoot(e.offsetX,e.offsetY)});
+function resetGame(){px=w/2;py=h/2;hp=100;score=0;wave=1;over=false;bullets=[];enemies=[];parts=[]}
+function shoot(tx,ty){const a=Math.atan2(ty-py,tx-px);bullets.push({x:px,y:py,vx:Math.cos(a)*9,vy:Math.sin(a)*9})}
+function burst(x,y,col){for(let i=0;i<10;i++){const a=Math.random()*6.28,s=1+Math.random()*4;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:24,col})}}
+resetGame();
+function loop(){
+  t++;
+  ctx.fillStyle='rgba(5,8,22,0.28)';ctx.fillRect(0,0,w,h);
+  if(!over){
+    if(keys['w']||keys['arrowup'])py-=4.5;
+    if(keys['s']||keys['arrowdown'])py+=4.5;
+    if(keys['a']||keys['arrowleft'])px-=4.5;
+    if(keys['d']||keys['arrowright'])px+=4.5;
+    px=Math.max(16,Math.min(w-16,px));py=Math.max(16,Math.min(h-16,py));
+    if(t%14===0&&enemies.length){const e=enemies[0];shoot(e.x,e.y)}
+    if(t%Math.max(20,55-wave*4)===0){
+      const side=Math.floor(Math.random()*4);
+      const ex=side===0?0:side===1?w:Math.random()*w, ey=side===2?0:side===3?h:Math.random()*h;
+      enemies.push({x:ex,y:ey,r:12+Math.random()*6,spd:1.4+wave*0.22});
+    }
+    bullets=bullets.filter(b=>{b.x+=b.vx;b.y+=b.vy;ctx.fillStyle='#38bdf8';ctx.beginPath();ctx.arc(b.x,b.y,4,0,6.28);ctx.fill();return b.x>0&&b.x<w&&b.y>0&&b.y<h});
+    enemies=enemies.filter(e=>{
+      const a=Math.atan2(py-e.y,px-e.x);e.x+=Math.cos(a)*e.spd;e.y+=Math.sin(a)*e.spd;
+      ctx.fillStyle='#f43f5e';ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,6.28);ctx.fill();
+      for(let i=bullets.length-1;i>=0;i--){
+        if(Math.hypot(bullets[i].x-e.x,bullets[i].y-e.y)<e.r+5){
+          bullets.splice(i,1);burst(e.x,e.y,'#fbbf24');score+=10;wave=1+Math.floor(score/120);return false;
+        }
+      }
+      if(Math.hypot(px-e.x,py-e.y)<e.r+12){hp-=20;burst(px,py,'#f43f5e');if(hp<=0)over=true;return false}
+      return true;
+    });
+  }
+  parts=parts.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.life--;ctx.fillStyle=p.col;ctx.fillRect(p.x,p.y,3,3);return p.life>0});
+  ctx.fillStyle='#34d399';ctx.beginPath();ctx.arc(px,py,12,0,6.28);ctx.fill();
+  sc.textContent=over?`GAME OVER · FINAL SCORE: ${score} (Click or Space to Restart)`:`SCORE: ${score} · HP: ${hp} · WAVE: ${wave} · Move: WASD / Arrows · Click: Shoot`;
+  requestAnimationFrame(loop);
+}
+loop();
+</script></body></html>"""
+
+
 class PlatformHub:
     def __init__(self, db_path: str = DB_PATH) -> None:
         self.db_path = db_path
@@ -476,6 +568,72 @@ class PlatformHub:
             title=prompt[:70],
             html_code=raw_html,
             description=f"AI-generated WebSim artifact for: {prompt[:200]}",
+            author=author,
+            model_used=model_used,
+        )
+
+    def generate_game_artifact(
+        self,
+        prompt: str,
+        genre: str = "arcade_shooter",
+        author: str = "JINXAI Game Creator",
+        local_llm_fn: Optional[Callable[[str, str, int], str]] = None,
+    ) -> Dict:
+        """Generates a complete playable HTML5 Canvas/WebAudio game and hosts it live at /artifacts/<slug>."""
+        g_spec = GAME_GENRE_PRESETS.get(genre, GAME_GENRE_PRESETS["arcade_shooter"])
+        full_prompt = (prompt or "").strip() or g_spec["prompt"]
+        sys_p = (
+            "You are JINXAI Game Forge Studio. Output ONLY a complete, self-contained, immediately playable HTML5 game "
+            "(starting with <!doctype html>) with inline CSS and JavaScript, 60fps requestAnimationFrame loop, "
+            "keyboard/mouse controls, score HUD, particle effects, and an instant Restart button. Zero external CDNs."
+        )
+        usr_p = f"Genre: {g_spec['label']}\nDesign & build this playable HTML5 game:\n{full_prompt}"
+        raw_html = ""
+        model_used = "JINXAI-Game-Forge"
+
+        try:
+            from jinxai_core.cloud_accel import cloud_accel
+
+            target = cloud_accel.resolve_active_cloud_llm()
+            if target and target.get("provider") == "google-gemini-api":
+                headers = cloud_accel._headers_for(target["auth_kind"])
+                payload = {
+                    "model": target["model"],
+                    "messages": [{"role": "system", "content": sys_p}, {"role": "user", "content": usr_p}],
+                    "max_tokens": 3000,
+                    "temperature": 0.55,
+                }
+                req = urllib.request.Request(
+                    target["endpoint"],
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers=headers,
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=45) as r:
+                    resp = json.loads(r.read().decode("utf-8", "replace"))
+                raw_html = (resp.get("choices") or [{}])[0].get("message", {}).get("content", "")
+                model_used = f"gemini:{target['model']}"
+        except Exception:
+            pass
+
+        if not raw_html.strip() and local_llm_fn is not None:
+            try:
+                raw_html = local_llm_fn(sys_p, usr_p, 1800)
+                model_used = "JINXAI-Local-Game-Forge"
+            except Exception:
+                raw_html = ""
+
+        m = re.search(r"```(?:html)?\s*([\s\S]*?)```", raw_html, re.I)
+        if m:
+            raw_html = m.group(1).strip()
+        if "<html" not in raw_html.lower() and "<!doctype" not in raw_html.lower():
+            safe_title = re.sub(r"[<>]", "", full_prompt[:64])
+            raw_html = DEFAULT_PLAYABLE_GAME_HTML.replace("JINXAI RF-PULSE ARENA", f"JINXAI GAME · {safe_title}")
+
+        return self.save_artifact(
+            title=f"Game: {full_prompt[:58]}",
+            html_code=raw_html,
+            description=f"Playable {g_spec['label']} built in JINXAI Game Forge: {full_prompt[:180]}",
             author=author,
             model_used=model_used,
         )
