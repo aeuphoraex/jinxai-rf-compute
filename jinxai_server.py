@@ -120,7 +120,7 @@ MODEL_PROFILES = [
         "name": "JINXAI RF-AI Compute System · OmniRF 8B v1 [Proprietary English-Pruned · Qwen+DeepSeek · RF0]",
         "model": _PROPRIETARY_OMNIRF_8B_GGUF,
         "mmproj": "",
-        "ngl": int(os.environ.get("JINXAI_NGL_8B", "22")),
+        "ngl": int(os.environ.get("JINXAI_NGL_8B", "10")),
         "proprietary": True,
     },
     {
