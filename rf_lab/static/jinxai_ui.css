@@ -86,6 +86,27 @@ body.cfg-on .jx-switch { color: #fff; border-color: var(--jx-line-hi); box-shado
 body.cfg-on .jx-switch .jx-gear { transform: rotate(90deg); }
 .jx-switch.jx-floating { position: fixed; top: 12px; right: 16px; z-index: 10000; }
 
+/* ---------- CLI + MCP + SKILLS INSTALL PROMO BANNER ---------- */
+.jx-install-promo {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 9px; margin: 10px auto 16px; padding: 14px 18px; max-width: 680px; width: 100%;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(56, 224, 255, .10), rgba(167, 139, 250, .10), rgba(245, 158, 11, .08));
+  border: 1px solid rgba(56, 224, 255, .34);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+}
+.jx-install-badge {
+  font-size: 10.5px; font-weight: 800; letter-spacing: .7px; color: var(--jx-pro2);
+  text-transform: uppercase;
+}
+.jx-install-cmd {
+  display: block; padding: 8px 16px; border-radius: 11px;
+  background: rgba(6, 12, 24, .88); border: 1px solid var(--jx-line);
+  color: #7dd3fc; font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 13px; user-select: all; word-break: break-all;
+}
+.jx-install-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center; }
+
 /* ---------- CONTEXTUAL SUB-OPTIONS BAR (CENTERED GROUPS & BREATHING ROOM) ---------- */
 .basic-intent-bar {
   display: flex !important;

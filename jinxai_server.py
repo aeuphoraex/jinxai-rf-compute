@@ -2233,6 +2233,36 @@ def api_bitwise_shader():
     return Response(SHADER_PATH.read_text(encoding="utf-8"), mimetype="text/plain")
 
 
+@app.route("/api/bitwise/wgsl", methods=["GET"])
+def api_bitwise_wgsl():
+    from jinxai_core.bitwise_plugins import WGSL_PATH
+    if not WGSL_PATH.exists():
+        return jsonify({"ok": False, "error": "WGSL shader not found"}), 404
+    return Response(WGSL_PATH.read_text(encoding="utf-8"), mimetype="text/plain")
+
+
+@app.route("/api/bitwise/plugins", methods=["GET"])
+def api_bitwise_plugins_list():
+    from jinxai_core.bitwise_plugins import bitwise_plugins
+    return jsonify(bitwise_plugins.list_plugins())
+
+
+@app.route("/api/bitwise/plugins/toggle", methods=["POST"])
+def api_bitwise_plugins_toggle():
+    from jinxai_core.bitwise_plugins import bitwise_plugins
+    d = request.get_json(force=True, silent=True) or {}
+    res = bitwise_plugins.toggle_plugin(str(d.get("plugin_id") or ""), bool(d.get("enabled", True)))
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/bitwise/plugins/run", methods=["POST"])
+def api_bitwise_plugins_run():
+    from jinxai_core.bitwise_plugins import bitwise_plugins
+    d = request.get_json(force=True, silent=True) or {}
+    res = bitwise_plugins.run_plugin(str(d.get("plugin_id") or "lsh_hopfield_sdm"), str(d.get("prompt") or ""))
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
 @app.route("/api/awareness/status", methods=["GET"])
 def api_awareness_status():
     from jinxai_core import omni_awareness, pro_tier
@@ -2431,6 +2461,15 @@ def api_workspace_ask_ai(ws_id: str):
 def api_workspace_stream(ws_id: str):
     from jinxai_core.collab_workspaces import collab_workspaces
     return Response(stream_with_context(collab_workspaces.subscribe(ws_id)), mimetype="text/event-stream")
+
+
+@app.route("/install.ps1", methods=["GET"])
+def serve_install_ps1():
+    ps1_path = os.path.join(STATIC_DIR, "install.ps1")
+    if not os.path.exists(ps1_path):
+        return Response("# install.ps1 not found\n", status=404, mimetype="text/plain")
+    with open(ps1_path, "r", encoding="utf-8") as fh:
+        return Response(fh.read(), mimetype="text/plain; charset=utf-8")
 
 
 @app.route("/api/proprietary/status", methods=["GET"])

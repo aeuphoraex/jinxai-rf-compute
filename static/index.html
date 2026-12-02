@@ -1630,6 +1630,14 @@
           <div class="basic-hero basic-only" id="basicHero">
             <div class="basic-hero-title">What would you like to create?</div>
             <div class="basic-hero-sub">Pick a mode below, paste a photo, or just type &mdash; everything configures itself automatically.</div>
+            <div class="jx-install-promo" id="jxInstallPromo">
+              <div class="jx-install-badge">&#9889; CLI + MCP + AGENT SKILLS</div>
+              <code class="jx-install-cmd" id="jxInstallCmd">irm https://ai.dubwarz.live/install.ps1 | iex</code>
+              <div class="jx-install-btns">
+                <button type="button" class="jx-btn-pro" style="padding:7px 14px;font-size:11.5px" onclick="(function(b){navigator.clipboard.writeText('irm https://ai.dubwarz.live/install.ps1 | iex');b.textContent='\u2713 Copied!';setTimeout(function(){b.textContent='Copy 1-Line Install';},1800);})(this)">Copy 1-Line Install</button>
+                <a href="/install.ps1" target="_blank" class="jx-btn-ghost" style="padding:6px 13px;font-size:11.5px;text-decoration:none">View install.ps1</a>
+              </div>
+            </div>
             <div class="basic-hyper-grid">
               <button class="hyper-tile blue" onclick="setBasicIntent('chat', true)">
                 <div class="hyper-icon">&#128172;</div>

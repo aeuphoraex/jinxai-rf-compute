@@ -96,8 +96,12 @@
       { id: 'think',    grp: 'Cycle', label: 'RF-Sensory Think',       tip: 'Encode prompt + live RF into Bio-Latent Brain sensory manifold', pro: false },
       { id: 'wake',     grp: 'Cycle', label: 'Wake (15 ticks)',        tip: 'Run 15 online predictive-coding + 3-factor local plasticity ticks', pro: false },
       { id: 'sleep',    grp: 'Cycle', label: 'Sleep GGUF Skill',       tip: 'Replay hippocampus & distill a permanent ttl=0 GGUF v3 Q4_0 skill', pro: false },
-      { id: 'bitwise',  grp: 'Cycle', label: '\u26A1 Bitwise (0-Mul)', tip: 'Run multiplication-free XNOR-popcount + PoT shift + LSH-SDM step', pro: false },
-      { id: 'wake_pro', grp: 'Cycle', label: 'Deep Plasticity (60t)',  tip: 'Pro: Extended 60-tick plasticity burst', pro: true, feature: 'pro_bio_brain_deep' },
+      { id: 'bitwise',   grp: 'Cycle',   label: '\u26A1 Bitwise (0-Mul)', tip: 'Run multiplication-free XNOR-popcount + PoT shift + LSH-SDM step', pro: false },
+      { id: 'plug_pot',  grp: 'Plugins', label: 'PoT Transcoder',         tip: 'Plugin: Re-quantize GGUF into Ternary + Power-of-Two .jinxpot binary', pro: false },
+      { id: 'plug_lut',  grp: 'Plugins', label: 'T-MAC LUT / WGSL',       tip: 'Plugin: Compile 4-bit T-MAC Lookup Tables + Vulkan/WGSL megakernels', pro: false },
+      { id: 'plug_ssm',  grp: 'Plugins', label: 'SSM Fast-Weight',        tip: 'Plugin: Stream tokens through fixed-size Q12 state (0 KV cache growth)', pro: false },
+      { id: 'plug_sdm',  grp: 'Plugins', label: 'LSH-SDM Bench',          tip: 'Plugin: Benchmark O(K*d) LSH XNOR-Popcount recall vs O(P^2)', pro: false },
+      { id: 'wake_pro',  grp: 'Cycle',   label: 'Deep Plasticity (60t)',  tip: 'Pro: Extended 60-tick plasticity burst', pro: true, feature: 'pro_bio_brain_deep' },
       { id: 'sleep_pro', grp: 'Cycle', label: 'Overnight Sleep (5x)',  tip: 'Pro: Automated multi-cycle hippocampal GGUF skill distillation', pro: true, feature: 'pro_sleep_distill_auto' }
     ]
   };
@@ -369,6 +373,10 @@
       else if (mode === 'sleep') { url = '/api/bio-brain/sleep'; payload = { replay_steps: 35 }; }
       else if (mode === 'sleep_pro') { url = '/api/bio-brain/sleep'; payload = { replay_steps: 120 }; }
       else if (mode === 'bitwise') { url = '/api/bitwise/run'; payload = { prompt: promptText || 'bitwise associative reflection', store_in_sdm: true }; }
+      else if (mode === 'plug_pot') { url = '/api/bitwise/plugins/run'; payload = { plugin_id: 'gguf_pot_transcoder', prompt: promptText }; }
+      else if (mode === 'plug_lut') { url = '/api/bitwise/plugins/run'; payload = { plugin_id: 'tmac_lut_compiler', prompt: promptText }; }
+      else if (mode === 'plug_ssm') { url = '/api/bitwise/plugins/run'; payload = { plugin_id: 'ssm_fastweight_bridge', prompt: promptText }; }
+      else if (mode === 'plug_sdm') { url = '/api/bitwise/plugins/run'; payload = { plugin_id: 'lsh_hopfield_sdm', prompt: promptText }; }
       var res = await fetch(url, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -380,7 +388,9 @@
         return;
       }
       if (!res.ok) throw new Error(d.error || 'Bio-Brain call failed');
-      if (d.float_multiplies_in_kernel === 0 && d.ops) {
+      if (d.plugin) {
+        bot.content.textContent = 'BITWISE PLUGIN [' + d.plugin + '] \u00B7 ' + JSON.stringify(d);
+      } else if (d.float_multiplies_in_kernel === 0 && d.ops) {
         var m = d.metrics || {};
         bot.content.textContent = 'BITWISE ASSOCIATIVE GGUF (0 Float Muls) \u00B7 source=' + d.source_gguf +
           ' \u00B7 XNOR-popcount=' + d.ops.xnor_popcount_words + 'w \u00B7 PoT shifts=' + d.ops.pot_bit_shifts +
