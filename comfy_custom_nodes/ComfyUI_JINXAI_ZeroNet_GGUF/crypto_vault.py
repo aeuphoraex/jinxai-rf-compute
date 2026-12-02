@@ -80,7 +80,8 @@ def _gguf_search_dirs() -> List[str]:
             dirs.append(inp)
         models_dir = getattr(folder_paths, "models_dir", "")
         if models_dir:
-            for sub in ("gguf", "unet", "diffusion_models", "llm", "text_encoders", "checkpoints"):
+            # Comfy.org convention: GGUFs in models/checkpoints (first priority), plus gguf/unet/llm
+            for sub in ("checkpoints", "gguf", "unet", "diffusion_models", "llm", "text_encoders", "loras"):
                 dirs.append(os.path.join(models_dir, sub))
     except Exception:
         pass
@@ -88,13 +89,14 @@ def _gguf_search_dirs() -> List[str]:
     here = os.path.dirname(os.path.abspath(__file__))
     comfy_root = os.path.dirname(os.path.dirname(here))
     for sub in (
+        os.path.join("models", "checkpoints"),
         os.path.join("input", "gguf"),
         "input",
         os.path.join("models", "gguf"),
         os.path.join("models", "unet"),
         os.path.join("models", "diffusion_models"),
         os.path.join("models", "llm"),
-        os.path.join("models", "checkpoints"),
+        os.path.join("models", "loras"),
         os.path.join("jinxai_data", "proprietary_models"),
     ):
         dirs.append(os.path.join(comfy_root, sub))
