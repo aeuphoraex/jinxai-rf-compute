@@ -1,20 +1,736 @@
 {
-  "meta": {
-    "name": "JINXAI Product Workflow #3 — MeshGrid Earn-Spark Worker + 2x Micro-Detail 1024px Studio",
-    "product": "JINXAI RF-AI COMPUTE SYSTEM v4.6.2",
-    "currency_node": "JINXAI_MeshGrid_Worker (Earns Spark on MeshGrid)",
-    "target_vram_gb": 4
+  "id": "0400ed51-5892-4532-9ecb-1330d856500b",
+  "revision": 0,
+  "last_node_id": 12,
+  "last_link_id": 19,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "JINXAI_MeshGrid_Worker",
+      "pos": [
+        60,
+        80
+      ],
+      "size": [
+        340,
+        145
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "worker_status_json",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 0
+        },
+        {
+          "name": "kudos_balance",
+          "type": "FLOAT",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "JINXAI_MeshGrid_Worker"
+      },
+      "widgets_values": [
+        "https://ai.dubwarz.live",
+        "ComfyUI-4GB-Worker",
+        "@jinxai_creator",
+        4.0
+      ]
+    },
+    {
+      "id": 2,
+      "type": "CheckpointLoaderSimple",
+      "pos": [
+        490,
+        80
+      ],
+      "size": [
+        320,
+        98
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            5,
+            12
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            1,
+            3
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            18
+          ],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CheckpointLoaderSimple"
+      },
+      "widgets_values": [
+        "v1-5-pruned-emaonly-fp16.safetensors"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "JINXAI_OmniRF_PromptExpand",
+      "pos": [
+        920,
+        80
+      ],
+      "size": [
+        350,
+        155
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "positive_prompt",
+          "type": "STRING",
+          "links": [
+            2
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": [
+            4
+          ],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "JINXAI_OmniRF_PromptExpand"
+      },
+      "widgets_values": [
+        "futuristic botanical compute lab with emerald glass panels and soft volumetric rays",
+        "cinematic",
+        "https://ai.dubwarz.live"
+      ]
+    },
+    {
+      "id": 4,
+      "type": "JINXAI_RFEntropySeed",
+      "pos": [
+        1350,
+        80
+      ],
+      "size": [
+        320,
+        130
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "rf_seed",
+          "type": "INT",
+          "links": [
+            9,
+            16
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "coupled_cfg",
+          "type": "FLOAT",
+          "links": [
+            10
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "rf_telemetry_json",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "JINXAI_RFEntropySeed"
+      },
+      "widgets_values": [
+        "http://127.0.0.1:8912",
+        7.0,
+        0.06
+      ]
+    },
+    {
+      "id": 5,
+      "type": "CLIPTextEncode",
+      "pos": [
+        60,
+        460
+      ],
+      "size": [
+        340,
+        140
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 1
+        },
+        {
+          "name": "text",
+          "type": "STRING",
+          "link": 2,
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            6,
+            13
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 6,
+      "type": "CLIPTextEncode",
+      "pos": [
+        490,
+        460
+      ],
+      "size": [
+        340,
+        140
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 3
+        },
+        {
+          "name": "text",
+          "type": "STRING",
+          "link": 4,
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            7,
+            14
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 7,
+      "type": "EmptyLatentImage",
+      "pos": [
+        920,
+        460
+      ],
+      "size": [
+        280,
+        106
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            8
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "widgets_values": [
+        512,
+        512,
+        1
+      ]
+    },
+    {
+      "id": 8,
+      "type": "KSampler",
+      "pos": [
+        1350,
+        460
+      ],
+      "size": [
+        315,
+        262
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 5
+        },
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 6
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 7
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 8
+        },
+        {
+          "name": "seed",
+          "type": "INT",
+          "link": 9,
+          "widget": {
+            "name": "seed"
+          }
+        },
+        {
+          "name": "cfg",
+          "type": "FLOAT",
+          "link": 10,
+          "widget": {
+            "name": "cfg"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            11
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "widgets_values": [
+        0,
+        "randomize",
+        14,
+        0,
+        "euler_ancestral",
+        "normal",
+        1.0
+      ]
+    },
+    {
+      "id": 9,
+      "type": "LatentUpscaleBy",
+      "pos": [
+        60,
+        840
+      ],
+      "size": [
+        280,
+        82
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 11
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            15
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LatentUpscaleBy"
+      },
+      "widgets_values": [
+        "bislerp",
+        2.0
+      ]
+    },
+    {
+      "id": 10,
+      "type": "KSampler",
+      "pos": [
+        490,
+        840
+      ],
+      "size": [
+        315,
+        262
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 12
+        },
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 13
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 14
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 15
+        },
+        {
+          "name": "seed",
+          "type": "INT",
+          "link": 16,
+          "widget": {
+            "name": "seed"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            17
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "widgets_values": [
+        0,
+        "randomize",
+        8,
+        6.5,
+        "euler_ancestral",
+        "normal",
+        0.42
+      ]
+    },
+    {
+      "id": 11,
+      "type": "VAEDecodeTiled",
+      "pos": [
+        920,
+        840
+      ],
+      "size": [
+        260,
+        78
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 17
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 18
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            19
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecodeTiled"
+      },
+      "widgets_values": [
+        384
+      ]
+    },
+    {
+      "id": 12,
+      "type": "SaveImage",
+      "pos": [
+        1350,
+        840
+      ],
+      "size": [
+        320,
+        270
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 19
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "JINXAI_MeshGrid_1024"
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      1,
+      5,
+      0,
+      "CLIP"
+    ],
+    [
+      2,
+      3,
+      0,
+      5,
+      1,
+      "STRING"
+    ],
+    [
+      3,
+      2,
+      1,
+      6,
+      0,
+      "CLIP"
+    ],
+    [
+      4,
+      3,
+      1,
+      6,
+      1,
+      "STRING"
+    ],
+    [
+      5,
+      2,
+      0,
+      8,
+      0,
+      "MODEL"
+    ],
+    [
+      6,
+      5,
+      0,
+      8,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      7,
+      6,
+      0,
+      8,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      8,
+      7,
+      0,
+      8,
+      3,
+      "LATENT"
+    ],
+    [
+      9,
+      4,
+      0,
+      8,
+      4,
+      "INT"
+    ],
+    [
+      10,
+      4,
+      1,
+      8,
+      5,
+      "FLOAT"
+    ],
+    [
+      11,
+      8,
+      0,
+      9,
+      0,
+      "LATENT"
+    ],
+    [
+      12,
+      2,
+      0,
+      10,
+      0,
+      "MODEL"
+    ],
+    [
+      13,
+      5,
+      0,
+      10,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      14,
+      6,
+      0,
+      10,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      15,
+      9,
+      0,
+      10,
+      3,
+      "LATENT"
+    ],
+    [
+      16,
+      4,
+      0,
+      10,
+      4,
+      "INT"
+    ],
+    [
+      17,
+      10,
+      0,
+      11,
+      0,
+      "LATENT"
+    ],
+    [
+      18,
+      2,
+      2,
+      11,
+      1,
+      "VAE"
+    ],
+    [
+      19,
+      11,
+      0,
+      12,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.85,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "jinxai_title": "JINXAI Product Workflow #3 \u2014 MeshGrid Earn-Spark Worker + 2x Micro-Detail 1024px Studio"
   },
-  "1": {"class_type": "JINXAI_MeshGrid_Worker", "inputs": {"jinxai_url": "https://ai.dubwarz.live", "worker_name": "ComfyUI-4GB-Worker", "owner_handle": "@jinxai_creator", "vram_gb": 4.0}},
-  "2": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "v1-5-pruned-emaonly-fp16.safetensors"}},
-  "3": {"class_type": "JINXAI_OmniRF_PromptExpand", "inputs": {"raw_prompt": "futuristic botanical compute lab with emerald glass panels and soft volumetric rays", "style_mode": "cinematic", "jinxai_url": "https://ai.dubwarz.live"}},
-  "4": {"class_type": "JINXAI_RFEntropySeed", "inputs": {"jinxai_url": "http://127.0.0.1:8912", "base_cfg": 7.0, "rf_cfg_couple": 0.06}},
-  "5": {"class_type": "CLIPTextEncode", "inputs": {"text": ["3", 0], "clip": ["2", 1]}},
-  "6": {"class_type": "CLIPTextEncode", "inputs": {"text": ["3", 1], "clip": ["2", 1]}},
-  "7": {"class_type": "EmptyLatentImage", "inputs": {"width": 512, "height": 512, "batch_size": 1}},
-  "8": {"class_type": "KSampler", "inputs": {"seed": ["4", 0], "steps": 14, "cfg": ["4", 1], "sampler_name": "euler_ancestral", "scheduler": "normal", "denoise": 1.0, "model": ["2", 0], "positive": ["5", 0], "negative": ["6", 0], "latent_image": ["7", 0]}},
-  "9": {"class_type": "LatentUpscaleBy", "inputs": {"upscale_method": "bislerp", "scale_by": 2.0, "samples": ["8", 0]}},
-  "10": {"class_type": "KSampler", "inputs": {"seed": ["4", 0], "steps": 8, "cfg": 6.5, "sampler_name": "euler_ancestral", "scheduler": "normal", "denoise": 0.42, "model": ["2", 0], "positive": ["5", 0], "negative": ["6", 0], "latent_image": ["9", 0]}},
-  "11": {"class_type": "VAEDecodeTiled", "inputs": {"tile_size": 384, "samples": ["10", 0], "vae": ["2", 2]}},
-  "12": {"class_type": "SaveImage", "inputs": {"filename_prefix": "JINXAI_MeshGrid_1024", "images": ["11", 0]}}
+  "version": 0.4
 }

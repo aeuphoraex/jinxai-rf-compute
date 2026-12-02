@@ -1,26 +1,459 @@
 {
-  "meta": {
-    "name": "JINXAI Zero-Endpoint GGUF Offline White-Label Currency Workflow (0 HTTP Calls)",
-    "product": "JINXAI RF-AI COMPUTE SYSTEM v4.7.1",
-    "currency_mode": "100% Offline GGUF v3 Binary + Signed Voucher + Hash-Chained Local SQLite Ledger",
-    "target_vram_gb": 4
+  "id": "729c3a11-37df-4d1d-b916-c1bd576c3e10",
+  "revision": 0,
+  "last_node_id": 8,
+  "last_link_id": 10,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "CheckpointLoaderSimple",
+      "pos": [
+        60,
+        80
+      ],
+      "size": [
+        320,
+        98
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            4
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            1,
+            3
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            9
+          ],
+          "slot_index": 2
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CheckpointLoaderSimple"
+      },
+      "widgets_values": [
+        "sd15-fp16-lcm_baked.safetensors"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "JINXAI_ZeroEndpoint_GGUF_Currency",
+      "pos": [
+        490,
+        80
+      ],
+      "size": [
+        390,
+        290
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "expanded_prompt",
+          "type": "STRING",
+          "links": [
+            2
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "gguf_fingerprint",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 1
+        },
+        {
+          "name": "offline_tx_hash",
+          "type": "STRING",
+          "links": [],
+          "slot_index": 2
+        },
+        {
+          "name": "remaining_credits",
+          "type": "FLOAT",
+          "links": [],
+          "slot_index": 3
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "JINXAI_ZeroEndpoint_GGUF_Currency"
+      },
+      "widgets_values": [
+        "emerald obsidian observatory above storm clouds, dramatic volumetric light",
+        "E:\\PROJECTS\\jinxai-rf-compute\\jinxai_data\\proprietary_models\\JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf",
+        "artistic",
+        "jinxai-spark",
+        "SPK",
+        "@offline_creator",
+        "@jinxai_atelier",
+        2.0,
+        ""
+      ]
+    },
+    {
+      "id": 3,
+      "type": "CLIPTextEncode",
+      "pos": [
+        920,
+        80
+      ],
+      "size": [
+        340,
+        140
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 1
+        },
+        {
+          "name": "text",
+          "type": "STRING",
+          "link": 2,
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            5
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 4,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1350,
+        80
+      ],
+      "size": [
+        340,
+        140
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            6
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "widgets_values": [
+        "blurry, lowres, bad anatomy, deformed, watermark, text, jpeg artifacts, worst quality"
+      ]
+    },
+    {
+      "id": 5,
+      "type": "EmptyLatentImage",
+      "pos": [
+        60,
+        460
+      ],
+      "size": [
+        280,
+        106
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            7
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "widgets_values": [
+        512,
+        512,
+        1
+      ]
+    },
+    {
+      "id": 6,
+      "type": "KSampler",
+      "pos": [
+        490,
+        460
+      ],
+      "size": [
+        315,
+        262
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 4
+        },
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 5
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 6
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            8
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "widgets_values": [
+        4201337,
+        "randomize",
+        6,
+        2.0,
+        "lcm",
+        "sgm_uniform",
+        1.0
+      ]
+    },
+    {
+      "id": 7,
+      "type": "VAEDecodeTiled",
+      "pos": [
+        920,
+        460
+      ],
+      "size": [
+        260,
+        78
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 8
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            10
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecodeTiled"
+      },
+      "widgets_values": [
+        512
+      ]
+    },
+    {
+      "id": 8,
+      "type": "SaveImage",
+      "pos": [
+        1350,
+        460
+      ],
+      "size": [
+        320,
+        270
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 10
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "JINXAI_ZeroEndpoint_GGUF"
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      1,
+      3,
+      0,
+      "CLIP"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      1,
+      "STRING"
+    ],
+    [
+      3,
+      1,
+      1,
+      4,
+      0,
+      "CLIP"
+    ],
+    [
+      4,
+      1,
+      0,
+      6,
+      0,
+      "MODEL"
+    ],
+    [
+      5,
+      3,
+      0,
+      6,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      6,
+      4,
+      0,
+      6,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      7,
+      5,
+      0,
+      6,
+      3,
+      "LATENT"
+    ],
+    [
+      8,
+      6,
+      0,
+      7,
+      0,
+      "LATENT"
+    ],
+    [
+      9,
+      1,
+      2,
+      7,
+      1,
+      "VAE"
+    ],
+    [
+      10,
+      7,
+      0,
+      8,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.85,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "jinxai_title": "JINXAI Zero-Endpoint GGUF Offline White-Label Currency Workflow (0 HTTP Calls)"
   },
-  "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sd15-fp16-lcm_baked.safetensors"}},
-  "2": {"class_type": "JINXAI_ZeroEndpoint_GGUF_Currency", "inputs": {
-    "prompt": "emerald obsidian observatory above storm clouds, dramatic volumetric light",
-    "gguf_model_path": "E:\\PROJECTS\\jinxai-rf-compute\\jinxai_data\\proprietary_models\\JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf",
-    "style_mode": "artistic",
-    "brand_slug": "jinxai-spark",
-    "ticker": "SPK",
-    "payer_handle": "@offline_creator",
-    "creator_handle": "@jinxai_atelier",
-    "cost_credits": 2.0,
-    "voucher_json": ""
-  }},
-  "3": {"class_type": "CLIPTextEncode", "inputs": {"text": ["2", 0], "clip": ["1", 1]}},
-  "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "blurry, lowres, bad anatomy, deformed, watermark, text, jpeg artifacts, worst quality", "clip": ["1", 1]}},
-  "5": {"class_type": "EmptyLatentImage", "inputs": {"width": 512, "height": 512, "batch_size": 1}},
-  "6": {"class_type": "KSampler", "inputs": {"seed": 4201337, "steps": 6, "cfg": 2.0, "sampler_name": "lcm", "scheduler": "sgm_uniform", "denoise": 1.0, "model": ["1", 0], "positive": ["3", 0], "negative": ["4", 0], "latent_image": ["5", 0]}},
-  "7": {"class_type": "VAEDecodeTiled", "inputs": {"tile_size": 512, "samples": ["6", 0], "vae": ["1", 2]}},
-  "8": {"class_type": "SaveImage", "inputs": {"filename_prefix": "JINXAI_ZeroEndpoint_GGUF", "images": ["7", 0]}}
+  "version": 0.4
 }

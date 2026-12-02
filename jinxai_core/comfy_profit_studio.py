@@ -188,11 +188,13 @@ class ComfyProfitStudio:
         self.ensure_workflows_on_disk()
 
     def ensure_workflows_on_disk(self) -> None:
+        from jinxai_core.comfy_ui_graph_builder import api_graph_to_comfy_ui
         for item in WORKFLOW_CATALOG:
             fpath = os.path.join(WORKFLOWS_DIR, item["filename"])
             if not os.path.exists(fpath):
+                ui_wf = api_graph_to_comfy_ui(item["builder"](), title=item["title"])
                 with open(fpath, "w", encoding="utf-8") as f:
-                    json.dump(item["builder"](), f, indent=2)
+                    json.dump(ui_wf, f, indent=2)
 
     def get_catalog(self) -> Dict:
         self.ensure_workflows_on_disk()
@@ -217,32 +219,28 @@ class ComfyProfitStudio:
         }
 
     def get_workflow_json(self, wf_id: str) -> Optional[tuple[str, Dict]]:
+        from jinxai_core.comfy_ui_graph_builder import api_graph_to_comfy_ui
         for item in WORKFLOW_CATALOG:
             if item["id"] == wf_id:
-                return item["filename"], item["builder"]()
+                return item["filename"], api_graph_to_comfy_ui(item["builder"](), title=item["title"])
         return None
 
     def build_sellable_bundle_zip(self) -> bytes:
+        from jinxai_core.comfy_ui_graph_builder import api_graph_to_comfy_ui, build_all_in_one_master_workflow
         buf = io.BytesIO()
         guide_md = (
             "# JINXAI 4 GB VRAM Zero-OOM ComfyUI Workflow Pack\n\n"
             "## Quickstart\n"
             "1. Launch ComfyUI with: `python main.py --lowvram --fp16-vae`\n"
-            "2. Drag-and-drop any `.json` workflow from this pack into ComfyUI (or load via API).\n"
-            "3. All 4 graphs use `VAEDecodeTiled` to prevent CUDA OOM on 4 GB / 6 GB GPUs (GTX 1050 Ti, RTX 3050, laptops).\n\n"
-            "## Included Workflows\n"
-            "- `jinxai_4gb_artistic_masterpiece.json` — 6-step Artistic Masterpiece (512x512)\n"
-            "- `jinxai_4gb_photorealistic_portrait.json` — 20-step DSLR Studio Portrait (512x768)\n"
-            "- `jinxai_gguf_lowvram_upscale_2x.json` — 2-Pass Micro-Detail 1024px Upscaler\n"
-            "- `jinxai_rf_batch_concept_sheet.json` — Commercial Agency Concept Sheet\n\n"
-            "## Commercial License\n"
-            "You may use generated outputs commercially. Redistribution of the raw workflow pack requires a JINXAI license.\n"
-            "Support & Live Cloud Studio: https://ai.dubwarz.live/\n"
+            "2. Drag-and-drop any `.json` workflow from this pack into ComfyUI.\n"
+            "3. All graphs are valid ComfyUI LiteGraph UI format (`nodes[]`, `links[]`, `VAEDecodeTiled`).\n"
         )
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.writestr("README_QUICKSTART.md", guide_md)
+            zf.writestr("JINXAI_ALL_IN_ONE_MASTER_WORKFLOW.json", json.dumps(build_all_in_one_master_workflow(), indent=2))
             for item in WORKFLOW_CATALOG:
-                zf.writestr(item["filename"], json.dumps(item["builder"](), indent=2))
+                ui_wf = api_graph_to_comfy_ui(item["builder"](), title=item["title"])
+                zf.writestr(item["filename"], json.dumps(ui_wf, indent=2))
         return buf.getvalue()
 
     def compute_unit_economics(self, pack_price: float = 15.0, monthly_sales: int = 25, service_jobs: int = 4) -> Dict:
