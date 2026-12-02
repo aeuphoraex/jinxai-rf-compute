@@ -3209,6 +3209,67 @@ def api_spark_ledger():
     })
 
 
+# =============================================================================
+# Expandable White-Label Digital Currency for ComfyUI (/api/wl-currency/*)
+# =============================================================================
+@app.route("/api/wl-currency/tenants", methods=["GET", "POST"])
+def api_wl_currency_tenants():
+    from jinxai_core.whitelabel_currency import whitelabel_currency
+    if request.method == "GET":
+        return jsonify({"ok": True, "tenants": whitelabel_currency.list_tenants()})
+    data = request.get_json(force=True, silent=True) or {}
+    brand = str(data.get("brand_name") or "").strip()
+    if not brand:
+        return jsonify({"ok": False, "error": "brand_name is required"}), 400
+    t = whitelabel_currency.create_tenant(
+        brand_name=brand,
+        currency_name=str(data.get("currency_name") or f"{brand} Credits"),
+        ticker=str(data.get("ticker") or "CRD"),
+        usd_per_credit=float(data.get("usd_per_credit", 0.02)),
+        creator_royalty_pct=float(data.get("creator_royalty_pct", 0.80)),
+        custom_pricing=data.get("pricing") if isinstance(data.get("pricing"), list) else None,
+    )
+    return jsonify({"ok": True, "tenant": t})
+
+
+@app.route("/api/wl-currency/topup", methods=["POST"])
+def api_wl_currency_topup():
+    from jinxai_core.whitelabel_currency import whitelabel_currency
+    data = request.get_json(force=True, silent=True) or {}
+    res = whitelabel_currency.mint_topup(
+        tenant_id=str(data.get("tenant_id") or "jinxai-spark"),
+        api_token=str(data.get("api_token") or ""),
+        credits=float(data.get("credits", 100.0)),
+        payment_evidence=str(data.get("payment_evidence") or ""),
+    )
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/wl-currency/execute", methods=["POST"])
+def api_wl_currency_execute():
+    from jinxai_core.whitelabel_currency import whitelabel_currency
+    data = request.get_json(force=True, silent=True) or {}
+    res = whitelabel_currency.execute_model_with_currency(
+        tenant_id=str(data.get("tenant_id") or "jinxai-spark"),
+        api_token=str(data.get("api_token") or ""),
+        sku=str(data.get("sku") or "jinxai-prompt-expand"),
+        prompt=str(data.get("prompt") or ""),
+        creator_wallet=str(data.get("creator_wallet") or ""),
+        local_llm_fn=_swarm_local_llm_adapter,
+        local_image_fn=_meshgrid_local_image_adapter,
+    )
+    return jsonify(res), (200 if res.get("ok") else 402)
+
+
+@app.route("/api/wl-currency/tenants/<tenant_id>/sdk", methods=["GET"])
+def api_wl_currency_sdk(tenant_id: str):
+    from jinxai_core.whitelabel_currency import whitelabel_currency
+    sdk = whitelabel_currency.generate_tenant_sdk(tenant_id)
+    if not sdk:
+        return jsonify({"ok": False, "error": "tenant not found"}), 404
+    return jsonify({"ok": True, **sdk})
+
+
 @app.route("/healthz", methods=["GET"])
 def api_healthz():
     return jsonify({

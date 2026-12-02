@@ -13,6 +13,7 @@ from .nodes import (
     JINXAI_OmniRF_PromptExpand,
     JINXAI_RFEntropySeed,
     JINXAI_SparkGate,
+    JINXAI_WhiteLabel_CurrencyExecute,
 )
 
 NODE_CLASS_MAPPINGS = {
@@ -20,6 +21,7 @@ NODE_CLASS_MAPPINGS = {
     "JINXAI_RFEntropySeed": JINXAI_RFEntropySeed,
     "JINXAI_OmniRF_PromptExpand": JINXAI_OmniRF_PromptExpand,
     "JINXAI_MeshGrid_Worker": JINXAI_MeshGrid_Worker,
+    "JINXAI_WhiteLabel_CurrencyExecute": JINXAI_WhiteLabel_CurrencyExecute,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -27,6 +29,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "JINXAI_RFEntropySeed": "📡 JINXAI RF0 Entropy Seed & CFG",
     "JINXAI_OmniRF_PromptExpand": "🧠 JINXAI OmniRF Prompt Expander (FP32 / MeshGrid)",
     "JINXAI_MeshGrid_Worker": "🌐 JINXAI MeshGrid Worker (Earn Spark)",
+    "JINXAI_WhiteLabel_CurrencyExecute": "🏦 JINXAI White-Label Currency (Real-Model Node)",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

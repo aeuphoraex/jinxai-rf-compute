@@ -180,3 +180,47 @@ class JINXAI_MeshGrid_Worker:
         )
         w = resp.get("worker") or {}
         return (json.dumps(w, indent=2), float(w.get("kudos", 0.0)))
+
+
+class JINXAI_WhiteLabel_CurrencyExecute:
+    """
+    Universal White-Label ComfyUI Currency Node:
+      - Plug in ANY white-label `tenant_id` (e.g., 'jinxai-spark' or your own custom studio currency)
+      - Executes REAL server-side JINXAI models (0.5B FP32 LLM, Prompt Expander, Art-v1)
+      - Debits buyer's prepaid credits, settles creator royalty + treasury profit, returns HMAC receipt
+    """
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "prompt": ("STRING", {"multiline": True, "default": "luminous emerald observatory"}),
+                "tenant_id": ("STRING", {"default": "jinxai-spark"}),
+                "sku": (["jinxai-omnirf-fp32", "jinxai-prompt-expand", "jinxai-art-v1-artistic", "jinxai-art-v1-photoreal", "custom-workflow-royalty"],),
+                "wallet_token": ("STRING", {"default": "wltok_demo_buyer_100"}),
+                "jinxai_url": ("STRING", {"default": "https://ai.dubwarz.live"}),
+            }
+        }
+
+    RETURN_TYPES = ("STRING", "STRING", "FLOAT")
+    RETURN_NAMES = ("model_output_text", "receipt_sig", "remaining_credits")
+    FUNCTION = "execute_whitelabel"
+    CATEGORY = "JINXAI RF-AI/White-Label Currency"
+
+    def execute_whitelabel(self, prompt, tenant_id, sku, wallet_token, jinxai_url):
+        base = jinxai_url.strip().rstrip("/")
+        resp = _http_json(
+            f"{base}/api/wl-currency/execute",
+            {
+                "tenant_id": tenant_id.strip(),
+                "api_token": wallet_token.strip(),
+                "sku": sku,
+                "prompt": prompt,
+            },
+            timeout=45.0,
+        )
+        if not resp.get("ok"):
+            raise RuntimeError(f"[White-Label Currency Blocked] {resp.get('error', 'Failed')}")
+        out = resp.get("output") or {}
+        txt = out.get("text") or out.get("positive_prompt") or out.get("workflow_prompt") or json.dumps(out)
+        return (str(txt), str(resp.get("receipt_sig", "")), float(resp.get("remaining_balance", 0.0)))
