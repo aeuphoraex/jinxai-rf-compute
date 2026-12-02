@@ -224,3 +224,82 @@ class JINXAI_WhiteLabel_CurrencyExecute:
         out = resp.get("output") or {}
         txt = out.get("text") or out.get("positive_prompt") or out.get("workflow_prompt") or json.dumps(out)
         return (str(txt), str(resp.get("receipt_sig", "")), float(resp.get("remaining_balance", 0.0)))
+
+
+class JINXAI_ZeroEndpoint_GGUF_Currency:
+    """
+    100% Offline, Zero-Endpoint GGUF-Powered White-Label Currency Node:
+      - ZERO HTTP servers, ZERO cloud endpoints, ZERO sockets
+      - Directly verifies the 24-byte GGUF v3 binary header & SHA-256 fingerprint on disk
+      - Redeems signed offline white-label vouchers into a tamper-evident hash-chained local SQLite ledger
+      - Meters credits, settles 80% creator royalty locally, and executes GGUF directly offline
+    """
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "prompt": ("STRING", {"multiline": True, "default": "luminous emerald glass observatory above mist"}),
+                "gguf_model_path": ("STRING", {"default": r"E:\PROJECTS\jinxai-rf-compute\jinxai_data\proprietary_models\JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf"}),
+                "style_mode": (["artistic", "photorealistic", "cinematic"],),
+                "brand_slug": ("STRING", {"default": "jinxai-spark"}),
+                "ticker": ("STRING", {"default": "SPK"}),
+                "payer_handle": ("STRING", {"default": "@offline_creator"}),
+                "creator_handle": ("STRING", {"default": "@jinxai_atelier"}),
+                "cost_credits": ("FLOAT", {"default": 2.0, "min": 0.0, "max": 500.0, "step": 0.5}),
+                "voucher_json": ("STRING", {"multiline": True, "default": ""}),
+            }
+        }
+
+    RETURN_TYPES = ("STRING", "STRING", "STRING", "FLOAT")
+    RETURN_NAMES = ("expanded_prompt", "gguf_fingerprint", "offline_tx_hash", "remaining_credits")
+    FUNCTION = "run_zero_endpoint"
+    CATEGORY = "JINXAI RF-AI/Zero-Endpoint GGUF"
+
+    def run_zero_endpoint(
+        self,
+        prompt,
+        gguf_model_path,
+        style_mode,
+        brand_slug,
+        ticker,
+        payer_handle,
+        creator_handle,
+        cost_credits,
+        voucher_json,
+    ):
+        from .zero_endpoint_gguf import (
+            OfflineGGUFCurrencyLedger,
+            inspect_gguf_v3,
+            mint_offline_voucher,
+            run_gguf_zero_endpoint,
+        )
+
+        # 1. Verify real local GGUF v3 binary directly from disk (0 network)
+        info = inspect_gguf_v3(gguf_model_path.strip())
+        if not info.get("ok"):
+            raise RuntimeError(f"[Zero-Endpoint GGUF Error] {info.get('error')}")
+
+        # 2. Local hash-chained SQLite ledger (0 endpoints)
+        ledger = OfflineGGUFCurrencyLedger(brand_slug=brand_slug.strip())
+        vtxt = (voucher_json or "").strip()
+        if vtxt:
+            v_obj = json.loads(vtxt)
+            r_res = ledger.redeem_voucher(v_obj)
+            if not r_res.get("ok"):
+                raise RuntimeError(f"[Zero-Endpoint Voucher Rejected] {r_res.get('error')}")
+
+        # 3. Meter & settle hash-chained transaction locally
+        tx = ledger.meter_gguf_execution(
+            payer_handle=payer_handle.strip(),
+            creator_handle=creator_handle.strip(),
+            ticker=ticker.strip().upper(),
+            gguf_info=info,
+            cost_credits=float(cost_credits),
+        )
+        if not tx.get("ok"):
+            raise RuntimeError(f"[Zero-Endpoint Balance Error] {tx.get('error')}")
+
+        # 4. Run GGUF directly offline (zero HTTP daemon)
+        expanded = run_gguf_zero_endpoint(gguf_model_path.strip(), prompt, style_mode=style_mode)
+        return (expanded, info["gguf_fingerprint"], tx["tx_hash"], float(tx["remaining_balance"]))

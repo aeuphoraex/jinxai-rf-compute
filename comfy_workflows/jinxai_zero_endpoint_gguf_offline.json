@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "name": "JINXAI Zero-Endpoint GGUF Offline White-Label Currency Workflow (0 HTTP Calls)",
+    "product": "JINXAI RF-AI COMPUTE SYSTEM v4.7.1",
+    "currency_mode": "100% Offline GGUF v3 Binary + Signed Voucher + Hash-Chained Local SQLite Ledger",
+    "target_vram_gb": 4
+  },
+  "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sd15-fp16-lcm_baked.safetensors"}},
+  "2": {"class_type": "JINXAI_ZeroEndpoint_GGUF_Currency", "inputs": {
+    "prompt": "emerald obsidian observatory above storm clouds, dramatic volumetric light",
+    "gguf_model_path": "E:\\PROJECTS\\jinxai-rf-compute\\jinxai_data\\proprietary_models\\JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf",
+    "style_mode": "artistic",
+    "brand_slug": "jinxai-spark",
+    "ticker": "SPK",
+    "payer_handle": "@offline_creator",
+    "creator_handle": "@jinxai_atelier",
+    "cost_credits": 2.0,
+    "voucher_json": ""
+  }},
+  "3": {"class_type": "CLIPTextEncode", "inputs": {"text": ["2", 0], "clip": ["1", 1]}},
+  "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "blurry, lowres, bad anatomy, deformed, watermark, text, jpeg artifacts, worst quality", "clip": ["1", 1]}},
+  "5": {"class_type": "EmptyLatentImage", "inputs": {"width": 512, "height": 512, "batch_size": 1}},
+  "6": {"class_type": "KSampler", "inputs": {"seed": 4201337, "steps": 6, "cfg": 2.0, "sampler_name": "lcm", "scheduler": "sgm_uniform", "denoise": 1.0, "model": ["1", 0], "positive": ["3", 0], "negative": ["4", 0], "latent_image": ["5", 0]}},
+  "7": {"class_type": "VAEDecodeTiled", "inputs": {"tile_size": 512, "samples": ["6", 0], "vae": ["1", 2]}},
+  "8": {"class_type": "SaveImage", "inputs": {"filename_prefix": "JINXAI_ZeroEndpoint_GGUF", "images": ["7", 0]}}
+}
