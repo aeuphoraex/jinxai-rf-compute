@@ -4050,6 +4050,8 @@ function switchPlatformTab(tab) {
   for (const k of ['hub','websim','games','perchance','community','meshgrid']) {
     const p = document.getElementById('phPane-' + k);
     if (p) p.style.display = (k === tab) ? 'block' : 'none';
+    const tb = document.getElementById('phTab-' + k);
+    if (tb) tb.classList.toggle('jx-tab-active', k === tab);
   }
   if (tab === 'hub') loadMlHubModels();
   if (tab === 'websim') loadWebSimArtifacts();
@@ -4300,51 +4302,147 @@ async function publishCurrentToCommunity() {
 </script>
 
 <!-- =========================================================================
-     JINXAI UNIFIED TOP NAVIGATION BAR & BOTTOM TOOL DOCK (Zero Center Clutter!)
+     JINXAI UNIFIED OBSIDIAN SLATE & COBALT THEME + TOP/BOTTOM BARS
      ========================================================================= -->
 <style>
+  :root {
+    --jx-bg: #090b10;
+    --jx-surface: #0f131c;
+    --jx-control: #151b28;
+    --jx-hover: #1d2638;
+    --jx-border: rgba(148, 163, 184, 0.18);
+    --jx-border-strong: rgba(148, 163, 184, 0.34);
+    --jx-text: #f1f5f9;
+    --jx-muted: #94a3b8;
+    --jx-accent: #3b82f6;
+    --jx-accent-hover: #2563eb;
+    --jx-accent-soft: rgba(59, 130, 246, 0.16);
+    --jx-accent-border: rgba(59, 130, 246, 0.52);
+    --jx-ok: #10b981;
+    --jx-warn: #f59e0b;
+    --jx-danger: #ef4444;
+  }
+
   /* Keep center workspace clean: hide vertical/center button stacks */
   #basicIntentBar, .hyper-grid { display: none !important; }
-  html, body { padding: 0 !important; margin: 0 !important; height: 100vh !important; overflow: hidden !important; }
+  html, body {
+    padding: 0 !important; margin: 0 !important; height: 100vh !important; overflow: hidden !important;
+    background: var(--jx-bg) !important; color: var(--jx-text) !important;
+  }
   .app-frame {
     height: calc(100vh - 96px) !important;
     max-height: calc(100vh - 96px) !important;
     margin-top: 46px !important;
     margin-bottom: 50px !important;
+    background: var(--jx-bg) !important;
+  }
+  header.xeno-header {
+    background: var(--jx-surface) !important;
+    border-bottom: 1px solid var(--jx-border) !important;
+    box-shadow: none !important;
   }
   .command-input-row, .command-lens, #userInput, #sendBtn {
     visibility: visible !important;
     opacity: 1 !important;
   }
   .command-input-row { display: flex !important; position: relative !important; z-index: 30 !important; }
+  .command-lens {
+    background: var(--jx-control) !important;
+    border: 1px solid var(--jx-border-strong) !important;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35) !important;
+  }
+  .command-lens:focus-within {
+    border-color: var(--jx-accent) !important;
+    box-shadow: 0 0 0 2px var(--jx-accent-soft) !important;
+  }
+  .transmit-btn, #sendBtn {
+    background: var(--jx-accent) !important;
+    color: #ffffff !important;
+    border: 1px solid var(--jx-accent) !important;
+    box-shadow: none !important;
+  }
+  .transmit-btn:hover, #sendBtn:hover { background: var(--jx-accent-hover) !important; }
+  .lens-btn, .lens-btn.pink, .jx-pro-btn, .macro-chip, .mini-btn {
+    background: var(--jx-control) !important;
+    color: var(--jx-text) !important;
+    border: 1px solid var(--jx-border) !important;
+    box-shadow: none !important;
+  }
+  .lens-btn:hover, .jx-pro-btn:hover, .macro-chip:hover, .mini-btn:hover {
+    background: var(--jx-hover) !important;
+    border-color: var(--jx-border-strong) !important;
+    color: #ffffff !important;
+  }
+  .log-packet {
+    background: var(--jx-surface) !important;
+    border: 1px solid var(--jx-border) !important;
+    box-shadow: none !important;
+  }
+  .log-packet.user-origin {
+    background: rgba(59, 130, 246, 0.10) !important;
+    border-color: rgba(59, 130, 246, 0.30) !important;
+  }
+
+  /* Unified Obsidian Slate Top Bar & Bottom Dock */
   #jxTopNavBar, #jxBottomDockBar {
     position: fixed; left: 0; right: 0; z-index: 9500;
     display: flex; align-items: center; justify-content: center; gap: 6px;
     padding: 0 14px; overflow-x: auto; white-space: nowrap;
-    background: rgba(5, 9, 20, 0.96); backdrop-filter: blur(14px);
+    background: rgba(15, 19, 28, 0.96); backdrop-filter: blur(14px);
     font-family: system-ui, -apple-system, sans-serif;
   }
-  #jxTopNavBar { top: 0; height: 46px; border-bottom: 1px solid rgba(56,189,248,.28); box-shadow: 0 6px 24px rgba(0,0,0,.45); }
-  #jxBottomDockBar { bottom: 0; height: 50px; border-top: 1px solid rgba(245,158,11,.28); box-shadow: 0 -6px 24px rgba(0,0,0,.45); }
-  .jx-bar-sep { width: 1px; height: 20px; background: rgba(148,163,184,.25); margin: 0 4px; flex-shrink: 0; }
-  .jx-bar-tag { font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #64748b; margin-right: 2px; flex-shrink: 0; }
-  .jx-nav-btn {
-    background: rgba(15, 23, 42, 0.92); color: #e2e8f0; border: 1px solid rgba(148,163,184,.28);
-    border-radius: 999px; padding: 5px 11px; font-size: 11.5px; font-weight: 700; cursor: pointer;
-    transition: all .15s ease; flex-shrink: 0; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
+  #jxTopNavBar { top: 0; height: 46px; border-bottom: 1px solid var(--jx-border); box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+  #jxBottomDockBar { bottom: 0; height: 50px; border-top: 1px solid var(--jx-border); box-shadow: 0 -4px 18px rgba(0,0,0,.35); }
+  .jx-bar-sep { width: 1px; height: 18px; background: var(--jx-border); margin: 0 5px; flex-shrink: 0; }
+  .jx-bar-tag { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--jx-muted); margin-right: 3px; flex-shrink: 0; }
+
+  /* Disciplined neutral buttons — zero rainbow borders; single Cobalt accent on active/primary */
+  .jx-nav-btn, .jx-nav-btn.amber, .jx-nav-btn.cyan, .jx-nav-btn.green, .jx-nav-btn.pink, .jx-nav-btn.purple {
+    background: var(--jx-control); color: #e2e8f0; border: 1px solid var(--jx-border);
+    border-radius: 8px; padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+    flex-shrink: 0; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
   }
-  .jx-nav-btn:hover { transform: translateY(-1px); border-color: #38bdf8; color: #fff; background: #1e293b; }
-  .jx-nav-btn.amber { border-color: rgba(245,158,11,.55); color: #fbbf24; }
-  .jx-nav-btn.cyan { border-color: rgba(34,211,238,.55); color: #22d3ee; }
-  .jx-nav-btn.green { border-color: rgba(52,211,153,.55); color: #34d399; }
-  .jx-nav-btn.pink { border-color: rgba(244,114,182,.55); color: #f472b6; }
-  .jx-nav-btn.purple { border-color: rgba(192,132,252,.55); color: #c084fc; }
+  .jx-nav-btn:hover { background: var(--jx-hover); border-color: var(--jx-border-strong); color: #ffffff; }
+  .jx-nav-btn.jx-primary, .jx-nav-btn.active {
+    background: var(--jx-accent-soft); border-color: var(--jx-accent-border); color: #93c5fd;
+  }
+  .jx-nav-btn.jx-primary:hover { background: rgba(59, 130, 246, 0.24); color: #ffffff; }
+
+  /* Harmonize Service & Agentic Modal Surfaces + Buttons */
+  #agenticSwarmModal > div, #platformHubModal > div {
+    background: var(--jx-surface) !important;
+    border: 1px solid var(--jx-border-strong) !important;
+    box-shadow: 0 24px 64px rgba(0,0,0,.65) !important;
+  }
+  #platformHubModal [id^="phTab-"] {
+    background: var(--jx-control) !important;
+    color: #cbd5e1 !important;
+    border: 1px solid var(--jx-border) !important;
+    border-radius: 8px !important;
+  }
+  #platformHubModal [id^="phTab-"]:hover {
+    background: var(--jx-hover) !important;
+    color: #ffffff !important;
+    border-color: var(--jx-border-strong) !important;
+  }
+  #platformHubModal [id^="phTab-"].jx-tab-active {
+    background: var(--jx-accent-soft) !important;
+    color: #93c5fd !important;
+    border-color: var(--jx-accent-border) !important;
+  }
+  #dockImgStyleMode {
+    background: var(--jx-control) !important;
+    color: var(--jx-text) !important;
+    border: 1px solid var(--jx-border) !important;
+    border-radius: 8px !important;
+  }
 </style>
 
 <nav id="jxTopNavBar" aria-label="JINXAI Top Navigation">
   <span class="jx-bar-tag">AI &amp; Swarm</span>
   <button class="jx-nav-btn cyan" onclick="setBasicIntent('chat', true)" title="JINXAI Chat + Auto-Web + Local FP32/RF0">&#128172; Chat</button>
-  <button class="jx-nav-btn amber" onclick="openAgenticSwarmModal()" title="EXTREME-HARNESS AGENTIC MODE: Autonomous Auto-Progress Swarm">&#129302; Agentic Mode</button>
+  <button class="jx-nav-btn jx-primary" onclick="openAgenticSwarmModal()" title="EXTREME-HARNESS AGENTIC MODE: Autonomous Auto-Progress Swarm">&#129302; Agentic Mode</button>
   <button class="jx-nav-btn green" onclick="setBasicIntent('code', true)" title="Code Generation, Sandbox Execution &amp; Self-Programming">&#128187; Code</button>
   <button class="jx-nav-btn purple" onclick="setBasicIntent('superagent', true)" title="SuperAgent Verified-Answer &amp; G3 Code Ladder">&#9889; SuperAgents</button>
   <button class="jx-nav-btn amber" onclick="setBasicIntent('engineer', true)" title="Predictive Autonomous Software Engineer">&#129504; Engineer</button>
