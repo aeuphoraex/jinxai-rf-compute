@@ -4323,8 +4323,8 @@ async function publishCurrentToCommunity() {
     --jx-danger: #ef4444;
   }
 
-  /* Keep center workspace clean: hide vertical/center button stacks */
-  #basicIntentBar, .hyper-grid { display: none !important; }
+  /* Keep center workspace clean: hide vertical/center button stacks & moved install promo */
+  #basicIntentBar, .hyper-grid, .basic-hyper-grid, #jxInstallPromo { display: none !important; }
   html, body {
     padding: 0 !important; margin: 0 !important; height: 100vh !important; overflow: hidden !important;
     background: var(--jx-bg) !important; color: var(--jx-text) !important;
@@ -4549,9 +4549,35 @@ async function publishCurrentToCommunity() {
   .jx-grp-box.is-open .jx-grp-caret { transform: rotate(90deg); }
   .jx-grp-items { display: none; align-items: center; gap: 5px; }
   .jx-grp-box.is-open .jx-grp-items { display: inline-flex; }
+  /* Left-anchored 1-liner CLI + MCP + Agent Skills pill in Top Bar */
+  #jxTopNavBar { justify-content: space-between !important; }
+  .jx-top-install-1line {
+    display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0;
+    background: var(--jx-control); border: 1px solid var(--jx-border);
+    border-radius: 8px; padding: 3px 8px; font-size: 11px; color: var(--jx-text);
+  }
+  .jx-top-install-1line .jx-ti-lbl { font-weight: 700; color: #6ee7b7; letter-spacing: .03em; }
+  .jx-top-install-1line code {
+    font-family: "Cascadia Code", "Consolas", monospace; font-size: 11px;
+    color: #d1fae5; background: var(--jx-bg); padding: 2px 7px; border-radius: 5px;
+    border: 1px solid var(--jx-border); user-select: all;
+  }
+  .jx-top-install-1line button {
+    background: var(--jx-accent); color: #fff; border: none; border-radius: 5px;
+    padding: 3px 8px; font-size: 10.5px; font-weight: 700; cursor: pointer;
+  }
+  .jx-top-install-1line button:hover { background: var(--jx-accent-hover); }
+  .jx-top-nav-right { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 </style>
 
 <nav id="jxTopNavBar" aria-label="JINXAI Top Navigation">
+  <div class="jx-top-install-1line" title="Click Copy to install JINXAI CLI, TUI, MCP Server &amp; Agent Skills">
+    <span class="jx-ti-lbl">&#9889; CLI + MCP + AGENT SKILLS</span>
+    <code>irm https://ai.dubwarz.live/install.ps1 | iex</code>
+    <button type="button" onclick="(function(b){navigator.clipboard.writeText('irm https://ai.dubwarz.live/install.ps1 | iex');b.textContent='\u2713';setTimeout(function(){b.textContent='Copy';},1600);})(this)">Copy</button>
+  </div>
+
+  <div class="jx-top-nav-right">
   <button class="jx-nav-btn jx-primary" onclick="setBasicIntent('chat', true)" title="JINXAI Chat + Auto-Web + Local FP32/RF0">&#128172; Chat</button>
 
   <div class="jx-grp-box" id="jxGrp-ai">
@@ -4578,6 +4604,7 @@ async function publishCurrentToCommunity() {
       <button class="jx-nav-btn" onclick="openPlatformModal('community')" title="JINXAI Atelier Guild: Exclusive Creator Community &amp; 1-Click Remix">&#127912; Atelier</button>
       <button class="jx-nav-btn" onclick="openPlatformModal('meshgrid')" title="JINXAI MeshGrid: Distributed Image Gen &amp; Distributed LLM Swarm">&#9889; MeshGrid</button>
     </div>
+  </div>
   </div>
 </nav>
 
