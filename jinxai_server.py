@@ -2408,19 +2408,23 @@ def api_workspace_ask_ai(ws_id: str):
     w = ws["workspace"]
     recent = "\n".join(f"{m['author']}: {m['content']}" for m in w["messages"][-6:])
     sys_p = f"You are JINXAI RF-AI COMPUTE SYSTEM collaborating in workspace '{w['name']}'. Goal: {w['shared_goal']}. Pinned files: {w['pinned_files']}. Be concise and actionable."
-    daemon.ensure_started()
-    toks = []
-    for ev in daemon.stream_chat(
-        [{"role": "system", "content": sys_p}, {"role": "user", "content": f"Recent room context:\n{recent}\n\nRequest from {author}: {prompt}"}],
-        n_predict=180,
-        temp=0.4,
-        rf_alpha=0.01,
-    ):
-        if ev.get("type") == "token":
-            toks.append(ev.get("text", ""))
-    reply = "".join(toks).strip() or "(no reply)"
-    posted = collab_workspaces.post_message(ws_id, "JINXAI-OmniRF", reply, kind="ai_reply")
-    return jsonify({"ok": True, "reply": reply, "message": posted.get("message")})
+    try:
+        daemon.ensure_started()
+        toks = []
+        for ev in daemon.stream_chat(
+            [{"role": "user", "content": f"Recent room context:\n{recent}\n\nRequest from {author}: {prompt}"}],
+            n_predict=180,
+            temp=0.4,
+            rf_alpha=0.01,
+            system_prompt=sys_p,
+        ):
+            if ev.get("type") == "token":
+                toks.append(ev.get("text", ""))
+        reply = "".join(toks).strip() or "(no reply)"
+        posted = collab_workspaces.post_message(ws_id, "JINXAI-OmniRF", reply, kind="ai_reply")
+        return jsonify({"ok": True, "reply": reply, "message": posted.get("message")})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
 
 
 @app.route("/api/workspaces/<ws_id>/stream", methods=["GET"])
