@@ -353,6 +353,7 @@
       wb.onclick = function () { openCollabModal(); };
       host.appendChild(wb);
     }
+    window.openCollabModal = openCollabModal;
     if (PAGE === 'webui' && !byId('jxSwapBtn') && host) {
       var sb = document.createElement('button');
       sb.id = 'jxSwapBtn'; sb.type = 'button'; sb.className = 'jx-pro-btn';

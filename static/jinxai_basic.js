@@ -207,6 +207,15 @@
   }
 
   window.setBasicIntent = function (name, focus) {
+    // Always close overlay modals so the main composer & #userInput are immediately visible
+    ['agenticSwarmModal', 'platformHubModal'].forEach(function (mid) {
+      var m = el(mid);
+      if (m) m.style.display = 'none';
+    });
+    ['jxWsModal', 'jxProModal'].forEach(function (mid) {
+      var m = el(mid);
+      if (m) m.remove();
+    });
     if (!PLACEHOLDERS[name]) name = 'chat';
     intent = name;
     ['chat', 'agentic', 'code', 'superagent', 'engineer', 'image', 'video', 'audio', 'biobrain'].forEach(function (k) {
@@ -216,7 +225,10 @@
     var inp = el('userInput');
     if (inp) {
       inp.placeholder = PLACEHOLDERS[name];
-      if (focus) inp.focus();
+      if (focus) {
+        try { inp.scrollIntoView({ block: 'nearest' }); } catch (_) {}
+        inp.focus();
+      }
     }
     renderSubBar();
     if (typeof window.toggleBasicDeepSolve === 'function') {

@@ -3813,23 +3813,36 @@ setInterval(pollVaultAutoInit, 4500);
       <button onclick="closePlatformModal()" style="background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:6px 12px;cursor:pointer">&times; Close</button>
     </div>
 
-    <!-- TAB 1: HuggingFace-class ML Ops Hub -->
+    <!-- TAB 1: JINXAI Vault Ops (Exclusive Model Registry + Search + Quick Test Input) -->
     <div id="phPane-hub" style="display:none">
-      <div style="font-size:13px;color:#94a3b8;margin-bottom:10px">All proprietary JINXAI GGUF &amp; SafeTensors models hosted locally — pure FP32, quantized LLMs, Diffusion, and RF neural specialists.</div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+        <input id="hubSearchInput" type="text" oninput="filterMlHubModels()" placeholder="Filter models by name, FP32, Q4_K_M, SafeTensors, Art..." style="flex:1;min-width:200px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:8px 12px;font-size:12px"/>
+        <input id="hubQuickPrompt" type="text" placeholder="Quick-test active model right here..." style="flex:1.2;min-width:220px;background:#020617;color:#f8fafc;border:1px solid #0284c7;border-radius:8px;padding:8px 12px;font-size:12px"/>
+        <button onclick="runVaultQuickTest()" style="background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;font-weight:700;border:none;border-radius:8px;padding:8px 14px;font-size:12px;cursor:pointer">&#9889; Test Model</button>
+      </div>
+      <div id="hubQuickOut" style="display:none;margin-bottom:10px;padding:10px;background:#020617;border:1px solid #0284c7;border-radius:8px;font-size:12px;white-space:pre-wrap;color:#e0f2fe"></div>
       <div id="phHubGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px"></div>
     </div>
 
-    <!-- TAB 2: WebSim-class Artifact Dev & Live Hosting -->
+    <!-- TAB 2: JINXAI LiveForge (AI Generator + Direct HTML/JS Code Editor + Live Hosted Preview) -->
     <div id="phPane-websim" style="display:none">
-      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-        <input id="wsPromptInput" type="text" placeholder="Describe an interactive web app, game, shader, or tool to generate &amp; host live..." style="flex:1;min-width:260px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:9px 12px;font-size:13px"/>
-        <button onclick="generateWebSimArtifact()" style="background:linear-gradient(135deg,#10b981,#059669);color:#020617;font-weight:800;border:none;border-radius:8px;padding:9px 16px;cursor:pointer">&#9889; Generate &amp; Host Live</button>
+      <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+        <input id="wsPromptInput" type="text" placeholder="Describe an interactive web app, shader, or tool to AI-generate &amp; host live..." style="flex:1;min-width:260px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:9px 12px;font-size:13px"/>
+        <button onclick="generateWebSimArtifact()" style="background:linear-gradient(135deg,#10b981,#059669);color:#020617;font-weight:800;border:none;border-radius:8px;padding:9px 16px;cursor:pointer">&#9889; AI Generate &amp; Host</button>
+        <button onclick="toggleLiveForgeCodeEditor()" style="background:#1e293b;color:#34d399;border:1px solid #059669;border-radius:8px;padding:9px 12px;font-size:12px;cursor:pointer">&lt;/&gt; Direct Code Editor</button>
+      </div>
+      <div id="wsCodeEditorBox" style="display:none;background:#0f172a;border:1px solid #059669;border-radius:10px;padding:10px;margin-bottom:10px">
+        <div style="display:flex;gap:8px;margin-bottom:6px">
+          <input id="wsDirectTitle" type="text" placeholder="App Title (e.g., My Live RF Visualizer)" style="flex:1;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:6px 10px;font-size:12px"/>
+          <button onclick="saveDirectWebSimCode()" style="background:#059669;color:#fff;font-weight:700;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer">Save &amp; Host Live</button>
+        </div>
+        <textarea id="wsDirectHtml" rows="5" placeholder="<!doctype html><html><body><h1>Hello JINXAI LiveForge!</h1></body></html>" style="width:100%;background:#020617;color:#a7f3d0;border:1px solid #334155;border-radius:6px;padding:8px;font-family:monospace;font-size:12px"></textarea>
       </div>
       <div style="display:grid;grid-template-columns:280px 1fr;gap:12px">
         <div id="wsList" style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px;max-height:460px;overflow:auto"></div>
         <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
-            <span id="wsActiveTitle" style="font-weight:700;color:#34d399">Live Artifact Preview</span>
+            <span id="wsActiveTitle" style="font-weight:700;color:#34d399">LiveForge App Preview</span>
             <a id="wsOpenLink" href="/artifacts/jinxai-resonance-orb" target="_blank" style="color:#38bdf8;text-decoration:none;font-weight:700">Open Live URL &#8599;</a>
           </div>
           <iframe id="wsPreviewFrame" src="/artifacts/jinxai-resonance-orb" style="width:100%;height:410px;border:1px solid #334155;border-radius:8px;background:#020617"></iframe>
@@ -3870,16 +3883,24 @@ setInterval(pollVaultAutoInit, 4500);
       <div id="pcResults" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"></div>
     </div>
 
-    <!-- TAB 4: SeaArt Pro-class Exclusive Creator Community -->
+    <!-- TAB 4: JINXAI Atelier Guild (Inline Publish Form + Exclusive Showcase) -->
     <div id="phPane-community" style="display:none">
-      <div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:12px;align-items:center">
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button onclick="loadCommunityPosts('')" style="background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:999px;padding:5px 12px;font-size:11px;cursor:pointer">All Exclusive</button>
-          <button onclick="loadCommunityPosts('Artistic')" style="background:#1e293b;color:#f472b6;border:1px solid #db2777;border-radius:999px;padding:5px 12px;font-size:11px;cursor:pointer">Artistic</button>
-          <button onclick="loadCommunityPosts('Photorealistic')" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;border-radius:999px;padding:5px 12px;font-size:11px;cursor:pointer">Photorealistic</button>
-          <button onclick="loadCommunityPosts('Artifact App')" style="background:#1e293b;color:#34d399;border:1px solid #059669;border-radius:999px;padding:5px 12px;font-size:11px;cursor:pointer">Artifact Apps</button>
-        </div>
-        <button onclick="publishCurrentToCommunity()" style="background:linear-gradient(135deg,#ec4899,#db2777);color:#fff;font-weight:700;border:none;border-radius:8px;padding:7px 14px;font-size:12px;cursor:pointer">+ Publish Recipe to Community</button>
+      <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px;margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input id="ccPubHandle" type="text" value="@jinxai_creator" placeholder="@handle" style="width:130px;background:#020617;color:#f472b6;border:1px solid #334155;border-radius:6px;padding:7px 9px;font-size:12px"/>
+        <input id="ccPubTitle" type="text" placeholder="Creation Title..." style="width:180px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:7px 9px;font-size:12px"/>
+        <select id="ccPubStyle" style="background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:7px 9px;font-size:12px">
+          <option value="Artistic">Artistic</option>
+          <option value="Photorealistic">Photorealistic</option>
+          <option value="Artifact App">Artifact App</option>
+        </select>
+        <input id="ccPubPrompt" type="text" placeholder="Enter your JINXAI Exclusive prompt or recipe to publish..." style="flex:1;min-width:220px;background:#020617;color:#f8fafc;border:1px solid #db2777;border-radius:6px;padding:7px 10px;font-size:12px"/>
+        <button onclick="publishCurrentToCommunity()" style="background:linear-gradient(135deg,#ec4899,#db2777);color:#fff;font-weight:700;border:none;border-radius:6px;padding:7px 14px;font-size:12px;cursor:pointer">+ Publish</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+        <button onclick="loadCommunityPosts('')" style="background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:999px;padding:5px 12px;font-size:11px;cursor:pointer">All Exclusive</button>
+        <button onclick="loadCommunityPosts('Artistic')" style="background:#1e293b;color:#f472b6;border:1px solid #db2777;border-radius:999px;padding:5px 12px;font-size:11px;cursor:pointer">Artistic</button>
+        <button onclick="loadCommunityPosts('Photorealistic')" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;border-radius:999px;padding:5px 12px;font-size:11px;cursor:pointer">Photorealistic</button>
+        <button onclick="loadCommunityPosts('Artifact App')" style="background:#1e293b;color:#34d399;border:1px solid #059669;border-radius:999px;padding:5px 12px;font-size:11px;cursor:pointer">Artifact Apps</button>
       </div>
       <div id="ccGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px"></div>
     </div>
@@ -3890,14 +3911,18 @@ setInterval(pollVaultAutoInit, 4500);
         <div style="font-size:13px;color:#67e8f9;font-weight:700">&#9889; JINXAI MeshGrid — Distributed Image Gen &amp; Distributed LLM Compute Swarm (RF-Verified Reciprocity)</div>
         <div id="mgStatsBadges" style="display:flex;gap:6px;font-size:11px;flex-wrap:wrap"></div>
       </div>
-      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+      <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">
         <select id="mgJobKind" style="background:#020617;color:#22d3ee;border:1px solid #06b6d4;border-radius:8px;padding:8px 10px;font-size:12px;font-weight:700">
           <option value="llm">Distributed LLM Inference</option>
           <option value="image">Distributed Image Gen (Artistic/Realistic)</option>
         </select>
         <input id="mgPromptInput" type="text" placeholder="Enter prompt to dispatch across the JINXAI MeshGrid distributed worker swarm..." style="flex:1;min-width:240px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:8px 12px;font-size:13px"/>
         <button onclick="submitMeshGridJob()" style="background:linear-gradient(135deg,#06b6d4,#0284c7);color:#020617;font-weight:800;border:none;border-radius:8px;padding:8px 16px;cursor:pointer">&#9889; Dispatch to MeshGrid</button>
-        <button onclick="registerDemoPeerWorker()" style="background:#1e293b;color:#34d399;border:1px solid #059669;border-radius:8px;padding:8px 12px;font-size:12px;cursor:pointer">+ Join as Worker</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:8px">
+        <input id="mgWorkerName" type="text" placeholder="Peer Worker Name (e.g., RTX4090-Node-01)" style="flex:1;min-width:180px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:6px 9px;font-size:12px"/>
+        <input id="mgWorkerVram" type="number" min="2" max="192" value="8" style="width:90px;background:#020617;color:#34d399;border:1px solid #334155;border-radius:6px;padding:6px 9px;font-size:12px" title="VRAM (GB)"/>
+        <button onclick="registerDemoPeerWorker()" style="background:#1e293b;color:#34d399;border:1px solid #059669;border-radius:6px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer">+ Join MeshGrid as Worker</button>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
         <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px">
@@ -4076,14 +4101,67 @@ async function submitMeshGridJob() {
 }
 
 async function registerDemoPeerWorker() {
-  const name = window.prompt('Worker Node Name:', 'JINXAI-Peer-GPU-' + Math.floor(Math.random()*900+100));
-  if (!name) return;
-  const vram = parseFloat(window.prompt('VRAM (GB):', '8') || '8');
+  const name = (document.getElementById('mgWorkerName')?.value || '').trim() || ('JINXAI-Peer-GPU-' + Math.floor(Math.random()*900+100));
+  const vram = parseFloat(document.getElementById('mgWorkerVram')?.value || '8') || 8;
   await fetch('/api/meshgrid/workers/register', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ name, owner:'@community_node', capabilities:['llm','image'], vram_gb: vram })
   });
+  if (document.getElementById('mgWorkerName')) document.getElementById('mgWorkerName').value = '';
   loadMeshGrid();
+}
+
+let _cachedHubModels = [];
+function renderHubCards(list) {
+  const grid = document.getElementById('phHubGrid');
+  grid.innerHTML = (list || []).map(m => `
+    <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+        <span style="font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,.16);color:#38bdf8">${m.exclusivity}</span>
+        <span style="font-size:11px;color:#94a3b8">${m.size_mb} MB · ${m.format}</span>
+      </div>
+      <div style="font-weight:700;font-size:13px;margin:6px 0;word-break:break-word">${m.name}</div>
+      <div style="font-size:11px;color:#cbd5e1">${m.task} · <span style="color:#fbbf24">${m.precision}</span></div>
+      ${m.profile_id ? `<button onclick="activateHubModel('${m.profile_id}')" style="margin-top:8px;background:#0284c7;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer">Activate in Studio</button>` : ''}
+    </div>`).join('');
+}
+function filterMlHubModels() {
+  const q = (document.getElementById('hubSearchInput')?.value || '').trim().toLowerCase();
+  renderHubCards(q ? _cachedHubModels.filter(m => (m.name + ' ' + m.precision + ' ' + m.task + ' ' + m.format).toLowerCase().includes(q)) : _cachedHubModels);
+}
+async function runVaultQuickTest() {
+  const prompt = (document.getElementById('hubQuickPrompt')?.value || '').trim();
+  if (!prompt) return;
+  const out = document.getElementById('hubQuickOut');
+  out.style.display = 'block';
+  out.textContent = 'Running quick inference on active JINXAI model...';
+  try {
+    const r = await fetch('/api/meshgrid/jobs/submit', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({kind:'llm', prompt}) });
+    const d = await r.json();
+    const jid = d.job && d.job.id;
+    for (let i = 0; i < 20 && jid; i++) {
+      await new Promise(res => setTimeout(res, 600));
+      const jr = await (await fetch('/api/meshgrid/jobs/' + jid)).json();
+      if (jr.job && jr.job.status === 'done') { out.textContent = (jr.job.result && jr.job.result.text) || 'Done.'; return; }
+      if (jr.job && jr.job.status === 'failed') { out.textContent = 'Error: ' + ((jr.job.result && jr.job.result.error) || 'failed'); return; }
+    }
+    out.textContent = 'Queued in background — check MeshGrid tab for result.';
+  } catch (e) { out.textContent = 'Error: ' + e.message; }
+}
+function toggleLiveForgeCodeEditor() {
+  const b = document.getElementById('wsCodeEditorBox');
+  if (b) b.style.display = (b.style.display === 'none' ? 'block' : 'none');
+}
+async function saveDirectWebSimCode() {
+  const title = (document.getElementById('wsDirectTitle')?.value || '').trim() || 'Custom LiveForge App';
+  const html_code = (document.getElementById('wsDirectHtml')?.value || '').trim();
+  if (!html_code) return alert('Paste or write HTML/JS code first.');
+  const r = await fetch('/api/artifacts', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title, html_code}) });
+  const d = await r.json();
+  if (d.ok && d.artifact) {
+    await loadWebSimArtifacts();
+    previewWebSim(d.artifact.slug, d.artifact.title);
+  }
 }
 
 async function buildPlayableGame() {
@@ -4107,17 +4185,8 @@ async function buildPlayableGame() {
 async function loadMlHubModels() {
   const r = await fetch('/api/hub/models');
   const d = await r.json();
-  const grid = document.getElementById('phHubGrid');
-  grid.innerHTML = (d.models || []).map(m => `
-    <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:12px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-        <span style="font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,.16);color:#38bdf8">${m.exclusivity}</span>
-        <span style="font-size:11px;color:#94a3b8">${m.size_mb} MB · ${m.format}</span>
-      </div>
-      <div style="font-weight:700;font-size:13px;margin:6px 0;word-break:break-word">${m.name}</div>
-      <div style="font-size:11px;color:#cbd5e1">${m.task} · <span style="color:#fbbf24">${m.precision}</span></div>
-      ${m.profile_id ? `<button onclick="activateHubModel('${m.profile_id}')" style="margin-top:8px;background:#0284c7;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer">Activate in Studio</button>` : ''}
-    </div>`).join('');
+  _cachedHubModels = d.models || [];
+  filterMlHubModels();
 }
 
 async function activateHubModel(profileId) {
@@ -4215,15 +4284,17 @@ async function remixCommunityPost(id, prompt, styleTag) {
   sendTextToStudio(prompt, true);
 }
 async function publishCurrentToCommunity() {
-  const prompt = (document.getElementById('userInput')?.value || '').trim() || window.prompt('Enter your exclusive JINXAI prompt or recipe to publish:');
-  if (!prompt) return;
-  const title = window.prompt('Title for your Creator Community post:', prompt.slice(0, 48)) || prompt.slice(0, 48);
-  const creator = window.prompt('Your Creator Handle:', '@jinxai_creator') || '@jinxai_creator';
-  const style = (document.getElementById('selImgStyleMode')?.value || 'artistic') === 'photorealistic' ? 'Photorealistic' : 'Artistic';
+  const prompt = (document.getElementById('ccPubPrompt')?.value || '').trim() || (document.getElementById('userInput')?.value || '').trim();
+  if (!prompt) return alert('Type a prompt or recipe in the Publish input bar first.');
+  const title = (document.getElementById('ccPubTitle')?.value || '').trim() || prompt.slice(0, 48);
+  const creator = (document.getElementById('ccPubHandle')?.value || '').trim() || '@jinxai_creator';
+  const style = document.getElementById('ccPubStyle')?.value || 'Artistic';
   await fetch('/api/community/publish', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ creator, title, prompt, style_tag: style, exclusive_model: 'JINXAI-RF-AI-Compute-System-Art-v1-Q8_0.gguf' })
   });
+  if (document.getElementById('ccPubPrompt')) document.getElementById('ccPubPrompt').value = '';
+  if (document.getElementById('ccPubTitle')) document.getElementById('ccPubTitle').value = '';
   loadCommunityPosts('');
 }
 </script>
@@ -4303,7 +4374,7 @@ async function publishCurrentToCommunity() {
   <span class="jx-bar-sep"></span>
   <span class="jx-bar-tag">Brain &amp; Web Tools</span>
   <button class="jx-nav-btn amber" onclick="setBasicIntent('biobrain', true)" title="Biologically-Wired GGUF v3 Q4_0 Brain &amp; Bitwise Megakernel">&#129516; Bio-Brain</button>
-  <button class="jx-nav-btn cyan" onclick="if(typeof openWorkspacesModal==='function')openWorkspacesModal()" title="Real-Time Collaborative Workspaces">&#128101; Workspaces</button>
+  <button class="jx-nav-btn cyan" onclick="if(typeof openCollabModal==='function')openCollabModal()" title="Real-Time Collaborative Workspaces">&#128101; Workspaces</button>
   <a class="jx-nav-btn green" href="/webos" target="_blank" title="Launch JINXAI WebOS Desktop">&#128421; WebOS</a>
   <a class="jx-nav-btn" href="/install.ps1" target="_blank" title="Download Remote CLI + TUI + MCP + Skills Installer">&#9889; CLI Installer</a>
 </nav>
