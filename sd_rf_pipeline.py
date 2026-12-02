@@ -83,31 +83,16 @@ _PROPRIETARY_ART_GGUF = resolve_model_path(
 SD_PROFILES = [
     {
         "id": "jinxai-art-v1",
-        "name": "JINXAI RF-AI Compute System · Art v1 [Proprietary GGUF · 1-Step Turbo · Vulkan]",
+        "name": "JINXAI RF-AI Compute System · Art v1 [Proprietary GGUF · Artistic/Realistic · Vulkan]",
         "model": _PROPRIETARY_ART_GGUF,
-        "default_steps": 1,
-        "default_cfg": 1.0,
+        "default_steps": 4,
+        "default_cfg": 1.8,
         "sampling_method": "euler_a",
         "proprietary": True,
     },
     {
-        "id": "sd15-turbo-1step",
-        "name": "SD 1.5 Turbo (1-Step Ultra-Fast, Vulkan)",
-        "model": resolve_model_path(
-            "JINXAI_SD_MODEL_TURBO",
-            [
-                os.path.join("models", "checkpoints", "sd15-fp16-turbosd-1step_baked.safetensors"),
-                os.path.join("models", "sd15-fp16-turbosd-1step_baked.safetensors"),
-            ],
-            r"F:\COMFYUI\models\checkpoints\sd15-fp16-turbosd-1step_baked.safetensors",
-        ),
-        "default_steps": 1,
-        "default_cfg": 1.0,
-        "sampling_method": "euler_a",
-    },
-    {
         "id": "sd15-lcm-4step",
-        "name": "SD 1.5 LCM Baked (Fast 4-Step, Vulkan)",
+        "name": "SD 1.5 LCM Baked (Fast 6-Step Artistic/Photo, Vulkan)",
         "model": resolve_model_path(
             "JINXAI_SD_MODEL_LCM",
             [
@@ -116,13 +101,13 @@ SD_PROFILES = [
             ],
             r"F:\COMFYUI\models\checkpoints\sd15-fp16-lcm_baked.safetensors",
         ),
-        "default_steps": 4,
-        "default_cfg": 1.8,
+        "default_steps": 6,
+        "default_cfg": 2.0,
         "sampling_method": "lcm",
     },
     {
         "id": "sd15-base",
-        "name": "SD 1.5 Pruned FP16 (Quality 12-Step, Vulkan)",
+        "name": "SD 1.5 Pruned FP16 (High-Detail Realism 20-Step, Vulkan)",
         "model": resolve_model_path(
             "JINXAI_SD_MODEL_BASE",
             [
@@ -131,87 +116,199 @@ SD_PROFILES = [
             ],
             r"F:\COMFYUI\models\checkpoints\v1-5-pruned-emaonly-fp16.safetensors",
         ),
-        "default_steps": 12,
-        "default_cfg": 7.0,
+        "default_steps": 20,
+        "default_cfg": 7.5,
+        "sampling_method": "euler_a",
+    },
+    {
+        "id": "sd15-turbo-1step",
+        "name": "SD 1.5 Turbo (Rapid 2-Step Draft, Vulkan)",
+        "model": resolve_model_path(
+            "JINXAI_SD_MODEL_TURBO",
+            [
+                os.path.join("models", "checkpoints", "sd15-fp16-turbosd-1step_baked.safetensors"),
+                os.path.join("models", "sd15-fp16-turbosd-1step_baked.safetensors"),
+            ],
+            r"F:\COMFYUI\models\checkpoints\sd15-fp16-turbosd-1step_baked.safetensors",
+        ),
+        "default_steps": 2,
+        "default_cfg": 1.3,
         "sampling_method": "euler_a",
     },
 ]
 
+# Default Artistic & Photorealistic prompt/negative-prompt style engineering
+IMAGE_STYLE_MODES: Dict[str, Dict[str, str]] = {
+    "artistic": {
+        "label": "Artistic Masterpiece",
+        "positive_suffix": "masterpiece, best quality, museum-grade digital fine art, rich painterly lighting, volumetric atmosphere, intricate detail, balanced composition, harmonious color palette",
+        "negative_default": "blurry, lowres, bad anatomy, bad hands, extra fingers, deformed face, disfigured, ugly, muddy colors, flat lighting, watermark, text, signature, logo, cropped, out of frame, jpeg artifacts, worst quality",
+    },
+    "photorealistic": {
+        "label": "Photorealistic Cinema",
+        "positive_suffix": "raw candid photograph, shot on 85mm f/1.8 lens, natural skin texture, physically accurate studio lighting, sharp focus, realistic depth of field, subtle film grain, ultra detailed, 8k uhd",
+        "negative_default": "cartoon, anime, 3d render, cgi, illustration, painting, plastic skin, airbrushed, oversaturated, deformed, bad anatomy, bad hands, extra limbs, mutated fingers, blurry, lowres, watermark, text, signature, jpeg artifacts, worst quality",
+    },
+    "cinematic": {
+        "label": "Cinematic Concept",
+        "positive_suffix": "cinematic film still, anamorphic lens, dramatic chiaroscuro lighting, atmospheric fog, color graded, intricate environment detail, epic composition, sharp focus",
+        "negative_default": "amateur, overexposed, flat lighting, deformed, bad anatomy, blurry, lowres, watermark, text, logo, jpeg artifacts, worst quality",
+    },
+    "anime": {
+        "label": "Anime / Stylized",
+        "positive_suffix": "masterpiece anime illustration, crisp cel shading, vibrant lighting, expressive eyes, clean lineart, high detail background, studio quality",
+        "negative_default": "3d, photorealistic, muddy, bad anatomy, extra fingers, deformed face, blurry, lowres, watermark, text, signature, worst quality",
+    },
+    "raw": {
+        "label": "Raw Prompt (No Suffix)",
+        "positive_suffix": "",
+        "negative_default": "blurry, distorted, lowres, bad anatomy, deformed, watermark, text, jpeg artifacts, worst quality",
+    },
+}
+
+
+def enhance_image_prompts(
+    prompt: str,
+    negative_prompt: Optional[str] = None,
+    style_mode: str = "artistic",
+) -> tuple[str, str, str]:
+    """
+    Applies calibrated Artistic / Photorealistic prompt & negative-prompt engineering
+    unless the user explicitly selects 'raw' or already included detailed style directives.
+    """
+    mode = str(style_mode or "artistic").strip().lower()
+    if mode not in IMAGE_STYLE_MODES:
+        # Auto-detect photorealistic intent from prompt keywords when unspecified
+        low = prompt.lower()
+        if any(k in low for k in ("photo", "realistic", "portrait", "dslr", "camera", "cinematic", "real life", "85mm")):
+            mode = "photorealistic"
+        elif any(k in low for k in ("anime", "manga", "cel shaded", "ghibli")):
+            mode = "anime"
+        else:
+            mode = "artistic"
+    spec = IMAGE_STYLE_MODES[mode]
+    pos = prompt.strip()
+    if spec["positive_suffix"] and mode != "raw":
+        # Avoid duplicating if user already wrote masterpiece / 8k uhd / raw photo
+        if not any(tok in pos.lower() for tok in ("masterpiece", "raw candid photograph", "85mm f/1.8", "museum-grade")):
+            pos = f"{pos}, {spec['positive_suffix']}"
+    neg_in = (negative_prompt or "").strip()
+    if not neg_in or neg_in == "blurry, distorted, lowres, watermark":
+        neg = spec["negative_default"]
+    else:
+        neg = neg_in
+    return pos, neg, mode
+
+
 SD_PRESETS = [
     {
         "id": "jinxai-art-flagship",
-        "label": "JINXAI RF-AI Compute System · Art v1 (Proprietary GGUF · Fastest)",
+        "label": "JINXAI Art v1 · Artistic Masterpiece (4-Step · Balanced)",
         "profile_id": "jinxai-art-v1",
-        "width": 512,
-        "height": 512,
-        "steps": 1,
-        "cfg_scale": 1.0,
-        "rf_cfg_couple": 0.0,
-        "use_rf_seed": True,
-        "use_rf_wave_init": False,
-        "rf_wave_strength": 0.80,
-    },
-    {
-        "id": "turbo-fast",
-        "label": "Turbo 1-Step (512 · Fastest)",
-        "profile_id": "sd15-turbo-1step",
-        "width": 512,
-        "height": 512,
-        "steps": 1,
-        "cfg_scale": 1.0,
-        "rf_cfg_couple": 0.0,
-        "use_rf_seed": True,
-        "use_rf_wave_init": False,
-        "rf_wave_strength": 0.80,
-    },
-    {
-        "id": "rf-wave-art",
-        "label": "RF Wave Art (2.4 GHz img2img)",
-        "profile_id": "sd15-turbo-1step",
-        "width": 512,
-        "height": 512,
-        "steps": 2,
-        "cfg_scale": 1.0,
-        "rf_cfg_couple": 0.0,
-        "use_rf_seed": True,
-        "use_rf_wave_init": True,
-        "rf_wave_strength": 0.82,
-    },
-    {
-        "id": "lcm-balanced",
-        "label": "LCM Balanced (4-Step 512)",
-        "profile_id": "sd15-lcm-4step",
+        "style_mode": "artistic",
         "width": 512,
         "height": 512,
         "steps": 4,
         "cfg_scale": 1.8,
-        "rf_cfg_couple": 0.15,
+        "rf_cfg_couple": 0.08,
         "use_rf_seed": True,
         "use_rf_wave_init": False,
         "rf_wave_strength": 0.80,
     },
     {
-        "id": "quick-384",
-        "label": "Ultra-Fast Preview (384 · 1-Step)",
-        "profile_id": "sd15-turbo-1step",
-        "width": 384,
-        "height": 384,
-        "steps": 1,
-        "cfg_scale": 1.0,
-        "rf_cfg_couple": 0.0,
+        "id": "jinxai-photorealistic",
+        "label": "Photorealistic Studio (6-Step · Natural Realism)",
+        "profile_id": "jinxai-art-v1",
+        "style_mode": "photorealistic",
+        "width": 512,
+        "height": 512,
+        "steps": 6,
+        "cfg_scale": 2.2,
+        "rf_cfg_couple": 0.05,
         "use_rf_seed": True,
         "use_rf_wave_init": False,
         "rf_wave_strength": 0.80,
     },
     {
         "id": "high-detail",
-        "label": "High Detail (12-Step 512)",
+        "label": "High-Detail Realism (20-Step SD 1.5 · CFG 7.5)",
         "profile_id": "sd15-base",
+        "style_mode": "photorealistic",
         "width": 512,
         "height": 512,
-        "steps": 12,
-        "cfg_scale": 7.0,
-        "rf_cfg_couple": 0.15,
+        "steps": 20,
+        "cfg_scale": 7.5,
+        "rf_cfg_couple": 0.10,
+        "use_rf_seed": True,
+        "use_rf_wave_init": False,
+        "rf_wave_strength": 0.80,
+    },
+    {
+        "id": "cinematic-wide",
+        "label": "Cinematic Widescreen (768×512 · Artistic)",
+        "profile_id": "jinxai-art-v1",
+        "style_mode": "cinematic",
+        "width": 768,
+        "height": 512,
+        "steps": 5,
+        "cfg_scale": 2.0,
+        "rf_cfg_couple": 0.05,
+        "use_rf_seed": True,
+        "use_rf_wave_init": False,
+        "rf_wave_strength": 0.80,
+    },
+    {
+        "id": "portrait-realistic",
+        "label": "Realistic Portrait (512×768 · Photorealistic)",
+        "profile_id": "jinxai-art-v1",
+        "style_mode": "photorealistic",
+        "width": 512,
+        "height": 768,
+        "steps": 6,
+        "cfg_scale": 2.1,
+        "rf_cfg_couple": 0.05,
+        "use_rf_seed": True,
+        "use_rf_wave_init": False,
+        "rf_wave_strength": 0.80,
+    },
+    {
+        "id": "lcm-balanced",
+        "label": "LCM Balanced (6-Step 512 · Artistic)",
+        "profile_id": "sd15-lcm-4step",
+        "style_mode": "artistic",
+        "width": 512,
+        "height": 512,
+        "steps": 6,
+        "cfg_scale": 2.0,
+        "rf_cfg_couple": 0.12,
+        "use_rf_seed": True,
+        "use_rf_wave_init": False,
+        "rf_wave_strength": 0.80,
+    },
+    {
+        "id": "rf-wave-art",
+        "label": "RF Wave Art (2.4 GHz Physical img2img)",
+        "profile_id": "jinxai-art-v1",
+        "style_mode": "artistic",
+        "width": 512,
+        "height": 512,
+        "steps": 4,
+        "cfg_scale": 1.8,
+        "rf_cfg_couple": 0.08,
+        "use_rf_seed": True,
+        "use_rf_wave_init": True,
+        "rf_wave_strength": 0.78,
+    },
+    {
+        "id": "turbo-fast",
+        "label": "Turbo Rapid Draft (2-Step · Fastest)",
+        "profile_id": "sd15-turbo-1step",
+        "style_mode": "raw",
+        "width": 512,
+        "height": 512,
+        "steps": 2,
+        "cfg_scale": 1.3,
+        "rf_cfg_couple": 0.0,
         "use_rf_seed": True,
         "use_rf_wave_init": False,
         "rf_wave_strength": 0.80,
@@ -687,6 +784,7 @@ def generate_rf_image(
     auto_batch: bool = True,
     batch_count: Optional[int] = None,
     before_local_vram_hook=None,
+    style_mode: str = "artistic",
 ) -> Dict:
     """
     Runs native stable-diffusion.cpp on Vulkan GTX 1050 Ti (persistent warm sd-server.exe
@@ -710,6 +808,7 @@ def generate_rf_image(
     clean_prompt, resolved_loras = resolve_lora_stack(prompt, loras, rf_state, rf_lora_mix=rf_lora_mix)
     if clean_prompt:
         prompt = clean_prompt
+    prompt, negative_prompt, resolved_style_mode = enhance_image_prompts(prompt, negative_prompt, style_mode=style_mode)
 
     # 1. Physical RF Entropy Seed from RT5370 multipath + AP TSF jitter
     ent_hex = str(rf_state.get("entropy_hex") or "0")
@@ -974,4 +1073,7 @@ def generate_rf_image(
         "rf_perturb_db": perturb_db,
         "applied_loras": resolved_loras,
         "rf_lora_mix": bool(rf_lora_mix),
+        "style_mode": resolved_style_mode,
+        "enhanced_prompt": prompt,
+        "effective_negative_prompt": negative_prompt,
     }

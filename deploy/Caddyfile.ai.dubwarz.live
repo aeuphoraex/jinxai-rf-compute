@@ -12,7 +12,7 @@ ai.dubwarz.live {
 		-Server
 	}
 
-	@sse path /api/chat /api/workspaces/*/stream
+	@sse path /api/chat /api/workspaces/*/stream /api/agentic/jobs/*/stream
 	handle @sse {
 		header X-Accel-Buffering "no"
 		header Cache-Control "no-cache"

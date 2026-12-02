@@ -678,8 +678,9 @@ def api_imagine():
         preset = next((p for p in available_sd_presets() if p["id"] == preset_id), None) or (
             available_sd_presets()[0] if available_sd_presets() else {}
         )
-        req_profile_id = str(data.get("profile_id") or preset.get("profile_id", "sd15-turbo-1step"))
+        req_profile_id = str(data.get("profile_id") or preset.get("profile_id", "jinxai-art-v1"))
         same_profile = (req_profile_id == preset.get("profile_id"))
+        style_mode = str(data.get("style_mode") or preset.get("style_mode") or "auto").strip()
         steps_val = (
             int(data["steps"])
             if data.get("steps") is not None
@@ -695,12 +696,12 @@ def api_imagine():
             prompt=prompt,
             rf_state=rf_state,
             profile_id=req_profile_id,
-            negative_prompt=str(data.get("negative_prompt", "blurry, distorted, lowres, watermark")),
+            negative_prompt=str(data.get("negative_prompt", "")),
             width=int(data.get("width") or preset.get("width", 512)),
             height=int(data.get("height") or preset.get("height", 512)),
             steps=steps_val,
             cfg_scale=cfg_val,
-            rf_cfg_couple=float(data.get("rf_cfg_couple", preset.get("rf_cfg_couple", 0.0))),
+            rf_cfg_couple=float(data.get("rf_cfg_couple", preset.get("rf_cfg_couple", 0.08))),
             use_rf_seed=bool(data.get("use_rf_seed", preset.get("use_rf_seed", True))),
             manual_seed=int(data["manual_seed"]) if data.get("manual_seed") is not None else None,
             use_rf_wave_init=bool(data.get("use_rf_wave_init", preset.get("use_rf_wave_init", False))),
@@ -709,7 +710,8 @@ def api_imagine():
             rf_lora_mix=bool(data.get("rf_lora_mix", False)),
             auto_batch=bool(data.get("auto_batch", True)),
             batch_count=int(data["batch_count"]) if data.get("batch_count") not in (None, "", 0, "auto") else None,
-            before_local_vram_hook=lambda: gguf_swapper.acquire("visual", prof_id),
+            before_local_vram_hook=lambda: gguf_swapper.acquire("visual", req_profile_id),
+            style_mode=style_mode,
         )
         res["preset_id"] = preset.get("id", "custom") if same_profile else "custom"
         sid = str(data.get("session_id") or "main")
@@ -2708,6 +2710,259 @@ def api_curate_variants():
             source="vision_curator",
         )
     return jsonify({"ok": True, "scores": scored, "winner": winner, "saved_to_library": saved})
+
+
+# =============================================================================
+# Extreme-Harness Autonomous Agentic Swarm (/api/agentic/*)
+# =============================================================================
+def _swarm_local_llm_adapter(system_prompt: str, user_prompt: str, max_tokens: int = 600) -> str:
+    """Runs one local JINXAI GGUF/FP32 completion for autonomous swarm steps."""
+    chunks: List[str] = []
+    for ev in daemon.stream_chat(
+        messages=[{"role": "user", "content": user_prompt}],
+        n_predict=max(64, min(1400, int(max_tokens))),
+        temp=0.45,
+        rf_alpha=0.0,
+        rf_log_beta=0.0,
+        ent_couple=0.0,
+        pert_couple=0.0,
+        band_bias=0.0,
+        use_rf_rng=False,
+        inject_rf_context=False,
+        system_prompt=system_prompt,
+    ):
+        if ev.get("type") == "token":
+            chunks.append(ev.get("text", ""))
+    return "".join(chunks).strip()
+
+
+@app.route("/api/agentic/state", methods=["GET"])
+def api_agentic_state():
+    from jinxai_core.agentic_swarm import agentic_swarm
+    return jsonify({"ok": True, **agentic_swarm.get_mode_state()})
+
+
+@app.route("/api/agentic/mode", methods=["POST"])
+def api_agentic_mode():
+    from jinxai_core.agentic_swarm import agentic_swarm
+    data = request.get_json(force=True, silent=True) or {}
+    return jsonify({"ok": True, **agentic_swarm.set_agentic_mode(bool(data.get("enabled", True)))})
+
+
+@app.route("/api/agentic/jobs", methods=["GET", "POST"])
+def api_agentic_jobs():
+    from jinxai_core.agentic_swarm import agentic_swarm
+    if request.method == "GET":
+        return jsonify({"ok": True, "jobs": agentic_swarm.list_jobs(limit=int(request.args.get("limit", 20)))})
+    data = request.get_json(force=True, silent=True) or {}
+    goal = str(data.get("goal") or "").strip()
+    if not goal:
+        return jsonify({"ok": False, "error": "goal is required"}), 400
+    job = agentic_swarm.start_job(
+        goal=goal,
+        mode=str(data.get("mode") or "full_autonomous"),
+        auto_progress=bool(data.get("auto_progress", True)),
+        max_tasks=int(data.get("max_tasks", 16)),
+        allow_dynamic_spawn=bool(data.get("allow_dynamic_spawn", True)),
+        local_llm_fn=_swarm_local_llm_adapter,
+        get_rf_fn=daemon.get_rf_state,
+    )
+    return jsonify({"ok": True, "job": job})
+
+
+@app.route("/api/agentic/jobs/<job_id>", methods=["GET"])
+def api_agentic_job_detail(job_id: str):
+    from jinxai_core.agentic_swarm import agentic_swarm
+    job = agentic_swarm.get_job(job_id)
+    if not job:
+        return jsonify({"ok": False, "error": "job not found"}), 404
+    return jsonify({"ok": True, "job": job})
+
+
+@app.route("/api/agentic/jobs/<job_id>/stream", methods=["GET"])
+def api_agentic_job_stream(job_id: str):
+    from jinxai_core.agentic_swarm import agentic_swarm
+    return Response(
+        stream_with_context(agentic_swarm.subscribe(job_id)),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.route("/api/agentic/jobs/<job_id>/stop", methods=["POST"])
+def api_agentic_job_stop(job_id: str):
+    from jinxai_core.agentic_swarm import agentic_swarm
+    return jsonify({"ok": True, "job": agentic_swarm.stop_job(job_id)})
+
+
+@app.route("/api/agentic/jobs/<job_id>/tasks", methods=["POST"])
+def api_agentic_job_inject_task(job_id: str):
+    from jinxai_core.agentic_swarm import agentic_swarm
+    data = request.get_json(force=True, silent=True) or {}
+    title = str(data.get("title") or "").strip()
+    if not title:
+        return jsonify({"ok": False, "error": "title is required"}), 400
+    task = agentic_swarm.inject_task(
+        job_id=job_id,
+        title=title,
+        role=str(data.get("role") or "executor"),
+        tool_hint=str(data.get("tool") or "none"),
+    )
+    return jsonify({"ok": True, "task": task})
+
+
+@app.route("/api/agentic/monitors", methods=["GET", "POST"])
+def api_agentic_monitors():
+    from jinxai_core.agentic_swarm import agentic_swarm
+    if request.method == "GET":
+        return jsonify({"ok": True, "monitors": agentic_swarm.list_monitors()})
+    data = request.get_json(force=True, silent=True) or {}
+    name = str(data.get("name") or "").strip() or "RF0 Anomaly Watch"
+    mon = agentic_swarm.create_monitor(
+        name=name,
+        source=str(data.get("source") or "rf0"),
+        condition=str(data.get("condition") or "perturbation_l2_db > 2.5"),
+    )
+    return jsonify({"ok": True, "monitor": mon})
+
+
+@app.route("/api/agentic/monitors/check", methods=["POST"])
+def api_agentic_monitors_check():
+    from jinxai_core.agentic_swarm import agentic_swarm
+    res = agentic_swarm.evaluate_monitors(rf_state=daemon.get_rf_state())
+    return jsonify({"ok": True, "results": res})
+
+
+# =============================================================================
+# Unified Competitive Platform Hub: ML Ops (HF) · WebSim · Perchance · SeaArt
+# =============================================================================
+@app.route("/api/hub/models", methods=["GET"])
+def api_hub_models():
+    from jinxai_core.platform_hub import platform_hub
+    models = platform_hub.list_ml_hub_models()
+    return jsonify({"ok": True, "count": len(models), "models": models})
+
+
+@app.route("/api/artifacts", methods=["GET", "POST"])
+def api_artifacts():
+    from jinxai_core.platform_hub import platform_hub
+    if request.method == "GET":
+        return jsonify({"ok": True, "artifacts": platform_hub.list_artifacts()})
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        art = platform_hub.save_artifact(
+            title=str(data.get("title") or "Untitled Artifact"),
+            html_code=str(data.get("html_code") or ""),
+            description=str(data.get("description") or ""),
+            author=str(data.get("author") or "JINXAI Creator"),
+            model_used=str(data.get("model_used") or "JINXAI-OmniRF-0.5B-FP32"),
+            slug=str(data.get("slug") or "").strip() or None,
+            forked_from=str(data.get("forked_from") or ""),
+        )
+        return jsonify({"ok": True, "artifact": art})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/artifacts/generate", methods=["POST"])
+def api_artifacts_generate():
+    from jinxai_core.platform_hub import platform_hub
+    data = request.get_json(force=True, silent=True) or {}
+    prompt = str(data.get("prompt") or "").strip()
+    if not prompt:
+        return jsonify({"ok": False, "error": "prompt is required"}), 400
+    art = platform_hub.generate_websim_artifact(
+        prompt=prompt,
+        author=str(data.get("author") or "JINXAI Creator"),
+        local_llm_fn=_swarm_local_llm_adapter,
+    )
+    return jsonify({"ok": True, "artifact": art})
+
+
+@app.route("/api/artifacts/<slug>", methods=["GET"])
+def api_artifact_detail(slug: str):
+    from jinxai_core.platform_hub import platform_hub
+    art = platform_hub.get_artifact(slug)
+    if not art:
+        return jsonify({"ok": False, "error": "artifact not found"}), 404
+    return jsonify({"ok": True, "artifact": art})
+
+
+@app.route("/artifacts/<slug>", methods=["GET"])
+def serve_hosted_artifact(slug: str):
+    from jinxai_core.platform_hub import platform_hub
+    art = platform_hub.get_artifact(slug, increment_view=True)
+    if not art:
+        return Response("<h1>404 — JINXAI Artifact Not Found</h1>", status=404, mimetype="text/html")
+    return Response(art["html_code"], status=200, mimetype="text/html")
+
+
+@app.route("/api/perchance/templates", methods=["GET"])
+def api_perchance_templates():
+    from jinxai_core.platform_hub import PERCHANCE_TEMPLATES
+    return jsonify({"ok": True, "templates": PERCHANCE_TEMPLATES})
+
+
+@app.route("/api/perchance/generate", methods=["POST"])
+def api_perchance_generate():
+    from jinxai_core.platform_hub import PERCHANCE_TEMPLATES, evaluate_perchance_grammar
+    data = request.get_json(force=True, silent=True) or {}
+    tpl_id = str(data.get("template_id") or "").strip()
+    grammar = str(data.get("grammar") or "").strip()
+    if not grammar and tpl_id in PERCHANCE_TEMPLATES:
+        grammar = PERCHANCE_TEMPLATES[tpl_id]["grammar"]
+    if not grammar:
+        grammar = PERCHANCE_TEMPLATES["artistic_prompt"]["grammar"]
+    count = max(1, min(12, int(data.get("count", 4))))
+    outputs = [evaluate_perchance_grammar(grammar) for _ in range(count)]
+    return jsonify({"ok": True, "template_id": tpl_id or "custom", "count": len(outputs), "outputs": outputs})
+
+
+@app.route("/api/community/posts", methods=["GET"])
+def api_community_posts():
+    from jinxai_core.platform_hub import platform_hub
+    style = str(request.args.get("style") or "")
+    return jsonify({"ok": True, "posts": platform_hub.list_community_posts(style_tag=style)})
+
+
+@app.route("/api/community/publish", methods=["POST"])
+def api_community_publish():
+    from jinxai_core.platform_hub import platform_hub
+    data = request.get_json(force=True, silent=True) or {}
+    prompt = str(data.get("prompt") or "").strip()
+    if not prompt:
+        return jsonify({"ok": False, "error": "prompt is required"}), 400
+    post = platform_hub.publish_community_post(
+        creator=str(data.get("creator") or "@jinxai_creator"),
+        title=str(data.get("title") or prompt[:60]),
+        prompt=prompt,
+        exclusive_model=str(data.get("exclusive_model") or "JINXAI-RF-AI-Compute-System-Art-v1-Q8_0.gguf"),
+        style_tag=str(data.get("style_tag") or "Artistic"),
+        kind=str(data.get("kind") or "image_recipe"),
+        negative_prompt=str(data.get("negative_prompt") or ""),
+        preset_id=str(data.get("preset_id") or "jinxai-art-flagship"),
+        media_url=str(data.get("media_url") or ""),
+        artifact_slug=str(data.get("artifact_slug") or ""),
+    )
+    return jsonify({"ok": True, "post": post})
+
+
+@app.route("/api/community/posts/<post_id>/like", methods=["POST"])
+def api_community_like(post_id: str):
+    from jinxai_core.platform_hub import platform_hub
+    post = platform_hub.like_post(post_id)
+    if not post:
+        return jsonify({"ok": False, "error": "post not found"}), 404
+    return jsonify({"ok": True, "post": post})
+
+
+@app.route("/api/community/posts/<post_id>/remix", methods=["POST"])
+def api_community_remix(post_id: str):
+    from jinxai_core.platform_hub import platform_hub
+    post = platform_hub.remix_post(post_id)
+    if not post:
+        return jsonify({"ok": False, "error": "post not found"}), 404
+    return jsonify({"ok": True, "post": post})
 
 
 def main():

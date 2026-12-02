@@ -1646,11 +1646,11 @@
                   <div class="hyper-hint">Fast JINXAI-OmniRF LLM</div>
                 </div>
               </button>
-              <button class="hyper-tile amber" onclick="setBasicIntent('agentic', true)">
+              <button class="hyper-tile amber" onclick="openAgenticSwarmModal()">
                 <div class="hyper-icon">&#129302;</div>
                 <div>
-                  <div class="hyper-label">Agentic LLM</div>
-                  <div class="hyper-hint">Multi-agent deep solve &amp; plan</div>
+                  <div class="hyper-label">Agentic Swarm</div>
+                  <div class="hyper-hint">Extreme-harness autonomous auto-progress</div>
                 </div>
               </button>
               <button class="hyper-tile green" onclick="setBasicIntent('code', true)">
@@ -1732,20 +1732,31 @@ Chat directly, attach/paste an image (<strong>+ IMG</strong> / drag &amp; drop /
             <div class="jx-intent-grp">
               <span class="jx-grp-tag">AI &amp; Code</span>
               <button class="intent-pill active" id="intPill-chat" title="Conversational AI with Auto-Web citations, 12D Awareness &amp; /rag file access" onclick="setBasicIntent('chat', true)">&#128172; Chat</button>
-              <button class="intent-pill amber" id="intPill-agentic" title="Multi-agent swarm that plans, executes, and verifies goals" onclick="setBasicIntent('agentic', true)">&#129302; Agentic</button>
+              <button class="intent-pill amber" id="intPill-agentic" title="EXTREME-HARNESS AGENTIC MODE: Solve tasks, do jobs, invent, brainstorm, classify, monitor events &amp; auto-progress unlimited dynamic tasks" onclick="openAgenticSwarmModal()">&#129302; Agentic Mode</button>
               <button class="intent-pill green" id="intPill-code" title="Generate, run, review, refactor, test, or self-program code" onclick="setBasicIntent('code', true)">&#128187; Code</button>
               <button class="intent-pill purple" id="intPill-superagent" title="Run promoted 4-persona Verified-Answer or 5-gate G3 Code Ladder SuperAgents" onclick="setBasicIntent('superagent', true)">&#9889; SuperAgents</button>
               <button class="intent-pill amber" id="intPill-engineer" title="Continuous AST-aware Complete -> Over-Complete -> Innovate software engineer" onclick="setBasicIntent('engineer', true)">&#129504; Engineer</button>
             </div>
             <div class="jx-intent-grp">
               <span class="jx-grp-tag">Media</span>
-              <button class="intent-pill pink" id="intPill-image" title="Generate images with 1-Step Turbo or 16K VLM 2x Micro-Detailing" onclick="setBasicIntent('image', true)">&#127912; Image</button>
+              <button class="intent-pill pink" id="intPill-image" title="Generate Artistic Masterpiece or Photorealistic Studio images (4-20 steps calibrated by default)" onclick="setBasicIntent('image', true)">&#127912; Image</button>
+              <select id="selImgStyleMode" title="Default Image Style Calibration" style="background:#0f172a;color:#f8fafc;border:1px solid rgba(236,72,153,.45);border-radius:999px;padding:3px 9px;font-size:11px;cursor:pointer;outline:none">
+                <option value="artistic" selected>Artistic</option>
+                <option value="photorealistic">Photorealistic</option>
+                <option value="cinematic">Cinematic</option>
+                <option value="anime">Anime</option>
+                <option value="raw">Raw Prompt</option>
+              </select>
               <button class="intent-pill purple" id="intPill-video" title="Render smooth animated motion clips with camera presets" onclick="setBasicIntent('video', true)">&#127916; Video</button>
               <button class="intent-pill green" id="intPill-audio" title="Synthesize Voice TTS, Ambient Pads, Synth Beats, or Sci-Fi SFX (WAV)" onclick="setBasicIntent('audio', true)">&#128266; Audio</button>
               <button class="intent-pill" title="Attach or paste an image for live Vision analysis" onclick="basicHyperPhoto()">&#128065; Vision</button>
             </div>
             <div class="jx-intent-grp">
-              <span class="jx-grp-tag">Neural Lab</span>
+              <span class="jx-grp-tag">Ecosystem</span>
+              <button class="intent-pill" title="AI/ML Ops Model Hub (HuggingFace-class): Browse all 16+ exclusive JINXAI FP32/GGUF/SafeTensors models" onclick="openPlatformModal('hub')">&#129303; ML Hub</button>
+              <button class="intent-pill green" title="Artifact Dev &amp; Live Hosting Studio (WebSim-class): Build &amp; host interactive apps at /artifacts/&lt;slug&gt;" onclick="openPlatformModal('websim')">&#127760; WebSim</button>
+              <button class="intent-pill purple" title="Free Unlimited Combinatorial &amp; Grammar Generators (Perchance-class)" onclick="openPlatformModal('perchance')">&#127922; Perchance</button>
+              <button class="intent-pill pink" title="Creator Community Showcase (SeaArt Pro-class): Exclusive JINXAI models, recipes &amp; 1-click remix" onclick="openPlatformModal('community')">&#127912; Community</button>
               <button class="intent-pill amber" id="intPill-biobrain" title="Biologically-wired GGUF v3 Q4_0 Brain (Wake/Sleep) &amp; 0-Mul Bitwise Engine" onclick="setBasicIntent('biobrain', true)">&#129516; Bio-Brain</button>
             </div>
           </div>
@@ -3214,10 +3225,11 @@ async function runImagine(promptText) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         prompt: promptText,
-        preset_id: activePresetId,
-        profile_id: document.getElementById('sdProfileSelect').value || 'sd15-turbo-1step',
-        steps: parseInt(document.getElementById('slSdSteps').value, 10),
-        rf_cfg_couple: parseFloat(document.getElementById('slSdCfgC').value),
+        preset_id: activePresetId || 'jinxai-art-flagship',
+        profile_id: document.getElementById('sdProfileSelect')?.value || 'jinxai-art-v1',
+        style_mode: document.getElementById('selImgStyleMode')?.value || 'artistic',
+        steps: Math.max(4, parseInt(document.getElementById('slSdSteps')?.value || '4', 10)),
+        rf_cfg_couple: parseFloat(document.getElementById('slSdCfgC')?.value || '0.08'),
         use_rf_seed: isToggleOn('togRfRng'),
         use_rf_wave_init: isToggleOn('togSdWave'),
         loras: getSelectedLorasPayload(),
@@ -3710,5 +3722,385 @@ setInterval(pollVaultAutoInit, 4500);
 </script>
 <script src="/static/jinxai_basic.js"></script>
 <script src="/static/jinxai_ui.js"></script>
+<!-- =========================================================================
+     EXTREME-HARNESS AGENTIC SWARM MODAL (Autonomous Auto-Progress Mode)
+     ========================================================================= -->
+<div id="agenticSwarmModal" style="display:none;position:fixed;inset:0;z-index:9990;background:rgba(2,6,23,.84);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:18px">
+  <div style="width:min(1080px,96vw);max-height:92vh;overflow:auto;background:#0b1120;border:1px solid rgba(245,158,11,.45);border-radius:16px;padding:20px;box-shadow:0 24px 80px rgba(0,0,0,.7);color:#e2e8f0;font-family:system-ui,sans-serif">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #1e293b;padding-bottom:12px;margin-bottom:14px">
+      <div>
+        <div style="font-size:18px;font-weight:800;color:#fbbf24">&#129302; JINXAI EXTREME-HARNESS AGENTIC SWARM</div>
+        <div style="font-size:12px;color:#94a3b8">Autonomous Auto-Progress · Unlimited Dynamic Task Spawning · Solve · Jobs · Invent · Classify · Monitor Events</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span id="agModeBadge" style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(245,158,11,.18);color:#fbbf24;border:1px solid rgba(245,158,11,.4)">AGENTIC MODE: ACTIVE</span>
+        <button onclick="closeAgenticSwarmModal()" style="background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:6px 12px;cursor:pointer">&times; Close</button>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:14px">
+      <!-- Left: Launch & Controls -->
+      <div style="background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px">
+        <label style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase">Autonomous Objective / Job Brief</label>
+        <textarea id="agGoalInput" rows="3" placeholder="e.g., Invent a 3-tier local+cloud creator economy, classify all JINXAI models by use case, and write a launch plan..." style="width:100%;margin-top:6px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:10px;font-size:13px;resize:vertical"></textarea>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+          <div>
+            <label style="font-size:11px;color:#94a3b8">Swarm Capability Mode</label>
+            <select id="agModeSelect" style="width:100%;margin-top:4px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:7px;font-size:12px">
+              <option value="full_autonomous">Extreme Harness · Full Autonomous</option>
+              <option value="solve_task">Solve Complex Tasks (Tools + CodeAct)</option>
+              <option value="do_job">Autonomous Job Runner (End-to-End)</option>
+              <option value="invent_brainstorm">Invent &amp; Brainstorm (Novelty Engine)</option>
+              <option value="organize_classify">Organize &amp; Classify (Taxonomy Builder)</option>
+              <option value="monitor_events">Monitor Live Events (RF0 + System + Web)</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-size:11px;color:#94a3b8">Max Dynamic Tasks (AI Auto-Spawns)</label>
+            <input id="agMaxTasks" type="number" min="3" max="32" value="16" style="width:100%;margin-top:4px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:7px;font-size:12px"/>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:14px;align-items:center;margin-top:10px;font-size:12px;color:#cbd5e1">
+          <label><input type="checkbox" id="agAutoProg" checked/> Auto-Progress Loop</label>
+          <label><input type="checkbox" id="agDynSpawn" checked/> Allow Dynamic Sub-Task Spawning</label>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button onclick="launchAgenticJob()" style="flex:1;background:linear-gradient(135deg,#f59e0b,#d97706);color:#020617;font-weight:800;border:none;border-radius:8px;padding:10px 14px;cursor:pointer">&#9889; LAUNCH AUTONOMOUS SWARM</button>
+          <button onclick="stopCurrentAgenticJob()" style="background:#7f1d1d;color:#fecaca;border:1px solid #dc2626;border-radius:8px;padding:10px 12px;cursor:pointer">Stop</button>
+          <button onclick="checkAgenticMonitors()" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;border-radius:8px;padding:10px 12px;cursor:pointer">&#128225; Check Monitors</button>
+        </div>
+
+        <div style="display:flex;gap:6px;margin-top:10px">
+          <input id="agInjectInput" type="text" placeholder="Inject extra task into active job..." style="flex:1;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:7px 10px;font-size:12px"/>
+          <button onclick="injectAgenticTask()" style="background:#1e293b;color:#fbbf24;border:1px solid #f59e0b;border-radius:8px;padding:7px 10px;font-size:12px;cursor:pointer">+ Spawn Task</button>
+        </div>
+
+        <div id="agMonitorBox" style="margin-top:10px;font-size:11px;color:#94a3b8;background:#020617;border:1px solid #1e293b;border-radius:8px;padding:8px;max-height:95px;overflow:auto">Event Monitors ready. Click "Check Monitors" to evaluate RF0 &amp; live watches.</div>
+      </div>
+
+      <!-- Right: Live Task Tree & Event Stream -->
+      <div style="background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:12px;font-weight:700;color:#fbbf24">LIVE AUTONOMOUS TASK GRAPH</span>
+          <span id="agJobStatus" style="font-size:11px;color:#94a3b8">Idle</span>
+        </div>
+        <div id="agTaskList" style="background:#020617;border:1px solid #1e293b;border-radius:8px;padding:8px;min-height:140px;max-height:220px;overflow:auto;font-size:12px">No active job yet. Launch a goal to watch the swarm design &amp; execute tasks autonomously.</div>
+        <div style="font-size:11px;font-weight:700;color:#38bdf8">EXECUTIVE DELIVERABLE</div>
+        <pre id="agFinalOutput" style="background:#020617;border:1px solid #1e293b;border-radius:8px;padding:10px;min-height:110px;max-height:220px;overflow:auto;white-space:pre-wrap;font-size:12px;color:#e2e8f0;margin:0">Completed swarm synthesis will appear here...</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================================
+     UNIFIED COMPETITIVE PLATFORM HUB MODAL (ML Hub · WebSim · Perchance · SeaArt)
+     ========================================================================= -->
+<div id="platformHubModal" style="display:none;position:fixed;inset:0;z-index:9989;background:rgba(2,6,23,.84);backdrop-filter:blur(10px);align-items:center;justify-content:center;padding:18px">
+  <div style="width:min(1120px,96vw);max-height:92vh;overflow:auto;background:#0b1120;border:1px solid rgba(56,189,248,.4);border-radius:16px;padding:20px;box-shadow:0 24px 80px rgba(0,0,0,.7);color:#e2e8f0;font-family:system-ui,sans-serif">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #1e293b;padding-bottom:12px;margin-bottom:14px;flex-wrap:wrap">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="phTab-hub" onclick="switchPlatformTab('hub')" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#129303; AI/ML Ops Hub</button>
+        <button id="phTab-websim" onclick="switchPlatformTab('websim')" style="background:#1e293b;color:#34d399;border:1px solid #059669;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127760; WebSim Artifacts</button>
+        <button id="phTab-perchance" onclick="switchPlatformTab('perchance')" style="background:#1e293b;color:#c084fc;border:1px solid #9333ea;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127922; Perchance Free</button>
+        <button id="phTab-community" onclick="switchPlatformTab('community')" style="background:#1e293b;color:#f472b6;border:1px solid #db2777;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">&#127912; Creator Community</button>
+      </div>
+      <button onclick="closePlatformModal()" style="background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:6px 12px;cursor:pointer">&times; Close</button>
+    </div>
+
+    <!-- TAB 1: HuggingFace-class ML Ops Hub -->
+    <div id="phPane-hub" style="display:none">
+      <div style="font-size:13px;color:#94a3b8;margin-bottom:10px">All proprietary JINXAI GGUF &amp; SafeTensors models hosted locally — pure FP32, quantized LLMs, Diffusion, and RF neural specialists.</div>
+      <div id="phHubGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px"></div>
+    </div>
+
+    <!-- TAB 2: WebSim-class Artifact Dev & Live Hosting -->
+    <div id="phPane-websim" style="display:none">
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+        <input id="wsPromptInput" type="text" placeholder="Describe an interactive web app, game, shader, or tool to generate &amp; host live..." style="flex:1;min-width:260px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:9px 12px;font-size:13px"/>
+        <button onclick="generateWebSimArtifact()" style="background:linear-gradient(135deg,#10b981,#059669);color:#020617;font-weight:800;border:none;border-radius:8px;padding:9px 16px;cursor:pointer">&#9889; Generate &amp; Host Live</button>
+      </div>
+      <div style="display:grid;grid-template-columns:280px 1fr;gap:12px">
+        <div id="wsList" style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px;max-height:460px;overflow:auto"></div>
+        <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+            <span id="wsActiveTitle" style="font-weight:700;color:#34d399">Live Artifact Preview</span>
+            <a id="wsOpenLink" href="/artifacts/jinxai-resonance-orb" target="_blank" style="color:#38bdf8;text-decoration:none;font-weight:700">Open Live URL &#8599;</a>
+          </div>
+          <iframe id="wsPreviewFrame" src="/artifacts/jinxai-resonance-orb" style="width:100%;height:410px;border:1px solid #334155;border-radius:8px;background:#020617"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: Perchance-class Free Instant Generator -->
+    <div id="phPane-perchance" style="display:none">
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+        <select id="pcTplSelect" onchange="loadPerchanceGrammar()" style="background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:8px 10px;font-size:12px"></select>
+        <button onclick="runPerchanceGen()" style="background:linear-gradient(135deg,#a855f7,#7e22ce);color:#fff;font-weight:700;border:none;border-radius:8px;padding:8px 16px;cursor:pointer">&#127922; Generate 4 Instant Variations</button>
+      </div>
+      <textarea id="pcGrammarBox" rows="3" style="width:100%;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:8px;font-size:12px;margin-bottom:10px" placeholder="Write Perchance grammar using {option1|option2|nested {a|b}}..."></textarea>
+      <div id="pcResults" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"></div>
+    </div>
+
+    <!-- TAB 4: SeaArt Pro-class Exclusive Creator Community -->
+    <div id="phPane-community" style="display:none">
+      <div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:12px;align-items:center">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button onclick="loadCommunityPosts('')" style="background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:999px;padding:5px 12px;font-size:11px;cursor:pointer">All Exclusive</button>
+          <button onclick="loadCommunityPosts('Artistic')" style="background:#1e293b;color:#f472b6;border:1px solid #db2777;border-radius:999px;padding:5px 12px;font-size:11px;cursor:pointer">Artistic</button>
+          <button onclick="loadCommunityPosts('Photorealistic')" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;border-radius:999px;padding:5px 12px;font-size:11px;cursor:pointer">Photorealistic</button>
+          <button onclick="loadCommunityPosts('Artifact App')" style="background:#1e293b;color:#34d399;border:1px solid #059669;border-radius:999px;padding:5px 12px;font-size:11px;cursor:pointer">Artifact Apps</button>
+        </div>
+        <button onclick="publishCurrentToCommunity()" style="background:linear-gradient(135deg,#ec4899,#db2777);color:#fff;font-weight:700;border:none;border-radius:8px;padding:7px 14px;font-size:12px;cursor:pointer">+ Publish Recipe to Community</button>
+      </div>
+      <div id="ccGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let _activeAgenticJobId = null;
+let _agenticEventSource = null;
+let _perchanceTemplates = {};
+
+async function openAgenticSwarmModal() {
+  const m = document.getElementById('agenticSwarmModal');
+  if (!m) return;
+  m.style.display = 'flex';
+  const curInput = (document.getElementById('userInput')?.value || '').trim();
+  if (curInput && !document.getElementById('agGoalInput').value.trim()) {
+    document.getElementById('agGoalInput').value = curInput;
+  }
+  try {
+    await fetch('/api/agentic/mode', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({enabled:true}) });
+    const pill = document.getElementById('intPill-agentic');
+    if (pill) pill.classList.add('active');
+  } catch(e){}
+}
+function closeAgenticSwarmModal() {
+  const m = document.getElementById('agenticSwarmModal');
+  if (m) m.style.display = 'none';
+}
+
+function renderAgenticJob(job) {
+  if (!job) return;
+  _activeAgenticJobId = job.id;
+  document.getElementById('agJobStatus').textContent = `${job.status.toUpperCase()} · ${(job.tasks||[]).filter(t=>t.status==='done').length}/${(job.tasks||[]).length} tasks`;
+  const listEl = document.getElementById('agTaskList');
+  listEl.innerHTML = (job.tasks || []).map(t => {
+    const col = t.status === 'done' ? '#34d399' : (t.status === 'running' ? '#fbbf24' : '#94a3b8');
+    return `<div style="padding:6px 8px;border-bottom:1px solid #1e293b"><span style="color:${col};font-weight:700">[${t.status.toUpperCase()}]</span> <b>#${t.seq} (${t.role})</b> ${t.title}</div>`;
+  }).join('') || 'Planning dynamic task graph...';
+  if (job.final_summary) {
+    document.getElementById('agFinalOutput').textContent = job.final_summary;
+  }
+}
+
+async function launchAgenticJob() {
+  const goal = (document.getElementById('agGoalInput').value || '').trim();
+  if (!goal) return alert('Enter an autonomous goal or job brief first.');
+  document.getElementById('agFinalOutput').textContent = 'Swarm Architect designing dynamic task graph & launching auto-progress loop...';
+  if (_agenticEventSource) { _agenticEventSource.close(); _agenticEventSource = null; }
+  const res = await fetch('/api/agentic/jobs', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      goal,
+      mode: document.getElementById('agModeSelect').value,
+      max_tasks: parseInt(document.getElementById('agMaxTasks').value || '16', 10),
+      auto_progress: document.getElementById('agAutoProg').checked,
+      allow_dynamic_spawn: document.getElementById('agDynSpawn').checked,
+    })
+  });
+  const data = await res.json();
+  if (!data.ok) return alert(data.error || 'Failed to launch swarm');
+  renderAgenticJob(data.job);
+  _agenticEventSource = new EventSource(`/api/agentic/jobs/${data.job.id}/stream`);
+  _agenticEventSource.onmessage = async (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.job) { renderAgenticJob(msg.job); return; }
+      const r2 = await fetch(`/api/agentic/jobs/${data.job.id}`);
+      const d2 = await r2.json();
+      if (d2.ok) renderAgenticJob(d2.job);
+      if (msg.kind === 'job_done' || msg.kind === 'job_failed' || msg.kind === 'job_stopped') {
+        _agenticEventSource.close();
+      }
+    } catch(e){}
+  };
+}
+
+async function stopCurrentAgenticJob() {
+  if (!_activeAgenticJobId) return;
+  await fetch(`/api/agentic/jobs/${_activeAgenticJobId}/stop`, { method:'POST' });
+}
+
+async function injectAgenticTask() {
+  if (!_activeAgenticJobId) return alert('Start a swarm job first.');
+  const title = (document.getElementById('agInjectInput').value || '').trim();
+  if (!title) return;
+  await fetch(`/api/agentic/jobs/${_activeAgenticJobId}/tasks`, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title, role:'executor'})
+  });
+  document.getElementById('agInjectInput').value = '';
+}
+
+async function checkAgenticMonitors() {
+  const box = document.getElementById('agMonitorBox');
+  box.textContent = 'Checking RF0 & event monitors...';
+  const listR = await fetch('/api/agentic/monitors');
+  const listD = await listR.json();
+  if (!listD.monitors || !listD.monitors.length) {
+    await fetch('/api/agentic/monitors', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:'RF0 Spectrum Anomaly Watch', source:'rf0', condition:'perturbation_l2_db > 2.5'}) });
+  }
+  const chkR = await fetch('/api/agentic/monitors/check', { method:'POST' });
+  const chkD = await chkR.json();
+  box.innerHTML = (chkD.results || []).map(r => `<div>&#128225; <b>${r.name}</b>: <span style="color:${r.triggered?'#fbbf24':'#34d399'}">${r.status.toUpperCase()}</span> — ${r.detail}</div>`).join('') || 'No monitors.';
+}
+
+// --- Unified Platform Hub (ML Hub, WebSim, Perchance, Community) ---
+function openPlatformModal(tab) {
+  document.getElementById('platformHubModal').style.display = 'flex';
+  switchPlatformTab(tab || 'hub');
+}
+function closePlatformModal() {
+  document.getElementById('platformHubModal').style.display = 'none';
+}
+function switchPlatformTab(tab) {
+  for (const k of ['hub','websim','perchance','community']) {
+    const p = document.getElementById('phPane-' + k);
+    if (p) p.style.display = (k === tab) ? 'block' : 'none';
+  }
+  if (tab === 'hub') loadMlHubModels();
+  if (tab === 'websim') loadWebSimArtifacts();
+  if (tab === 'perchance') initPerchanceTab();
+  if (tab === 'community') loadCommunityPosts('');
+}
+
+async function loadMlHubModels() {
+  const r = await fetch('/api/hub/models');
+  const d = await r.json();
+  const grid = document.getElementById('phHubGrid');
+  grid.innerHTML = (d.models || []).map(m => `
+    <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+        <span style="font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,.16);color:#38bdf8">${m.exclusivity}</span>
+        <span style="font-size:11px;color:#94a3b8">${m.size_mb} MB · ${m.format}</span>
+      </div>
+      <div style="font-weight:700;font-size:13px;margin:6px 0;word-break:break-word">${m.name}</div>
+      <div style="font-size:11px;color:#cbd5e1">${m.task} · <span style="color:#fbbf24">${m.precision}</span></div>
+      ${m.profile_id ? `<button onclick="activateHubModel('${m.profile_id}')" style="margin-top:8px;background:#0284c7;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer">Activate in Studio</button>` : ''}
+    </div>`).join('');
+}
+
+async function activateHubModel(profileId) {
+  await fetch('/api/profile', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:profileId, profile_id:profileId}) });
+  alert('Switched active JINXAI model to: ' + profileId);
+}
+
+async function loadWebSimArtifacts() {
+  const r = await fetch('/api/artifacts');
+  const d = await r.json();
+  document.getElementById('wsList').innerHTML = (d.artifacts || []).map(a => `
+    <div onclick="previewWebSim('${a.slug}','${(a.title||'').replace(/'/g,'')}')" style="padding:8px;border-bottom:1px solid #1e293b;cursor:pointer">
+      <div style="font-weight:700;font-size:12px;color:#34d399">${a.title}</div>
+      <div style="font-size:10px;color:#94a3b8">${a.live_url} · ${a.views} views</div>
+    </div>`).join('');
+}
+function previewWebSim(slug, title) {
+  document.getElementById('wsActiveTitle').textContent = title || slug;
+  document.getElementById('wsOpenLink').href = '/artifacts/' + slug;
+  document.getElementById('wsPreviewFrame').src = '/artifacts/' + slug;
+}
+async function generateWebSimArtifact() {
+  const prompt = (document.getElementById('wsPromptInput').value || '').trim();
+  if (!prompt) return alert('Describe the interactive app to generate.');
+  document.getElementById('wsActiveTitle').textContent = 'Generating & hosting live artifact...';
+  const r = await fetch('/api/artifacts/generate', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({prompt}) });
+  const d = await r.json();
+  if (d.ok && d.artifact) {
+    await loadWebSimArtifacts();
+    previewWebSim(d.artifact.slug, d.artifact.title);
+  }
+}
+
+async function initPerchanceTab() {
+  if (!Object.keys(_perchanceTemplates).length) {
+    const r = await fetch('/api/perchance/templates');
+    const d = await r.json();
+    _perchanceTemplates = d.templates || {};
+    const sel = document.getElementById('pcTplSelect');
+    sel.innerHTML = Object.entries(_perchanceTemplates).map(([k,v]) => `<option value="${k}">${v.title}</option>`).join('');
+    loadPerchanceGrammar();
+  }
+  runPerchanceGen();
+}
+function loadPerchanceGrammar() {
+  const k = document.getElementById('pcTplSelect').value;
+  if (_perchanceTemplates[k]) document.getElementById('pcGrammarBox').value = _perchanceTemplates[k].grammar;
+}
+async function runPerchanceGen() {
+  const grammar = document.getElementById('pcGrammarBox').value;
+  const tpl = document.getElementById('pcTplSelect').value;
+  const r = await fetch('/api/perchance/generate', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({template_id:tpl, grammar, count:4}) });
+  const d = await r.json();
+  document.getElementById('pcResults').innerHTML = (d.outputs || []).map(o => `
+    <div style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:10px;font-size:12px">
+      <div style="white-space:pre-wrap;margin-bottom:8px">${o}</div>
+      <button onclick="sendTextToStudio(${JSON.stringify(o)}, true)" style="background:#db2777;color:#fff;border:none;border-radius:6px;padding:4px 9px;font-size:11px;cursor:pointer">Render Image</button>
+      <button onclick="sendTextToStudio(${JSON.stringify(o)}, false)" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;border-radius:6px;padding:4px 9px;font-size:11px;cursor:pointer;margin-left:4px">Use in Chat</button>
+    </div>`).join('');
+}
+function sendTextToStudio(txt, asImage) {
+  closePlatformModal();
+  const inp = document.getElementById('userInput');
+  if (inp) inp.value = txt;
+  if (asImage) triggerImagineFromInput();
+}
+
+async function loadCommunityPosts(style) {
+  const r = await fetch('/api/community/posts' + (style ? ('?style=' + encodeURIComponent(style)) : ''));
+  const d = await r.json();
+  document.getElementById('ccGrid').innerHTML = (d.posts || []).map(p => `
+    <div style="background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:12px">
+      <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:6px">
+        <span style="color:#f472b6;font-weight:700">${p.creator} · ${p.style_tag}</span>
+        <span style="color:#fbbf24;font-weight:700">JINXAI Exclusive</span>
+      </div>
+      <div style="font-weight:700;font-size:14px;margin-bottom:4px">${p.title}</div>
+      <div style="font-size:11px;color:#94a3b8;margin-bottom:6px">Model: ${p.exclusive_model}</div>
+      <div style="font-size:12px;color:#cbd5e1;background:#020617;padding:8px;border-radius:8px;margin-bottom:8px">${p.prompt}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button onclick="likeCommunityPost('${p.id}')" style="background:#1e293b;color:#f472b6;border:1px solid #db2777;border-radius:6px;padding:4px 10px;font-size:11px;cursor:pointer">&#9829; ${p.likes}</button>
+        <button onclick="remixCommunityPost('${p.id}', ${JSON.stringify(p.prompt)}, '${p.style_tag}')" style="background:#0284c7;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer">&#9889; Remix (${p.remixes})</button>
+        ${p.artifact_slug ? `<a href="/artifacts/${p.artifact_slug}" target="_blank" style="background:#059669;color:#fff;text-decoration:none;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700">Launch App &#8599;</a>` : ''}
+      </div>
+    </div>`).join('');
+}
+async function likeCommunityPost(id) {
+  await fetch(`/api/community/posts/${id}/like`, { method:'POST' });
+  loadCommunityPosts('');
+}
+async function remixCommunityPost(id, prompt, styleTag) {
+  await fetch(`/api/community/posts/${id}/remix`, { method:'POST' });
+  const sel = document.getElementById('selImgStyleMode');
+  if (sel && styleTag) sel.value = styleTag.toLowerCase().includes('photo') ? 'photorealistic' : 'artistic';
+  sendTextToStudio(prompt, true);
+}
+async function publishCurrentToCommunity() {
+  const prompt = (document.getElementById('userInput')?.value || '').trim() || window.prompt('Enter your exclusive JINXAI prompt or recipe to publish:');
+  if (!prompt) return;
+  const title = window.prompt('Title for your Creator Community post:', prompt.slice(0, 48)) || prompt.slice(0, 48);
+  const creator = window.prompt('Your Creator Handle:', '@jinxai_creator') || '@jinxai_creator';
+  const style = (document.getElementById('selImgStyleMode')?.value || 'artistic') === 'photorealistic' ? 'Photorealistic' : 'Artistic';
+  await fetch('/api/community/publish', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ creator, title, prompt, style_tag: style, exclusive_model: 'JINXAI-RF-AI-Compute-System-Art-v1-Q8_0.gguf' })
+  });
+  loadCommunityPosts('');
+}
+</script>
 </body>
 </html>

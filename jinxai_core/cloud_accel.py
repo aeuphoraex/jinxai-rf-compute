@@ -61,6 +61,8 @@ DEFAULT_CONFIG: Dict = {
     "runpod_endpoint_id": os.environ.get("JINXAI_RUNPOD_ENDPOINT_ID", ""),
     "runpod_sd_endpoint_id": os.environ.get("JINXAI_RUNPOD_SD_ENDPOINT_ID", ""),
     "cgpu_api_key": os.environ.get("JINXAI_CGPU_API_KEY", ""),
+    "gemini_api_key": os.environ.get("GEMINI_API_KEY", os.environ.get("GOOGLE_API_KEY", "")),
+    "gemini_model": os.environ.get("JINXAI_GEMINI_MODEL", "gemini-flash-lite-latest"),
     "use_gcloud_auth": os.environ.get("JINXAI_USE_GCLOUD_AUTH", "1").strip() not in ("0", "false", "False"),
     "gcloud_token_type": os.environ.get("JINXAI_GCLOUD_TOKEN_TYPE", "access"),
     "local_gguf_8765_url": os.environ.get("JINXAI_GGUF_8765_URL", "http://127.0.0.1:8765"),
@@ -215,6 +217,13 @@ class CloudAccelManager:
             pass
         return None
 
+    def _get_gemini_key(self) -> str:
+        return (
+            str(self._cfg.get("gemini_api_key") or "").strip()
+            or os.environ.get("GEMINI_API_KEY", "").strip()
+            or os.environ.get("GOOGLE_API_KEY", "").strip()
+        )
+
     def resolve_active_cloud_llm(self) -> Optional[Dict]:
         """
         Resolves the highest-priority officially ready Cloud GPU / GCloud LLM provider.
@@ -231,7 +240,17 @@ class CloudAccelManager:
                 "auth_kind": "api_key_or_gcloud_identity",
             }
 
-        # 2. Official Google Cloud Vertex AI (auto-wired when gcloud is signed in with a project!)
+        # 2. Official Google Gemini API (explicit gemini_api_key / GEMINI_API_KEY / GOOGLE_API_KEY)
+        gem_key = self._get_gemini_key()
+        if gem_key:
+            return {
+                "provider": "google-gemini-api",
+                "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                "model": str(self._cfg.get("gemini_model") or "gemini-flash-lite-latest"),
+                "auth_kind": "gemini_key",
+            }
+
+        # 3. Official Google Cloud Vertex AI (auto-wired when gcloud is signed in with a project!)
         gc = self.probe_gcloud_cli()
         if gc["vertex_ready"]:
             region = gc["region"] or "us-central1"
@@ -243,7 +262,7 @@ class CloudAccelManager:
                 "auth_kind": "gcloud_access",
             }
 
-        # 3. Official RunPod Serverless cGPU (if RUNPOD_API_KEY + endpoint_id configured)
+        # 4. Official RunPod Serverless cGPU (if RUNPOD_API_KEY + endpoint_id configured)
         rp_key = os.environ.get("RUNPOD_API_KEY", "").strip()
         rp_ep = str(self._cfg.get("runpod_endpoint_id") or "").strip()
         if rp_key and rp_ep:
@@ -252,16 +271,6 @@ class CloudAccelManager:
                 "endpoint": f"https://api.runpod.ai/v2/{rp_ep}/openai/v1/chat/completions",
                 "model": str(self._cfg.get("gcloud_llm_model") or "default"),
                 "auth_kind": "runpod_key",
-            }
-
-        # 4. Official Google Gemini API (if GEMINI_API_KEY / GOOGLE_API_KEY set)
-        gem_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
-        if gem_key:
-            return {
-                "provider": "google-gemini-api",
-                "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-                "model": "gemini-2.0-flash",
-                "auth_kind": "gemini_key",
             }
 
         # 5. OpenRouter Cloud GPU Cluster (OPENROUTER_API_KEY auto-detected!)
@@ -445,7 +454,7 @@ class CloudAccelManager:
         elif auth_kind == "runpod_key":
             headers["Authorization"] = f"Bearer {os.environ.get('RUNPOD_API_KEY', '').strip()}"
         elif auth_kind == "gemini_key":
-            headers["Authorization"] = f"Bearer {(os.environ.get('GEMINI_API_KEY') or os.environ.get('GOOGLE_API_KEY') or '').strip()}"
+            headers["Authorization"] = f"Bearer {self._get_gemini_key()}"
         elif auth_kind == "openrouter_key":
             headers["Authorization"] = f"Bearer {os.environ.get('OPENROUTER_API_KEY', '').strip()}"
             headers["HTTP-Referer"] = "https://github.com/aeuphoraex/jinxai-rf-compute"
@@ -458,6 +467,9 @@ class CloudAccelManager:
             key = str(out.get("cgpu_api_key") or "")
             out["cgpu_api_key_set"] = bool(key)
             out["cgpu_api_key"] = (key[:4] + "..." + key[-4:]) if len(key) > 10 else ("***" if key else "")
+            gkey = self._get_gemini_key()
+            out["gemini_api_key_set"] = bool(gkey)
+            out["gemini_api_key"] = (gkey[:4] + "..." + gkey[-4:]) if len(gkey) > 10 else ("***" if gkey else "")
         gc = self.probe_gcloud_cli()
         active_llm = self.resolve_active_cloud_llm()
         active_sd = self.resolve_active_cloud_sd()
@@ -468,7 +480,7 @@ class CloudAccelManager:
         out["gcloud_detected_account"] = gc["account"]
         out["runpod_key_present"] = bool(os.environ.get("RUNPOD_API_KEY", "").strip())
         out["openrouter_key_present"] = bool(os.environ.get("OPENROUTER_API_KEY", "").strip())
-        out["gemini_key_present"] = bool((os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip())
+        out["gemini_key_present"] = bool(self._get_gemini_key())
         out["active_cloud_llm_provider"] = active_llm["provider"] if active_llm else "none"
         out["active_cloud_sd_provider"] = active_sd["provider"] if active_sd else "none"
         return out
@@ -485,6 +497,8 @@ class CloudAccelManager:
             "gcloud_sd_url",
             "runpod_endpoint_id",
             "cgpu_api_key",
+            "gemini_api_key",
+            "gemini_model",
             "use_gcloud_auth",
             "gcloud_token_type",
             "local_gguf_8765_url",
@@ -493,7 +507,7 @@ class CloudAccelManager:
         for k, v in patch.items():
             if k not in allowed:
                 continue
-            if k == "cgpu_api_key" and isinstance(v, str) and ("..." in v or v == "***"):
+            if k in ("cgpu_api_key", "gemini_api_key") and isinstance(v, str) and ("..." in v or v == "***"):
                 continue
             if k == "accel_mode" and v not in ("auto_fallback", "gcloud_cgpu_first", "local_only"):
                 continue
