@@ -148,6 +148,14 @@ MODEL_PROFILES = [
         "proprietary": True,
     },
     {
+        "id": "jinxai-omnirf-fp32",
+        "name": "JINXAI RF-AI Compute System · OmniRF 0.5B Pure FP32 [Zero-Quant IEEE-754 · 4GB VRAM]",
+        "model": os.path.join(data_dir(), "proprietary_models", "JINXAI-RF-AI-Compute-System-OmniRF-0.5B-FP32.gguf"),
+        "mmproj": "",
+        "ngl": 29,
+        "proprietary": True,
+    },
+    {
         "id": "qwen2-vl-2b",
         "name": "Qwen2-VL 2B Instruct (Base Fallback · Vulkan + Vision + RF)",
         "model": resolve_model_path(

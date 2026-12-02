@@ -50,6 +50,7 @@
       { id: 'model_8b',  grp: 'Brain', label: '\uD83E\uDDE0 8B Smart',          tip: 'Switch to English-pruned OmniRF-8B flagship', pro: false, modelId: 'jinxai-omnirf-8b' },
       { id: 'model_cd',  grp: 'Brain', label: '\uD83D\uDCBB Coder 1.5B',        tip: 'Switch to AST & G3 Red-Proof Coder 1.5B', pro: false, modelId: 'jinxai-coder-1.5b' },
       { id: 'model_rt',  grp: 'Brain', label: '\uD83E\uDDED Router 0.5B',       tip: 'Switch to ultra-fast L0 Router 0.5B', pro: false, modelId: 'jinxai-router-0.5b' },
+      { id: 'model_fp32', grp: 'Brain', label: '\uD83D\uDC8E 0.5B Pure FP32',   tip: 'Switch to unquantized IEEE-754 FP32 OmniRF 0.5B (~1.9 GB, 0 quantization loss)', pro: false, modelId: 'jinxai-omnirf-fp32' },
       { id: 'rag_files', grp: 'Tools', label: '\uD83D\uDCC1 Files / RAG',       tip: 'Browse local workspace files immediately (/rag list)', pro: false, action: 'rag_list' },
       { id: 'set_goal',  grp: 'Tools', label: '\uD83C\uDFAF Set Goal',          tip: 'Persist your active goal into 12D Omni-Awareness', pro: false, action: 'set_goal' }
     ],
