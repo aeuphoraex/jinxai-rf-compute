@@ -97,9 +97,14 @@ if __name__ == "__main__":
 '@
 Set-Content -Path (Join-Path $InstallDir "jinxai.py") -Value $cliPy -Encoding UTF8
 
-# 2. Install Windows wrapper jinxai.cmd
+# 2. Install Windows wrapper jinxai.cmd + jinxai-tui.cmd
 $cliCmd = "@echo off`r`npython `"%~dp0jinxai.py`" %*`r`n"
 Set-Content -Path (Join-Path $InstallDir "jinxai.cmd") -Value $cliCmd -Encoding ASCII
+try {
+    Invoke-WebRequest "$BaseUrl/static/jinxai_tui.py" -OutFile (Join-Path $InstallDir "jinxai_tui.py") -TimeoutSec 15 -ErrorAction SilentlyContinue
+    $tuiCmd = "@echo off`r`npython `"%~dp0jinxai_tui.py`" --url $BaseUrl %*`r`n"
+    Set-Content -Path (Join-Path $InstallDir "jinxai-tui.cmd") -Value $tuiCmd -Encoding ASCII
+} catch {}
 
 # 3. Install Stdio MCP Server (jinxai_mcp_server.py) — JSON-RPC 2.0
 $mcpPy = @'
