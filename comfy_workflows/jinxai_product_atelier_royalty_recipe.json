@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "JINXAI Product Workflow #4 — Atelier Guild Monetized Creator Royalty Recipe",
+    "product": "JINXAI RF-AI COMPUTE SYSTEM v4.6.2",
+    "currency_node": "JINXAI_SparkGate (5.0 SPK · 80% Direct Creator Payout)",
+    "target_vram_gb": 4
+  },
+  "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sd15-fp16-lcm_baked.safetensors"}},
+  "2": {"class_type": "JINXAI_OmniRF_PromptExpand", "inputs": {"raw_prompt": "exclusive JINXAI Atelier stylized game cover art, emerald cyber forest guardian", "style_mode": "anime", "jinxai_url": "https://ai.dubwarz.live"}},
+  "3": {"class_type": "JINXAI_SparkGate", "inputs": {"prompt_in": ["2", 0], "jinxai_url": "https://ai.dubwarz.live", "spark_api_token": "spk_demo_user_free100", "workflow_id": "jinxai_product_atelier_royalty_recipe", "creator_wallet": "wallet_jinxai_creator", "cost_spk": 5.0}},
+  "4": {"class_type": "JINXAI_RFEntropySeed", "inputs": {"jinxai_url": "http://127.0.0.1:8912", "base_cfg": 1.9, "rf_cfg_couple": 0.08}},
+  "5": {"class_type": "CLIPTextEncode", "inputs": {"text": ["3", 0], "clip": ["1", 1]}},
+  "6": {"class_type": "CLIPTextEncode", "inputs": {"text": ["2", 1], "clip": ["1", 1]}},
+  "7": {"class_type": "EmptyLatentImage", "inputs": {"width": 512, "height": 512, "batch_size": 2}},
+  "8": {"class_type": "KSampler", "inputs": {"seed": ["4", 0], "steps": 6, "cfg": ["4", 1], "sampler_name": "lcm", "scheduler": "sgm_uniform", "denoise": 1.0, "model": ["1", 0], "positive": ["5", 0], "negative": ["6", 0], "latent_image": ["7", 0]}},
+  "9": {"class_type": "VAEDecodeTiled", "inputs": {"tile_size": 512, "samples": ["8", 0], "vae": ["1", 2]}},
+  "10": {"class_type": "SaveImage", "inputs": {"filename_prefix": "JINXAI_Atelier_Royalty", "images": ["9", 0]}}
+}

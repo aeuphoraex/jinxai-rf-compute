@@ -3168,6 +3168,47 @@ def api_comfy_profit_ledger():
     return jsonify({"ok": True, "entry": row, "summary": comfy_profit_studio.get_ledger_summary()})
 
 
+# =============================================================================
+# JINXAI Spark (SPK) — Native ComfyUI Workflow Currency & Creator Royalty Ledger
+# =============================================================================
+@app.route("/api/spark/wallets", methods=["GET", "POST"])
+def api_spark_wallets():
+    from jinxai_core.spark_currency import spark_ledger
+    if request.method == "GET":
+        return jsonify({"ok": True, "wallets": spark_ledger.list_wallets()})
+    data = request.get_json(force=True, silent=True) or {}
+    w = spark_ledger.create_wallet(
+        handle=str(data.get("handle") or "@comfy_creator"),
+        starter_spk=float(data.get("starter_spk", 50.0)),
+    )
+    return jsonify({"ok": True, "wallet": w})
+
+
+@app.route("/api/spark/spend", methods=["POST"])
+def api_spark_spend():
+    from jinxai_core.spark_currency import spark_ledger
+    data = request.get_json(force=True, silent=True) or {}
+    res = spark_ledger.spend_for_workflow(
+        api_token=str(data.get("api_token") or ""),
+        workflow_id=str(data.get("workflow_id") or "custom_workflow"),
+        amount_spk=float(data.get("amount_spk", 2.0)),
+        creator_wallet=str(data.get("creator_wallet") or "wallet_jinxai_creator"),
+        royalty_ratio=float(data.get("royalty_ratio", 0.80)),
+        note=str(data.get("note") or ""),
+    )
+    return jsonify(res), (200 if res.get("ok") else 402)
+
+
+@app.route("/api/spark/ledger", methods=["GET"])
+def api_spark_ledger():
+    from jinxai_core.spark_currency import spark_ledger
+    return jsonify({
+        "ok": True,
+        "wallets": spark_ledger.list_wallets(),
+        "transactions": spark_ledger.list_transactions(limit=int(request.args.get("limit", 30))),
+    })
+
+
 @app.route("/healthz", methods=["GET"])
 def api_healthz():
     return jsonify({
